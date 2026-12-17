@@ -1,374 +1,863 @@
-# Aether Clash — Codebase Architecture & Developer Guide
+# Aether Clash — Repository Guide (`agent.md`)
 
 ## 1. Project Overview
 
-**App Name:** Aether Clash (`applicationId`: `com.aistudio.aetherclash.vqrkzm`, `namespace`: `com.example`)  
-**One-Line Description:** Native Android 1v1 3D fighting game powered by OpenGL ES 3.0 (`TextureView` + `EGL14`), Jetpack Compose, procedural `SoundPool` + `AudioTrack` audio, and Firebase AI Logic (Gemini scouting/coaching & Nano Banana 3 custom artwork generation/editing).  
-**Long Description:** Aether Clash is a landscape-locked (`sensorLandscape`), arcade-style 1v1 3D fighting game built in Kotlin without external 3D model files, third-party game engines, or pre-bundled audio assets. All 10 fighters, 13 arenas, articulated keyframe poses, lighting passes, afterimage trails, slash ribbons, particles, and sound effects/music are generated procedurally on-device, complemented by 5 pre-bundled high-resolution offline artwork drawables (Android Clash hero key art, Seraph portrait, Titan portrait, Ruined Sector backdrop, and launcher emblem). Combat runs at a deterministic 60Hz (`FIXED_STEP_NS = 16_666_667L`) on a `Dispatchers.Default` fixed-timestep accumulator inside a pure-Kotlin simulation engine (`CombatEngine`, `CombatInputBuffer`, `CombatAiBrain`) decoupled from Android UI/GL APIs. Rendering uses a calibrated linear-space 6-pass OpenGL ES 3.0 pipeline (`CombatGLSurfaceView` extending `TextureView` on a dedicated non-blocking `GlTextureThread` `EGL14` thread with incremental 7-stage startup warmup, `GL_RGBA16F` half-float HDR FBOs when supported on hardware GPUs, and `GL_RGBA8` fallback) across three selectable visual styles (`Realistic PBR`, `Cel-Shaded Anime`, `Neon Arcade`), directional PCF shadow mapping, analytical sky IBL, dynamic projectile/aura/hit-spark point lighting, impact FOV kick, and half-res Gaussian bloom + ACES Filmic tone mapping. Gameplay spans three modes (`ARCADE`, `VERSUS`, `TRAINING`) featuring a 6-frame input buffer, 3D Z-lane sidesteps, 3-hit light chains, on-hit & on-block Special/EX cancels, Jump-cancels, Projectile Clashes (`CLASH!` / `EX PIERCE!`), directional Wake-up Rolls (`WAKEUP_ROLL`), `50%` meter Aether Burst (`AETHER_BURST`) combo breakers, EX Specials (`35%` meter), Counter-Hit callouts, wall-bounces, directional sweeps and anti-air launchers, air combos/air specials, guard gauge + `GUARD_BREAK`, 7-frame perfect parries (reflecting projectiles), throws, `ULTIMATE` arts, 3D projected impact text, input-history tape, and per-fighter Combo Trials (30 total). Firebase AI Logic streams pre-match scouting briefings, provides high-thinking post-match coaching grounded in `MatchTelemetry`, and powers the in-app **AI Art Studio** (`gemini-nano-banana-3`) to generate, conversationally edit, and locally equip custom 16:9 key art (with the featured editable Android Clash UE5 preset), fighter portraits, arena concept art, and post-match victory posters.  
-**Problem It Solves / Target Users:** Delivers a self-contained, playable mobile 3D fighter with tournament-fighter depth (input buffering, cancels, clashes, wakeup rolls, burst breakers, frame advantage, hitbox/hurtbox visualization, combo trials, EX/sidestep defense), actionable AI telemetry coaching, and runtime AI artwork customization for fighting-game players and Android developers building native OpenGL ES + Gemini AI Logic apps.  
-**Current Stage:** Polished playable MVP / feature-complete single-player + training prototype (all core combat including Throw Tech, Perfect Rounds, cumulative combo damage & symmetric P2 projectile combo/meter tracking, 10 fighters including Seraph & Titan, 13 stages including Ruined Sector, calibrated HDR rendering on a non-blocking `TextureView` + `EGL14` host with staged warmup, pre-bundled Android Clash key art powering the adaptive launcher icon, `LaunchSplashOverlay`, toggleable `MainMenuScreen` backdrop (`menuCinematicBackdrop`), `VsClashBannerOverlay`, featured character/stage cards, and `FighterPortraitVisual` avatars on the combat HUD and post-match screen, directional camera shake & orbiting low-angle victory framing, cached procedural SFX w/ pitch randomization & 4-bar tension-driven dynamic music, deferred `TextToSpeech` init, DataStore persistence + Arcade Run Continue w/ saved fighter restore & persistent per-fighter Combo Trial mastery, Training Lab quick reset & HP clamping, Character Select Randomizer/Swap, 4-node Arcade Gauntlet strip & cycling 3D move preview, zero-latency touch controls w/ toggleable haptic feedback (`hapticsEnabled`), pre-match scouting, post-match AI coach with quick-prompts & grading, Nano Banana 3 AI Art Studio with `KEY_ART` / Android Clash preset, conversational editing, local PNG persistence & zero-permission `FileProvider` sharing (`ArtShareHelper`), Controls Guide modal, and 56 offline unit/Robolectric tests are implemented; local 2-player controller/pass-and-play and cloud leaderboard sync are not implemented).
+### Identity
+- **App name:** Aether Clash (`app/src/main/res/values/strings.xml`, `settings.gradle.kts`, `metadata.json`)
+- **Application ID:** `com.aistudio.aetherclash.vqrkzm` (`app/build.gradle.kts`)
+- **Kotlin/Android namespace:** `com.example` (`app/build.gradle.kts` — do not rename source packages when changing `applicationId`)
+- **One-line description:** Native Android 3D 1v1 fighting game built with Jetpack Compose, a custom OpenGL ES 3.0 renderer, a fixed-timestep Kotlin combat engine, procedural audio, and Firebase AI Logic features (coaching, matchup scouting, and image generation/editing).
+- **Long description:** Aether Clash is a single-player, landscape-locked Android fighting game featuring 10 procedural 3D fighters (each with 3 combo trials, 30 total), 13 procedural 3D arenas (3 with active physics/hazard mechanics), and 3 game modes: Arcade (4-match ladder), Versus (1v1 vs CPU), and Training (infinite timer, auto-regen, 7 dummy presets, input history, 3D hitbox viewer, and combo trials). All 3D fighter geometry, animations, stages, shaders, particles, SFX WAVs, and dynamic combat music are synthesized procedurally at runtime; 5 high-resolution JPEG assets are pre-bundled for key art, featured fighter portraits (`seraph` and `titan`), the featured stage (`ruined_sector`), and the adaptive launcher icon. Cloud AI features run through Firebase AI Logic authenticated by Firebase App Check (no user sign-in or `GEMINI_API_KEY` required): pre-match matchup scouting, post-match telemetry-grounded coaching with multi-turn follow-up chat, and an in-app AI Art Studio for generating, editing, saving, and sharing 1:1 portraits and 16:9 key art, arena concepts, and victory posters.
 
-### Top-Level Repository Layout
+### Problem It Solves & Target Users
+- **Problem:** Delivers a self-contained, responsive 3D fighting game on Android without external game engines, bundled 3D model packs, or recorded audio assets, paired with tactical training tools (frame data, frame advantage, hitboxes, input buffer, combo trials) and automated AI coaching/art customization.
+- **Target users:** Mobile fighting-game players (casual and mechanically oriented) and desktop/emulator players using a hardware keyboard.
 
+### Current Stage
+- **MVP / advanced prototype.** Core combat, 3D rendering, audio, local persistence, AI coaching/scouting, AI Art Studio, PNG sharing, and 56 offline JVM/Robolectric unit tests are implemented (`versionCode = 1`, `versionName = "1.0"`). Release minification (`isMinifyEnabled = false`), localization (`strings.xml` holds only `app_name`), local 2-player input, cloud sync, and Compose UI instrumentation tests are not implemented. Note: `metadata.json` still lists `"8 unique fighters, 12 OpenGL ES arenas"` (stale; see Section 9).
+
+### Repo Layout at a Glance
 ```text
 .
-├── .env.example                 # Secrets Gradle Plugin default properties notice (no GEMINI_API_KEY needed)
-├── .gitignore                   # Ignores build artifacts, .env, debug.keystore, local.properties
-├── agent.md                     # This codebase documentation file
-├── build.gradle.kts             # Root Gradle plugin declarations (AGP, Kotlin Compose, KSP, Secrets, Google Services)
-├── gradle.properties            # JVM args (-Xmx4g), parallel/caching/config-cache, missing google-services passthrough
-├── gradlew                      # Gradle wrapper script
-├── metadata.json                # AI Studio platform identity & server-side Gemini capability flag
-├── settings.gradle.kts          # Repositories (google, mavenCentral) & rootProject.name ("Aether Clash")
-├── gradle/                      # Gradle wrapper & Version Catalog (libs.versions.toml)
-└── app/
-    ├── build.gradle.kts         # Android application module config, signingConfigs, Firebase/Compose/Test deps
-    ├── google-services.json     # Provisioned Firebase project configuration
-    ├── proguard-rules.pro       # ProGuard template rules (minification disabled in release buildType)
-    └── src/
-        ├── main/
-        │   ├── AndroidManifest.xml          # INTERNET permission, GLES 3.0 requirement, FileProvider, Theme.AetherClash, MainActivity
-        │   ├── java/com/example/            # Kotlin source packages (ai, audio, data, engine, gl, model, ui, viewmodel)
-        │   └── res/                         # Fonts (Orbitron, Plus Jakarta Sans), adaptive launcher icon, 5 bundled drawables, values, XML (file_paths, backup)
-        └── test/java/com/example/           # Pure JVM CombatEngine tests, architecture boundary test, Robolectric test
+├── .aistudio/                # AI Studio platform workspace metadata and session artifacts
+├── .build-outputs/           # Platform build output directory
+├── .env.example              # Environment template (documents that no GEMINI_API_KEY is needed)
+├── .gitignore                # Root git ignore rules (excludes .env, debug.keystore, local.properties, build/)
+├── agent.md                  # This repository guide for AI agents
+├── app/                      # Single Android application module (:app)
+│   ├── .gitignore            # Excludes app/build
+│   ├── build.gradle.kts      # Module Gradle config, signing, SDK versions, dependencies
+│   ├── google-services.json  # Provisioned Firebase project configuration (do not copy secrets)
+│   ├── proguard-rules.pro    # Default commented ProGuard template (minification disabled)
+│   └── src/
+│       ├── main/             # 37 Kotlin files (21,438 lines), AndroidManifest.xml, and res/
+│       └── test/             # 4 offline JVM/Robolectric test files (2,047 lines, 56 tests)
+├── build.gradle.kts          # Root Gradle plugin declarations (apply false)
+├── debug.keystore.base64     # Base64-encoded debug keystore for container builds (do not modify)
+├── gradle/
+│   ├── libs.versions.toml    # Gradle Version Catalog (active and commented-out template deps)
+│   └── wrapper/              # Gradle 9.3.1 wrapper JAR and properties
+├── gradle.properties         # JVM args (-Xmx4g), parallel/cache/configuration-cache flags, Kotlin style
+├── gradlew                   # Gradle wrapper launch script (Linux/macOS)
+├── metadata.json             # AI Studio platform display metadata (name, description, capabilities)
+└── settings.gradle.kts       # Plugin repositories, Foojay toolchain plugin, rootProject.name, include(":app")
 ```
+
+No `.git/` directory, `README.md`, or `app/src/androidTest/` directory exists in the workspace.
 
 ---
 
 ## 2. Tech Stack
 
-### Languages, Frameworks & Libraries (`gradle/libs.versions.toml` & `app/build.gradle.kts`)
+### Core Platform & Build Tools
+| Category | Tool / Technology | Version / Value | Source |
+| :--- | :--- | :--- | :--- |
+| Language | Kotlin | `2.4.21` (via AGP built-in Kotlin + Compose plugin) | `gradle/libs.versions.toml` |
+| Android Gradle Plugin | `com.android.application` | `9.1.1` | `gradle/libs.versions.toml` |
+| Gradle Wrapper | Gradle | `9.3.1` (`gradle-9.3.1-bin.zip`) | `gradle/wrapper/gradle-wrapper.properties` |
+| Toolchain Resolver | `org.gradle.toolchains.foojay-resolver-convention` | `1.0.0` | `settings.gradle.kts` |
+| Java Compatibility | `sourceCompatibility` / `targetCompatibility` | Java `11` | `app/build.gradle.kts` |
+| Android SDK | `compileSdk` / `targetSdk` / `minSdk` | `36` (minor `1`) / `36` / `24` | `app/build.gradle.kts` |
+| Graphics API | OpenGL ES (`android.opengl.GLES30`, `EGL14`, `EGLExt`) | `3.0` (`0x00030000`, `required="true"`) | `app/src/main/AndroidManifest.xml` |
+| Package Manager | Gradle Version Catalog (`libs.versions.toml`) | — | `gradle/libs.versions.toml` |
+| KSP Plugin | `com.google.devtools.ksp` | `2.3.14` (applied, no active `ksp` deps) | `app/build.gradle.kts` |
+| Secrets Plugin | `com.google.android.libraries.mapsplatform.secrets-gradle-plugin` | `2.0.1` (reads `.env` / `.env.example`) | `app/build.gradle.kts` |
+| Google Services Plugin | `com.google.gms.google-services` | `4.5.0` (`missingGoogleServicesStrategy = WARN`) | `app/build.gradle.kts` |
 
-| Category | Technology / Artifact | Version | Notes |
-| --- | --- | --- | --- |
-| Language | Kotlin (with AGP built-in support) | `2.4.21` | `kotlin-compose` plugin `2.4.21`; JVM target `11` |
-| Build Tooling | Android Gradle Plugin (`agp`) | `9.1.1` | Gradle Kotlin DSL (`.gradle.kts`) |
-| Annotation Processing | KSP (`com.google.devtools.ksp`) | `2.3.14` | Enabled in plugins; KSP deps currently commented out |
-| Core Android | `androidx.core:core-ktx`, `androidx.activity:activity-compose` | `1.18.0`, `1.10.1` | `enableEdgeToEdge()`, transient system bar hiding |
-| UI Framework | Jetpack Compose BOM + Material 3 (`material3`, `material-icons-extended`) | BOM `2024.09.00` | Custom `AetherClashTheme` dark scheme + local `.ttf` fonts |
-| Lifecycle & State | `lifecycle-runtime-ktx`, `lifecycle-runtime-compose`, `lifecycle-viewmodel-compose` | `2.8.7` | `ViewModel`, `AndroidViewModel`, `StateFlow`, `collectAsStateWithLifecycle` |
-| Persistence | `androidx.datastore:datastore-preferences` | `1.1.7` | Stores settings, fighter W/L/combo records, and arcade progress |
-| Async / Concurrency | `kotlinx-coroutines-core`, `kotlinx-coroutines-android` | `1.10.2` | Fixed-step 60Hz loop (`Dispatchers.Default`), Gemini flows, audio |
-| 3D Graphics | Android `TextureView` + `EGL14` + OpenGL ES 3.0 (`GLES30`) | Platform (`minSdk 24`, `targetSdk 36`, `compileSdk 36.1`) | Hand-written GLSL `#version 300 es` shaders, VAO/VBO/IBO/FBO, dedicated `GlTextureThread` |
-| Audio | Android `SoundPool` + `AudioTrack` + `TextToSpeech` | Platform | Pre-baked WAV bank in `SoundPool`, dynamic 120 BPM music loop, deferred TTS init |
-| Cloud AI & Security | Firebase BOM (`firebase-ai`, `firebase-appcheck-recaptcha`, `firebase-appcheck-debug`), `google-services` | BOM `35.1.0`, plugin `4.5.0` | Firebase AI Logic (`Firebase.ai` — Gemini text + Nano Banana 3 image gen/edit) + App Check |
-| Secrets Plugin | `secrets-gradle-plugin` | `2.0.1` | Reads `.env` / `.env.example`, ignores `FIREBASE_APPCHECK_DEBUG_TOKEN` |
-| Testing | JUnit4 (`4.13.2`), Robolectric (`4.16.1`), `androidx.test:core` (`1.6.1`), `kotlinx-coroutines-test` (`1.10.2`) | Listed | Unit, prompt, boundary reflection, and Robolectric tests |
+### Active Libraries (`app/build.gradle.kts`)
+| Scope | Library / Artifact | Version | Purpose |
+| :--- | :--- | :--- | :--- |
+| `implementation` | `androidx.compose:compose-bom` | `2024.09.00` | Aligns Compose artifacts below |
+| `implementation` | `compose.ui`, `ui-graphics`, `ui-tooling-preview` | BOM | Declarative UI, `Canvas`, graphics layers |
+| `implementation` | `compose.material3` | BOM | Material 3 theme and widgets |
+| `implementation` | `compose.material-icons-core`, `material-icons-extended` | BOM | Vector icons (`Icons.Filled`, `Icons.AutoMirrored`) |
+| `implementation` | `androidx.activity:activity-compose` | `1.10.1` | `ComponentActivity`, `setContent`, `enableEdgeToEdge`, `BackHandler` |
+| `implementation` | `androidx.core:core-ktx` | `1.18.0` | `FileProvider`, `WindowCompat`, KTX helpers |
+| `implementation` | `androidx.datastore:datastore-preferences` | `1.1.7` | Local key-value persistence (`aether_clash_prefs`) |
+| `implementation` | `androidx.lifecycle:lifecycle-runtime-ktx` | `2.8.7` | Lifecycle primitives |
+| `implementation` | `androidx.lifecycle:lifecycle-runtime-compose` | `2.8.7` | `collectAsStateWithLifecycle`, `LocalLifecycleOwner` |
+| `implementation` | `androidx.lifecycle:lifecycle-viewmodel-compose` | `2.8.7` | `viewModel()` factory in Compose |
+| `implementation` | `org.jetbrains.kotlinx:kotlinx-coroutines-core` | `1.10.2` | Coroutines, `StateFlow`, `SharedFlow` |
+| `implementation` | `org.jetbrains.kotlinx:kotlinx-coroutines-android` | `1.10.2` | `Dispatchers.Main` |
+| `implementation` | `com.google.firebase:firebase-bom` | `35.1.0` | Aligns Firebase artifacts below |
+| `implementation` | `com.google.firebase:firebase-ai` | BOM | `Firebase.ai` Gemini text and image generation |
+| `implementation` | `com.google.firebase:firebase-appcheck-recaptcha` | BOM | Release-build App Check attestation |
+| `implementation` | `com.google.firebase:firebase-appcheck-debug` | BOM | Debug-build App Check attestation |
+| `testImplementation` | `junit:junit` | `4.13.2` | JUnit 4 runner |
+| `testImplementation` | `org.robolectric:robolectric` | `4.16.1` | Offline Android JVM unit tests |
+| `testImplementation` | `androidx.test:core` | `1.6.1` | `ApplicationProvider` |
+| `testImplementation` | `androidx.test.ext:junit` | `1.3.0` | `AndroidJUnit4` runner |
+| `testImplementation` | `androidx.compose.ui:ui-test-junit4` | BOM | Declared (no Compose UI tests currently written) |
+| `testImplementation` | `org.jetbrains.kotlinx:kotlinx-coroutines-test` | `1.10.2` | Coroutine testing utilities |
+| `androidTestImplementation` | `compose-bom`, `ui-test-junit4`, `espresso-core` (`3.7.0`), `androidx.test.ext:junit` (`1.3.0`), `androidx.test:runner` (`1.6.2`) | See left | Template-declared; no `androidTest/` directory exists |
+| `debugImplementation` | `compose.ui-tooling`, `compose.ui-test-manifest` | BOM | Debug preview/tooling |
 
-*Note: `navigation-compose`, `room-*`, `coil-compose`, `retrofit`, `moshi-*`, `okhttp`, `camera-*`, `play-services-location`, `firebase-firestore`, `firebase-auth`, and `credentials` exist in `gradle/libs.versions.toml` and as commented-out dependencies in `app/build.gradle.kts`, but are NOT active.*
+### Commented-Out (Inactive) Template Dependencies
+Declared in `gradle/libs.versions.toml` and commented out in `app/build.gradle.kts` (not compiled into the APK): `accompanist-permissions` (`0.37.3`), `camera-{camera2,core,lifecycle,view}` (`1.5.0`), `navigation-compose` (`2.8.9`), `room-{runtime,ktx,compiler}` (`2.7.0`), `coil-compose` (`2.7.0`), `retrofit` / `converter-moshi` (`2.12.0`), `firebase-firestore`, `firebase-auth`, `credentials` / `credentials-play-services-auth` (`1.5.0`), `googleid` (`1.1.1`), `okhttp` / `logging-interceptor` (`4.10.0`), `moshi-kotlin` / `moshi-kotlin-codegen` (`1.15.2`), `play-services-location` (`21.3.0`).
 
-### Runtime, Styling & Routing Approach
-- **Styling:** Material 3 `darkColorScheme` (`ObsidianVoid` `#07090F` background, `AetherCyan` `#00E5FF` primary, `CrimsonStrike` `#FF2A55` secondary, `SolarGold` `#FFB800` tertiary, `VioletPlasma` `#A855F7` AI Art Studio accent) paired with `Orbitron` (display/headers/labels) and `Plus Jakarta Sans` (body/compact labels) in `app/src/main/java/com/example/ui/theme/`. Window theme is `@style/Theme.AetherClash` (`res/values/themes.xml`, `android:windowBackground = #07090F`).
-- **State Management:** Unidirectional `StateFlow` / `SharedFlow` exposed by `GameViewModel`, `FightCoachViewModel`, and `ArtStudioViewModel`, collected in `MainActivity.kt` via `collectAsStateWithLifecycle()`.
-- **Routing:** State-driven overlay switching in `MainActivity.kt` (`when (route)` over `ScreenRoute` enum) plus the global `ArtStudioModal` overlay layered on top of a single persistent `CombatGLSurfaceView`, with `BackHandler` inside every non-root screen and modal.
-- **Linting / Formatting:** `kotlin.code.style=official` in `gradle.properties`; Android Lint available via Gradle (`./gradlew lint`), no Spotless/ktlint plugin configured.
+### Subsystem Summary
+- **Styling approach:** Jetpack Compose Material 3 dark-only theme (`AetherClashTheme`) with custom `ColorScheme` (`Color.kt`), `Typography` (`Type.kt`) backed by 2 locally bundled `.ttf` fonts (`orbitron.ttf`, `plus_jakarta_sans.ttf`), and default Material 3 shapes.
+- **State management:** Three Jetpack `ViewModel` instances (`GameViewModel`, `FightCoachViewModel`, `ArtStudioViewModel`) exposing immutable `StateFlow` and `SharedFlow`, collected via `collectAsStateWithLifecycle()`.
+- **Routing:** Manual enum state switch (`when (route)` on `ScreenRoute`) in `MainActivity.kt` with per-screen/per-modal `BackHandler` hooks (`navigation-compose` is commented out).
+- **Data fetching / networking:** No custom REST/Retrofit/Ktor/WebSocket client. All network calls go through the Firebase AI Logic SDK (`Firebase.ai.generativeModel(...)`). Images are decoded natively with `BitmapFactory` (Coil is commented out).
+- **Audio & haptics:** `android.media.SoundPool` (10 streams, 16 synthesized mono PCM16 22,050 Hz WAVs), `android.media.AudioTrack` (`MODE_STREAM` dynamic 4-bar synth soundtrack), `android.speech.tts.TextToSpeech` (US English announcer), and Compose `LocalHapticFeedback` (no `VIBRATE` permission required).
+- **Testing, linting, formatting:** JUnit 4 + Robolectric offline unit tests (`unitTests.isIncludeAndroidResources = true`). Android Lint is available via Gradle defaults. `kotlin.code.style=official` is set in `gradle.properties`; no `ktlint`, `detekt`, `spotless`, or `.editorconfig` is configured.
+- **Backend / database / third-party services:** Firebase AI Logic and Firebase App Check (configured via `app/google-services.json` and `app/src/main/res/values/firebase_applet_config.xml`). No Firebase Auth, Firestore, Room, analytics, crash reporting, or ad SDKs.
 
 ---
 
 ## 3. Architecture
 
-### Module & Data Flow Diagram
-
+### High-Level Data Flow
 ```text
-+-----------------------------------------------------------------------------------+
-| MainActivity.kt (AetherClashRoot)                                                 |
-| - Calls configureAppCheck(this, intent) before UI                                 |
-| - Auto-pauses active combat on Lifecycle.Event.ON_PAUSE                           |
-| - Hardware keyboard handler (WASD/Arrows, Q/E/Z/C/Shift+Vert, J/K/L/R/B/I/O/U, Esc/Tab)|
-| - Hosts persistent 3D AndroidView(CombatGLSurfaceView) + Compose screen overlays  |
-+-------------------+-----------------------------------+---------------------------+
-                    |                                   |
-        observes StateFlows / dispatches UI actions     | streams AI scouting & coaching
-                    v                                   v
-+---------------------------------------+   +---------------------------------------+
-| GameViewModel (AndroidViewModel)      |   | FightCoachViewModel & ArtStudioViewModel |
-| - route, gameMode, settings, records  |   | - Coach: gemini-4-carbon -> 3.5-flash-lt |
-| - Fixed 60Hz nanoTime accumulator     |   | - Art: gemini-nano-banana-3 -> 2.1       |
-|   on Dispatchers.Default              |   | - App Check + filesDir/ai_art/*.png      |
-| - Emits CombatSnapshot, spark, VFX    |   +------------------------------------------+
-+---------+-------------------+---------+
-          |                   |
-          v                   v
-+-----------------------------+   +-------------------------------------------------+
-| CombatEngine + Buffers & AI |   | PlayerPrefsRepository & CombatAudioEngine       |
-| (Pure Kotlin/JVM)           |   | - DataStore ("aether_clash_prefs")              |
-| - CombatInputBuffer (6f)    |   | - SoundPool WAV bank (16 SfxTypes)              |
-| - CombatAiBrain (difficulty |   | - AudioTrack dynamic 120 BPM music loop         |
-|   + 7 training dummy modes) |   | - Android TextToSpeech announcer                |
-| - MatchTelemetry + Trials   |   +-------------------------------------------------+
-+---------+-------------------+
-          | CombatSnapshot + HitSparkEvent + CombatVfxEvent
-          v
-+-----------------------------------------------------------------------------------+
-| OpenGL ES 3.0 Pipeline (com.example.gl.*)                                         |
-| CombatGLSurfaceView -> AetherRenderer                                             |
-|  Pass 0: ShadowDepthShader -> ShadowMapTarget (1024/768/512)                      |
-|  Pass 1: SkyboxShader + MainPbrShader (IBL/Shadows/PointLights/Styles)            |
-|          + OutlineShader (Cel) + FighterRenderer3D (FighterPoseSolver + Trails)   |
-|          + ArenaRenderer3D (Stage props, shockwaves, floor cracks) -> sceneFbo    |
-|  Pass 2: Emissive rings/slashRibbon/projectiles/sparks/dust -> half-res emissiveFbo|
-|  Pass 3: BloomBlurShader separable H/V passes -> blurTargetA -> blurTargetB       |
-|  Pass 4: BloomCompositeShader (ACES Filmic + gamma 2.2) -> Screen (FBO 0)         |
-|  Pass 5: DebugBoxShader -> Training mode 3D Hurtbox/Hitbox/Startup/Throw overlays |
-|  World-to-Screen Projection -> ProjectedFloatingTextLayer in CombatHudOverlay.kt  |
-+-----------------------------------------------------------------------------------+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ MainActivity (ComponentActivity, sensorLandscape, edge-to-edge)         │
+│  ├─ onCreate() -> configureAppCheck(context, intent)                    │
+│  └─ AetherClashRoot() [Compose root]                                    │
+│      ├─ Hardware keyboard listener (.onPreviewKeyEvent)                 │
+│      ├─ AndroidView -> CombatGLSurfaceView (extends TextureView)        │
+│      │    └─ GlTextureThread ("AetherGLThread", EGL14/GLES30)           │
+│      │         └─ AetherRenderer (6-pass HDR + shadow + bloom)          │
+│      │              ├─ ShaderProgram (8 GLSL ES 300 programs)           │
+│      │              ├─ MeshLibrary (procedural GPU meshes)              │
+│      │              ├─ ArenaRenderer3D (13 stages, VFX, particles)      │
+│      │              └─ FighterRenderer3D + FighterPoseSolver (10 rigs)  │
+│      ├─ Screen switch: when (ScreenRoute)                               │
+│      │    MAIN_MENU | CHARACTER_SELECT | STAGE_SELECT |                 │
+│      │    COMBAT | POST_MATCH | SETTINGS                                │
+│      └─ Overlays: ArtStudioModal, VsClashBannerOverlay,                 │
+│                   LaunchSplashOverlay                                   │
+└───────────────┬──────────────────────┬──────────────────────┬───────────┘
+                │ inputs / actions     │ telemetry / chat     │ art requests
+                ▼                      ▼                      ▼
+     ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐
+     │ GameViewModel      │ │ FightCoachViewModel│ │ ArtStudioViewModel │
+     │ (AndroidViewModel) │ │ (ViewModel)        │ │ (AndroidViewModel) │
+     │ • 60Hz fixed loop  │ │ • Primary/fallback │ │ • Primary/fallback │
+     │   (Dispatchers.    │ │   Gemini streaming │ │   image gen & edit │
+     │    Default)        │ │ • Chat history     │ │ • Undo stack (2)   │
+     │ • @Volatile inputs │ │ • Rematch baseline │ │ • Disk cache IO    │
+     └──┬───────┬──────┬──┘ └─────────┬──────────┘ └─────┬─────────┬────┘
+        │       │      │              │                  │         │
+        ▼       ▼      ▼              ▼                  ▼         ▼
+ CombatEngine Audio  PlayerPrefs   Firebase.ai       Firebase.ai filesDir/ai_art/
+ (pure JVM)   Engine Repository    (text stream)     (IMAGE)     & ArtShareHelper
+  ├─ InputBuf (WAV/  (DataStore                                  -> FileProvider
+  ├─ AiBrain  Track/  Prefs)
+  └─ TrialTrk TTS)
 ```
 
-### Architectural Patterns & Layer Boundaries
-- **MVVM + Pure Simulation Core:** UI screens (`com.example.ui.screens.*`) and reusable HUD/modal modules (`com.example.ui.components.*`) are stateless Composables receiving state slices and lambdas from `MainActivity.kt`. Orchestration lives in `GameViewModel` (`com.example.viewmodel.GameViewModel`), `FightCoachViewModel` (`com.example.ai.FightCoachViewModel`), and `ArtStudioViewModel` (`com.example.ai.ArtStudioViewModel`).
-- **Strict JVM Separation (`CombatEngine`):** `CombatEngine.kt`, `CombatInputBuffer.kt`, and `CombatAiBrain.kt` import **zero** `android.*` or `androidx.*` classes—enforced by `CombatArchitectureBoundaryTest.kt` via both Java reflection and source-import scanning. `CombatEngine` communicates side effects solely through constructor callbacks (`onSfx`, `onAnnounce`, `onSpark`, `onVfx`) and immutable `CombatSnapshot` frames.
-- **Non-Blocking `TextureView` Single-Context GL Host:** `MainActivity.kt` keeps one opaque `CombatGLSurfaceView` (extending `TextureView`, **not** `GLSurfaceView`) alive across screens so HWUI's `SurfaceSyncGroup` is never blocked waiting on synchronous `SurfaceView` `surfaceRedrawNeededAsync` callbacks. A dedicated `GlTextureThread` (`EGL14`, `ES3`/`ES2` config fallback, `16ms` initial startup yield, `12ms` warm-up stage yield, `16ms` active frame pacing) preserves its `EGLContext` across surface teardown, takes ownership of destroyed `SurfaceTexture` instances (`onSurfaceTextureDestroyed` returns `false` while active) to destroy `EGLSurface` before `st.release()`, handles `EGL_CONTEXT_LOST`/`EGL_BAD_SURFACE` gracefully, and supports non-blocking `onPause()`/`onResume()`/`setRenderActive(false)` (pausing cleanly under `POST_MATCH`, `SETTINGS`, and `ArtStudioModal`). `AetherRenderer` spreads mesh/shader/FBO initialization across 7 incremental stages (`initStage = 0..6`), detects software renderers (`swiftshader`/`llvmpipe`/`softpipe`) to skip `RGBA16F` and cap offscreen FBO size (`960px` max dimension, `512px` shadow map), checks `GL_EXT_color_buffer_float`/`half_float` via `glGetStringi`, and applies `GraphicsQuality.renderScale` strictly inside offscreen FBOs without resizing the `TextureView`.
-- **Entry Points:** `com.example.MainActivity.onCreate()` initializes Firebase App Check (`configureAppCheck`), enables dark transparent edge-to-edge (`SystemBarStyle.dark`), hides navigation bars transiently, declares `smallestScreenSize` in `configChanges`, and mounts `AetherClashTheme { AetherClashRoot() }` backed by `ObsidianVoid` (`#07090F`).
+### Key Architectural Patterns
+- **MVVM + Unidirectional Data Flow:** UI composables receive immutable state and emit events via callback lambdas wired in `AetherClashRoot` (`app/src/main/java/com/example/MainActivity.kt`).
+- **Fixed-Timestep Simulation Loop:** `GameViewModel.startCombatLoop()` runs on `Dispatchers.Default` with `FIXED_STEP_NS = 16_666_667L` (60 Hz), clamped frame delta `MAX_FRAME_DELTA_NS = 50_000_000L`, and `MAX_CATCHUP_STEPS = 3`. Touch/keyboard threads write `@Volatile` input flags; the simulation loop drains them via `consumeInput()`.
+- **Pure-JVM Combat Boundary:** `CombatEngine.kt` imports no `android.*` or `androidx.*` packages, communicating outward strictly through callbacks (`onSfx`, `onAnnounce`, `onSpark`, `onVfx`) and returning `CombatSnapshot`. This boundary is enforced by `CombatArchitectureBoundaryTest.kt`. (Note: `FighterCatalog.kt` and `StageCatalog.kt` in `model/` do import `androidx.compose.ui.graphics.Color`.)
+- **Decoupled `TextureView` EGL Thread:** `CombatGLSurfaceView` subclasses `android.view.TextureView` (not `GLSurfaceView`) to avoid `SurfaceSyncGroup` synchronization stalls under Compose overlays. It delegates EGL lifecycle and rendering to `GlTextureThread` (`"AetherGLThread"`), sharing scene state via a `@Volatile` `RenderSceneMode` and lock-free `ConcurrentLinkedQueue` VFX/spark queues.
+- **Render Pausing Under Opaque Overlays:** `MainActivity.kt` disables continuous GL rendering via `glView.setRenderActive(false)` when `ArtStudioModal`, `LaunchSplashOverlay`, `POST_MATCH`, `SETTINGS`, or the `MAIN_MENU` cinematic backdrop (without `pendingVsClash`) is active.
+- **Manual Constructor Injection / No DI Framework:** ViewModels instantiate their dependencies directly (`CombatAudioEngine`, `PlayerPrefsRepository`, `CombatEngine`, `Firebase.ai`) and are created via Compose `viewModel()`.
+- **Strict Transient-Only AI Fallback:** Both `FightCoachViewModel` and `ArtStudioViewModel` fall back to a secondary Gemini model only on timeouts (`TimeoutCancellationException` / `RequestTimeoutException`), `QuotaExceededException`, or `ServerException` matching HTTP `429`/`503`/`504` or overload phrases—never on App Check failures or `400`/`401`/`403` (and `404` in `ArtStudioViewModel`). Pre-bundled art in `BundledArtCatalog` is never substituted as a fallback for failed generation requests.
+
+### Layer Responsibilities
+- **Entry points:**
+  - App manifest & launcher activity: `app/src/main/AndroidManifest.xml` -> `com.example.MainActivity`
+  - App Check bootstrap: `configureAppCheck(this, intent)` in `MainActivity.onCreate()` (runs before `setContent`)
+  - Root composable & router: `AetherClashRoot()` in `app/src/main/java/com/example/MainActivity.kt` (line 123)
+  - File sharing provider: `androidx.core.content.FileProvider` (`${applicationId}.fileprovider`) configured via `app/src/main/res/xml/file_paths.xml`
+- **Business logic / simulation:** `app/src/main/java/com/example/engine/` (`CombatEngine.kt`, `CombatInputBuffer.kt`, `CombatAiBrain.kt`), plus deterministic post-match grading helpers (`computeMatchAccuracyPercent`, `computeMatchGrade`) in `PostMatchScreen.kt` and prompt/filename/hex helpers in `ArtStudioViewModel.kt`.
+- **State orchestration:** `app/src/main/java/com/example/viewmodel/GameViewModel.kt`, `app/src/main/java/com/example/ai/FightCoachViewModel.kt`, `app/src/main/java/com/example/ai/ArtStudioViewModel.kt`.
+- **Data / persistence / OS integration:** `app/src/main/java/com/example/data/PlayerPrefsRepository.kt`, `app/src/main/java/com/example/ai/ArtShareHelper.kt`, `app/src/main/java/com/example/ai/BundledArtCatalog.kt`, `app/src/main/java/com/example/ai/AppCheckConfig.kt`, `app/src/main/java/com/example/audio/CombatAudioEngine.kt`.
+- **Domain models & static catalogs:** `app/src/main/java/com/example/model/` (`CombatModels.kt`, `FighterCatalog.kt`, `StageCatalog.kt`).
+- **3D rendering:** `app/src/main/java/com/example/gl/` (7 files).
+- **UI & theme:** `app/src/main/java/com/example/ui/` (`screens/`, `components/`, `theme/`).
 
 ---
 
 ## 4. Features (Current)
 
-| Feature | Status | Summary & Implementation Anchor |
-| --- | --- | --- |
-| 1v1 Best-of-3 Combat Engine | ✅ Working | 60Hz fixed-timestep sim, 6-frame `CombatInputBuffer`, hit-stop, K.O. slow-mo, wall-bounce (callout/VFX), Throw Tech (`TECH!`), Perfect Rounds (`PERFECT K.O.!`), cumulative `comboDamage` & symmetric P2 projectile combo/meter tracking, Counter-Hit, Special/EX & Jump cancels, Projectile Clashes, `WAKEUP_ROLL`, `AETHER_BURST`, EX Specials, mid-match `setDifficulty` (`CombatEngine.kt`, `CombatInputBuffer.kt`) |
-| 10 Unique Fighters | ✅ Working | Distinct stats, body scales, silhouettes, archetype stances, signature specials, EX specials, ultimates — including featured androids `Seraph` (`ENERGY_BLADE_LUNGE`) & `Titan` (`HYDRAULIC_OVERDRIVE`) (`FighterCatalog.kt`) |
-| 13 Distinct 3D Stages | ✅ Working | Custom procedural props & landmarks (e.g., `Ruined Sector` shattered skyscrapers, toppled rebar columns & volumetric shafts; Rooftop glowing edge pylons; Space Station rotating gantry ring), shadow casters on all 13 stages, skyboxes, lighting, and stage mechanics (`StageCatalog.kt`, `ArenaRenderer3D.kt`) |
-| 3D Sidestep, Guard Break & Perfect Parry | ✅ Working | Lateral Z-lane `SIDESTEP`, `WAKEUP_ROLL`, `AETHER_BURST` (`50%` meter), guard drain + 72f `GUARD_BREAK`, <=7f Perfect Parry on melee AND projectiles (`CombatEngine.kt`) |
-| Air Combos, Air Specials & Extended Juggles | ✅ Working | `AIR_LIGHT` -> `AIR_HEAVY` -> `AIR_SPECIAL`, `LIGHT_2` & anti-air launcher jump-cancels, juggle lift decay (`CombatEngine.kt`) |
-| Calibrated 6-Pass OpenGL ES 3.0 3D Engine | ✅ Working | Non-blocking `TextureView` + `GlTextureThread` (`EGL14`), 7-stage incremental startup warmup, FBO-based `renderScale`, software-renderer cap (`960px`/`512px`), linear-space PBR (`srgbToLinear` + ACES), `GL_RGBA16F` HDR FBOs (`GL_RGBA8` fallback), PCF shadows, analytical IBL, dynamic point lights, planar reflection, trails, bloom (`CombatGLSurfaceView.kt`, `GlTextureThread.kt`) |
-| Pre-Bundled Key Art & Cinematic Overlays | ✅ Working | 5 offline bundled drawables mapped by `BundledArtCatalog` (hero key art, Seraph/Titan portraits, Ruined Sector backdrop, adaptive launcher icon); `LaunchSplashOverlay` (1150ms zoom, tap-to-skip), `MainMenuScreen` toggleable cinematic backdrop (`LIVE 3D` / `KEY ART`) w/ GL pausing, `VsClashBannerOverlay` (1100ms spring clash banner warming GL shaders before `startMatch()`), and `FighterPortraitVisual` resolver (`CinematicOverlays.kt`, `BundledArtCatalog.kt`) |
-| Selectable 3D Visual Styles | ✅ Working | `PBR_REALISTIC` (calibrated baseline), `CEL_ANIME` (3-band toon + backface ink outline), `NEON_ARCADE` (`ShaderProgram.kt`) |
-| Dynamic Orbital Camera & Projected Callouts | ✅ Working | Smooth intro sweep; right-of-rail `MenuShowcase` framing; impact FOV punch; slow-orbit low-angle `VICTORY` camera; zooms/orbits on `ULTIMATE_CUTIN`, `GRAB_THROW`, `GUARD_BREAK`, `KO_FINISH`; scratch-buffered world-to-screen projected HUD text (`CombatGLSurfaceView.kt`) |
-| Arcade (4-Match Gauntlet w/ Boss) & Versus | ✅ Working | Curated ladder `0 -> 3 -> 6 -> 11` ending at `Final Throne` vs `Drax`/`Nyx`, persistent win streak, best score, saved `fighterId` restore on Continue Run, deferred fresh-run reset in `proceedFromCharacterSelect()`, defeat reset to stage 0, `previewArcadeMatchup()` for VS banner, & preserved completed champion score/streak (`GameViewModel.kt`) |
-| Training Mode, Trials, Input Tape & 3D Boxes | ✅ Working | Infinite timer, lethal HP clamp (`>= 1f`), auto-regen, instant `RESET` lab chip (`resetTrainingPositions`, clears partial trial), `training_frames_button`, 7 dummy presets, input history tape, 30 per-fighter Combo Trials w/ deduplicated persistent `"MASTERED"` badges, live `COMBO:` damage readout, 3D hitboxes (`TrainingHudPanels.kt`, `ArenaRenderer3D.kt`) |
-| Frame Data, Move List & Controls Guide | ✅ Working | Responsive `FrameDataSideSheet` (with Startup/Active/Recovery bar) backed by `CombatFrameDataCatalog`, cycling live 3D move `PREVIEW` (`SPECIAL` -> `HEAVY` -> `ULTIMATE`), `FRAMES`, swap, `RAND` & 4-node Arcade Gauntlet strip on Character Select, and `ControlsGuideModal` from Main Menu & Pause (`CombatModels.kt`, `ControlsGuideModal.kt`) |
-| Procedural Audio (`SoundPool` + Music + TTS) | ✅ Working | 16 cached `v1_*.wav` SFX via `SoundPool` (w/ `0.94f..1.06f` pitch variation on impact/whoosh/block/sidestep), 120 BPM 4-bar `Am -> F -> G -> E7` phase-accumulator tension-scaled music stream (w/ muted idle skip), deferred `400ms` release-guarded `TextToSpeech` callouts (`CombatAudioEngine.kt`) |
-| Touch Virtual Controls & Keyboard Input | ✅ Working | Zero-latency pointer-down `SidestepChip`/`ArcadeActionButton` w/ `Role.Button` semantics & toggleable `LocalHapticFeedback` (`hapticsEnabled`), cancel-safe `try/finally` joystick & hold buttons, tactile press scale/glow, stamina-insufficient dimming, conditional pulsing `BURST`, `EX`, `THROW`, `BLOCK`, keyboard w/ `repeatCount == 0` filtering + `B` Burst + `Shift+Vertical` sidestep + `Tab` Training reset + paused-key blocking (`MainActivity.kt`, `CombatControlsCluster.kt`) |
-| Pre-Match AI Scout & Post-Match AI Coach | ✅ Working | Streaming Gemini briefings, contextual post-match quick-prompt pills & multi-turn telemetry chat with fallback model (`FightCoachViewModel.kt`) |
-| Nano Banana 3 AI Art Studio | ✅ Working | Runtime image generation & conversational multi-turn image editing (`gemini-nano-banana-3`, transient fallback `gemini-nano-banana-2.1`) for 16:9 `KEY_ART` (w/ `ANDROID CLASH PRESET` & verbatim UE5 prompt), 1:1 fighter portraits, 16:9 arena concept art, and 16:9 telemetry-stamped victory posters; bundled preset inspection (`BUNDLED PRESET` badge), 6 style presets (incl. `UE5 8K Render`), quick-edit chips, 2-step undo, local PNG save/equip (`filesDir/ai_art/`), & native PNG share sheet (`FileProvider` via `ArtShareHelper`) (`ArtStudioViewModel.kt`, `ArtStudioModal.kt`, `ArtShareHelper.kt`) |
-| Settings & Local Persistence | ✅ Working | Resolution scale (`1.0x`/`0.85x`/`0.70x` via FBO), style, `menuCinematicBackdrop` toggle, `hapticsEnabled` toggle, audio, HUD scale/opacity, hazards, hitboxes, records, arcade save & saved AI artwork (`PlayerPrefsRepository.kt`, `ArtStudioViewModel.kt`) |
+| # | Feature | Primary Files | Status |
+| :--- | :--- | :--- | :--- |
+| 4.1 | Core 1v1 Combat Engine | `engine/CombatEngine.kt`, `model/CombatModels.kt` | ✅ Working |
+| 4.2 | Input Buffer & Training Input History | `engine/CombatInputBuffer.kt` | ✅ Working |
+| 4.3 | Defense, Evasion, Parry & Meter Breakers | `engine/CombatEngine.kt`, `model/CombatModels.kt` | ✅ Working |
+| 4.4 | 10-Fighter Roster & Unique Specials | `model/FighterCatalog.kt`, `gl/FighterRenderer3D.kt` | ✅ Working |
+| 4.5 | 13-Stage Catalog & Environment Hazards | `model/StageCatalog.kt`, `gl/ArenaRenderer3D.kt` | ✅ Working |
+| 4.6 | CPU AI & Training Dummy Presets | `engine/CombatAiBrain.kt` | ✅ Working |
+| 4.7 | Game Modes (Arcade, Versus, Training) | `viewmodel/GameViewModel.kt`, `ui/screens/` | ⚠️ Partial |
+| 4.8 | Combo Trials & Frame Data Sheet | `model/CombatModels.kt`, `ui/components/TrainingHudPanels.kt` | ✅ Working |
+| 4.9 | 6-Pass OpenGL ES 3.0 Renderer & Visual Styles | `gl/CombatGLSurfaceView.kt`, `gl/ShaderProgram.kt`, `gl/GlTextureThread.kt` | ✅ Working |
+| 4.10 | Cinematic Overlays, Key Art & Launcher Icon | `ui/components/CinematicOverlays.kt`, `ai/BundledArtCatalog.kt` | ✅ Working |
+| 4.11 | Procedural Audio, Dynamic Music & TTS Announcer | `audio/CombatAudioEngine.kt` | ✅ Working |
+| 4.12 | Touch Controls, Haptics & Keyboard Controls | `ui/components/CombatControlsCluster.kt`, `MainActivity.kt` | ✅ Working |
+| 4.13 | Pre-Match AI Scouting Briefing | `ai/FightCoachViewModel.kt`, `ui/screens/CharacterSelectScreen.kt` | ✅ Working |
+| 4.14 | Post-Match Grading & AI Fight Coach | `ai/FightCoachViewModel.kt`, `ui/screens/PostMatchScreen.kt` | ✅ Working |
+| 4.15 | AI Art Studio (Nano Banana 3) | `ai/ArtStudioViewModel.kt`, `ui/components/ArtStudioModal.kt` | ✅ Working |
+| 4.16 | Zero-Permission Artwork Sharing | `ai/ArtShareHelper.kt`, `res/xml/file_paths.xml` | ✅ Working |
+| 4.17 | Controls Guide, Settings & Local Persistence | `ui/components/ControlsGuideModal.kt`, `ui/screens/SettingsScreen.kt`, `data/PlayerPrefsRepository.kt` | ✅ Working |
 
-### Detailed Feature Breakdown
+### 4.1 Core 1v1 Combat Engine
+- **Summary:** Fixed 60 Hz deterministic-step 3D-lane fighting simulation (best-of-3 rounds, 99-second timer, `arenaHalfWidth = 6.6f`, `arenaHalfDepth = 1.85f`).
+- **User-facing behavior:** Walk, run, jump, crouch, 3-hit light chain (`LIGHT_1` -> `LIGHT_2` -> `LIGHT_3`), `LOW_SWEEP` (Down+Light), `HEAVY`, `ANTI_AIR_LAUNCHER` (Up+Special), aerial attacks (`AIR_LIGHT`, `AIR_HEAVY`, once-per-jump `AIR_SPECIAL`), `SPECIAL`, `EX_SPECIAL`, `GRAB` (guard-breaking side swap; simultaneous grabs trigger throw tech), and `ULTIMATE`. Supports hitstop, KO slow-motion, counter-hits, wall bounces, projectile clashes (equal-tier beams cancel; EX pierces standard shots), special/EX cancels on hit/block, jump-cancel on `LIGHT_2` and `ANTI_AIR_LAUNCHER`, and "PERFECT" round announcements.
+- **Files / components involved:** `app/src/main/java/com/example/engine/CombatEngine.kt`, `app/src/main/java/com/example/model/CombatModels.kt`, `app/src/main/java/com/example/viewmodel/GameViewModel.kt`.
+- **Data / APIs it depends on:** `FighterSpec`, `StageSpec`, `PlayerInputState`, `ActionType`, `CombatFrameDataCatalog`, `CombatSnapshot`, `MatchTelemetry`.
+- **Edge cases and current limitations:** Single `CombatEngine` instance per `GameViewModel`; only P1 accepts external `PlayerInputState` (P2 is always driven by `CombatAiBrain`). `CombatEngine.kt` is 2,047 lines in one file.
+- **Status:** ✅ Working
 
-#### 1. Combat Mechanics & Move Set (`app/src/main/java/com/example/engine/CombatEngine.kt`, `CombatInputBuffer.kt`, `CombatModels.kt`)
-- **Match Format:** Best-of-3 rounds (`roundsWon >= 2`), 99-second countdown (`timerSeconds`) in `ARCADE` and `VERSUS`; infinite timer, lethal HP clamping (`>= 1f` so Training never enters `ROUND_END`/`MATCH_OVER`), and idle auto-regeneration (P2 HP, P1 stamina, P1 guard, P1 EX/ultimate meter) in `TRAINING`. Intro phase (`INTRO`) eases the camera in (`introProgress`), announces `"Round 1"` / `"Final Round"` / `"Training"` on start and `"Fight!"` at `phaseFrames == 25`, and displays `IntroControlLegend` before round 1 fights start. Winning a K.O. at full HP triggers a **Perfect Round** (`"PERFECT K.O.!"` banner, `"PERFECT!"` callout, `"Perfect!"` TTS). `setDifficulty()` updates CPU difficulty mid-match.
-- **6-Frame Input Buffer (`CombatInputBuffer.kt`):** Queues directional/attack/evasion presses for `6` frames so commands entered during late hit-stop or recovery fire on the first free/cancelable frame (`queueInput`, `mergeForFreeAction`, `consume`).
-- **Action Frame Data (`ActionType` & `CombatFrameDataCatalog`):**
-  - Grounded chains & cancels: `LIGHT_1` (4f/5f/8f, 5 STM) → `LIGHT_2` (5f/6f/9f, 6 STM, `1.15x`, jump-cancelable on hit) → `LIGHT_3` (6f/7f/13f, 8 STM, `1.45x` knockdown). `LIGHT_1`, `LIGHT_2`, `HEAVY`, and `LOW_SWEEP` all cancel into `SPECIAL` / `EX_SPECIAL` on hit OR block.
-  - Directional / Heavy: `LOW_SWEEP` (`crouchHeld` + Light/Heavy; 6f/7f/14f, 10 STM, `1.65x` light DMG, beats standing `BLOCK`, knocks down), `HEAVY` (11f/8f/18f, 16 STM, wall-bounce), `ANTI_AIR_LAUNCHER` (`upHeld` + Special; 5f/9f/15f, 22 STM, `heavyDamage * 0.92f`, `vy = 0.21f`, jump-cancelable on hit).
-  - Airborne: `AIR_LIGHT` (4f/6f/8f, 6 STM, `1.0x`) → `AIR_HEAVY` (9f/8f/12f, 14 STM, `0.90x`) → `AIR_SPECIAL` (8f/14f/14f, 28 STM, `0.85x` melee / `0.82x` proj; once per jump via `airSpecialUsed`).
-  - Specials, EX & Projectile Clashes: `SPECIAL` (9f/14f/16f, 32 STM) and `EX_SPECIAL` (6f/15f/13f, 18 STM + `35f` meter cost; `1.28x` damage, golden afterimage trails, enhanced projectile speed/radius, armor/guard crush). Opposing projectiles collide mid-air in `updateProjectiles()`: equal-tier shots mutually burst (`"CLASH!"`, `SfxType.CLASH`, shockwave), while EX/beam shots pierce standard orbs (`"EX PIERCE!"`).
-  - Defense, Wakeup & Burst Breaker: `BLOCK` (stand or crouch via `crouchHeld`), `DODGE` (2f/12f/5f, 14 STM, `invulnerableFrames = 12` on frames `0..11`), `SIDESTEP` (2f/12f/4f, 12 STM, `invulnerableFrames = 10` on frames `0..9`, shifts lateral `z` lane `+/-`), `WAKEUP_ROLL` (2f/12f/4f, directional roll from late `KNOCKDOWN` with `12f` invulnerability), `AETHER_BURST` (4f/10f/12f, `50%` meter defensive combo-breaker from `HITSTUN`/`BLOCKSTUN` via `B`/`BURST` or `Block+Special`, `14f` invulnerability, 360° blowback), `GRAB` (7f/7f/17f, 12 STM, `95f` flat damage, beats `BLOCK` and swaps sides with `GRAB_THROW` camera cue; simultaneous opposing grabs trigger **Throw Tech** in `tryResolveThrowTech()` — zero damage, `"TECH!"` callout, `SfxType.CLASH`, shockwave/spark, mutual pushback into `BLOCKSTUN` with `8f` invulnerability).
-  - `ULTIMATE`: Requires `ultimateMeter >= 100f`; 26f cut-in freeze (`ultimateCutInFrames`), 22f invulnerability, 55 guard drain, armor-breaks low guard (`< 35f`), deals `fighter.ultimateDamage` with knockdown and radial screen flash.
-- **Guard Gauge, Perfect Parry & Counter-Hit:** Blocking drains `guardMeter`; hitting `0f` triggers `GUARD_BREAK` (72f vulnerability, `1.25x` incoming damage on both melee and projectile hits, 5f hit-stop, shatter ring VFX). Blocking within `<= 7` frames of `blockStartFrame` triggers a **Perfect Parry**: `0` chip damage, `+18` guard restored, `+16` ultimate meter, `18%` damage reflected onto melee attacker OR reflects enemy projectiles back (`reflectedOnce = true`). Hitting an opponent during attack `startupFrames` triggers a **Counter-Hit** (`COUNTER HIT!`, bonus hit-stop, extra damage/meter, tracked in `p1CounterHits`).
-- **Edge Cases / Limitations:** `VERSUS` mode always pairs P1 (human) against P2 (`CombatAiBrain`) — there is no local 2P controller/split-pad input path yet.
+### 4.2 Input Buffer & Training Input History
+- **Summary:** 6-frame priority input buffer for P1 plus a 10-entry Training-mode input history tape.
+- **User-facing behavior:** Pressing an attack, dodge, sidestep, jump, grab, burst, or ultimate up to 6 frames before recovery ends executes it on the first free/cancelable frame. Simultaneous `heavyPressed && specialPressed` resolves to `EX_SPECIAL`. In Training mode, the 6 most recent inputs (with frame delta `+Nf`) render on screen from a 10-entry deque.
+- **Files / components involved:** `app/src/main/java/com/example/engine/CombatInputBuffer.kt`, `app/src/main/java/com/example/ui/components/TrainingHudPanels.kt` (`TrainingInputHistoryTape`).
+- **Data / APIs it depends on:** `PlayerInputState`, `BufferedKind`, `BufferedCommand`, `InputHistoryEntry`.
+- **Edge cases and current limitations:** Single-slot pending buffer (a later priority input overwrites an earlier buffered input within the 6-frame window). Direction-only holds suppress duplicates for `< 14` frames.
+- **Status:** ✅ Working
 
-#### 2. 10-Fighter Roster (`app/src/main/java/com/example/model/FighterCatalog.kt`)
-Each fighter defines distinct health, move speed, damage values, reach, 3D `bodyScale`, `FighterSilhouette`, `SpecialStyle`, PBR `metalness`/`roughness`, RGB palettes, and `ultimateName` (default matchup is `seraph` vs `titan` on `ruined_sector`):
+### 4.3 Defense, Evasion, Parry & Meter Breakers
+- **Summary:** High/low blocking, guard gauge, 7-frame perfect parry, dodge roll, 3D Z-lane sidestep, wake-up roll, EX Special, and Aether Burst.
+- **User-facing behavior:** Hold Block to defend (Crouch+Block blocks `LOW_SWEEP`); blocking drains `guardMeter` and `0%` causes `GUARD_BREAK` (72f active, 1.25x damage taken). Blocking within `<= 7` frames triggers Perfect Parry (reflects chip damage and projectiles, restores `+18` guard). Dodge grants 12 invulnerable frames; 3D Sidestep shifts along the Z-axis with 10 invulnerable frames; holding Left/Right during late `KNOCKDOWN` executes `WAKEUP_ROLL`. `EX_SPECIAL` spends 35% ultimate meter (6f startup, 1.28x damage). `AETHER_BURST` (`B` or `Block+Special`/`EX`) spends 50% meter during hitstun/blockstun to push back the opponent.
+- **Files / components involved:** `app/src/main/java/com/example/engine/CombatEngine.kt`, `app/src/main/java/com/example/model/CombatModels.kt`.
+- **Data / APIs it depends on:** `FighterState` (`guardMeter`, `ultimateMeter`, `invulnerableFrames`, `blockStartFrame`), `CombatFrameDataCatalog` constants.
+- **Edge cases and current limitations:** Projectiles carry `reflectedOnce` to avoid infinite reflect loops (`ProjectileState.reflectedOnce`).
+- **Status:** ✅ Working
 
-| ID | Name | Style | Silhouette | Signature Special (`SpecialStyle`) | HP | Speed | Reach |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `kaelen` | Kaelen | Karate | `KARATE_GI` | Thunder Palm (`THUNDER_PALM_PROJECTILE`) | 1000 | 0.088 | 1.48 |
-| `mira` | Mira | Muay Thai | `MUAY_THAI` | Knee Strike Rush (`KNEE_STRIKE_RUSH` — 3-hit flurry) | 950 | 0.095 | 1.54 |
-| `drax` | Drax | Wrestling | `ARMORED_WRESTLER` | Ground Slam (`GROUND_SLAM_AOE`) | 1180 | 0.072 | 1.62 |
-| `sable` | Sable | Ninjutsu | `CYBER_NINJA` | Shadow Step (`SHADOW_STEP_TELEPORT` — behind foe) | 910 | 0.105 | 1.46 |
-| `rook` | Rook | Boxing | `BARE_BOXER` | Haymaker (`HAYMAKER_ARMOR_BREAK` — 48 guard drain) | 1060 | 0.084 | 1.38 |
-| `lyn` | Lyn | Taekwondo | `TAEKWONDO_DOBOK` | Spinning Kick Barrage (`SPINNING_KICK_BARRAGE` — 3-hit) | 940 | 0.097 | 1.66 |
-| `gor` | Gor | MMA | `TRIBAL_MMA` | Guillotine Choke (`GUILLOTINE_CHOKE_GRAB` — command grab) | 1100 | 0.082 | 1.50 |
-| `nyx` | Nyx | Cyber-Brawler | `MECH_BRAWLER` | Plasma Fist (`PLASMA_FIST_BEAM`) | 1020 | 0.089 | 1.58 |
-| `seraph` | Seraph | Blade Android | `BLADE_ANDROID` | Aether Blade (`ENERGY_BLADE_LUNGE` — 2-hit aerial lunge, `+0.58` reach) | 930 | 0.104 | 1.68 |
-| `titan` | Titan | War Machine | `WAR_MACHINE` | Piston Impact (`HYDRAULIC_OVERDRIVE` — 54 guard drain, armor break, floor crack) | 1200 | 0.071 | 1.60 |
+### 4.4 10-Fighter Roster & Unique Specials
+- **Summary:** Ten distinct fighter archetypes with custom silhouettes, proportions, PBR parameters, palettes, stats, specials, and ultimates.
+- **User-facing behavior:** Select from Kaelen (`kaelen`, Karate), Mira (`mira`, Muay Thai), Drax (`drax`, Wrestling), Sable (`sable`, Ninjutsu), Rook (`rook`, Boxing), Lyn (`lyn`, Taekwondo), Gor (`gor`, MMA), Nyx (`nyx`, Cyber-Brawler), Seraph (`seraph`, Blade Android — featured P1), and Titan (`titan`, War Machine — featured P2). Includes 10 `FighterSilhouette` variants and 10 `SpecialStyle` behaviors (projectiles, beams, teleport ambush, AoE slam, command grab, multi-hit rushes, 2-hit aerial-capable blade lunge, and hydraulic overdrive).
+- **Files / components involved:** `app/src/main/java/com/example/model/FighterCatalog.kt`, `app/src/main/java/com/example/gl/FighterRenderer3D.kt`, `app/src/main/java/com/example/gl/FighterPoseSolver.kt`, `app/src/main/java/com/example/ui/screens/CharacterSelectScreen.kt`.
+- **Data / APIs it depends on:** `FighterSpec`, `FighterCatalog.fighters`, `FighterCatalog.byId(id)` (defaults to `fighters.first()` on unknown ID).
+- **Edge cases and current limitations:** Only `seraph` and `titan` ship with pre-bundled raster portrait drawables; the other 8 use procedural `Canvas` `FighterPortraitEmblem` unless the user generates custom portraits in AI Art Studio.
+- **Status:** ✅ Working
 
-#### 3. 13-Stage Catalog & Physics (`app/src/main/java/com/example/model/StageCatalog.kt`, `ArenaRenderer3D.kt`)
-Stages configure sky gradients, exponential fog density/color, floor grid reflectivity/roughness, key/rim/ambient light RGB, instanced ambient particle systems (`maxAmbient = 140`), procedural shadow casters for all 13 themes, and `StageMechanic`:
-- **Standard Physics (`-0.026f` gravity):** `ruined_sector` (Featured — `SHATTER_SPARKS` sparks & falling glass shards, `0.84` wet pavement reflectivity, jagged tilted skyscrapers, toppled rebar columns, flickering neon signs, 4 additive volumetric shafts), `neon_rooftop` (Rain), `fight_club` (Dust Flicker + flickering overhead light), `ancient_temple` (Cherry Blossom + translucent god rays), `cyber_street` (Neon Mist + animated hover-cars), `desert_ruins` (Sandstorm), `arctic_base` (Snow + skybox aurora), `sky_dojo` (Clouds + skybox sun), `industrial_factory` (Steam Sparks + animated conveyor crates/gears), `jungle_shrine` (Fireflies + swaying trunks).
-- **Environmental Hazards / Altered Gravity (toggleable via `stageHazardsEnabled`):**
-  - `volcanic_forge`: `EDGE_HEAT` — deals `18 DMG/s` (`0.3 DMG/frame` down to `1f` HP) when `abs(x) > 5.35f` with ember sparks.
-  - `space_station`: `LOW_GRAVITY` (`-0.019f` gravity) + orbiting Earth sphere + starfield skybox.
-  - `final_throne`: `LOW_GRAVITY` (`-0.021f` Void Drift) + floating cosmic monolith shards & dais ring (Arcade Final Boss stage).
+### 4.5 13-Stage Catalog & Environment Hazards
+- **Summary:** Thirteen themed 3D stages with distinct skies, lighting, floor reflectivity/roughness, ambient particles, and optional physics/hazards.
+- **User-facing behavior:** Pick any of 13 stages on `StageSelectScreen` (or tap Random): `neon_rooftop` (0), `fight_club` (1), `ancient_temple` (2), `cyber_street` (3), `desert_ruins` (4), `arctic_base` (5), `volcanic_forge` (6 — `EDGE_HEAT`, 18 DMG/s), `sky_dojo` (7), `industrial_factory` (8), `jungle_shrine` (9), `space_station` (10 — `LOW_GRAVITY`, `-0.019`), `final_throne` (11 — `LOW_GRAVITY`, `-0.021`), and `ruined_sector` (12 — featured stage, displayed full-width at top). Hazards can be toggled globally in Settings (`stageHazardsEnabled`).
+- **Files / components involved:** `app/src/main/java/com/example/model/StageCatalog.kt`, `app/src/main/java/com/example/gl/ArenaRenderer3D.kt`, `app/src/main/java/com/example/ui/screens/StageSelectScreen.kt`.
+- **Data / APIs it depends on:** `StageSpec`, `StageMechanic`, `StageThemeType`, `AmbientParticleType`, `EnvironmentHazardType`.
+- **Edge cases and current limitations:** Only `ruined_sector` ships with a pre-bundled backdrop image (`img_stage_ruins_1797428220663.jpg`); the other 12 render gradient cards unless customized in AI Art Studio. 10 of 13 stages use `EnvironmentHazardType.NONE`.
+- **Status:** ✅ Working
 
-#### 4. 3D Rendering & Visual Styles (`app/src/main/java/com/example/gl/*`)
-- **Geometry (`MeshPrimitives.kt`):** Procedurally constructs `box`, `torsoArmor` (10-sided V-taper torso), `limb` (10-sided tapered cylinder), `sculptedHead` (cranium + brow ridge + angular jawline), `shoulderPauldron`, `sphere` (16x12), `cylinder` (16), `cone` (12), `ring` (torus), `slashArc` (crescent ribbon), `floorPlane`, `wireBox` (`GL_LINES`), and `fullscreenQuad`.
-- **Articulated Fighters & Pose Blending (`FighterRenderer3D.kt`, `FighterPoseSolver.kt`):** Renders pelvis, V-taper torso, sculpted head (`headYaw`), accessories (belts/scarves/shoulder pauldrons/katana/visors/horns), 3-segment articulated arms (upper arm, forearm, wrist/fist), 3-segment articulated legs (thigh, shin, ankle/foot), archetype-specific `IDLE` stances, `WAKEUP_ROLL`/`AETHER_BURST` animations, guard/break/ultimate/burst rings, afterimage `trailSamples`, and additive `slashArc` ribbons. `solveBlendedPose()` interpolates from `prevAction` at `prevActionFrame` over `blendFrames` to avoid mid-swing cancel snaps.
-- **Multi-Pass Pipeline (`CombatGLSurfaceView.kt`, `ShaderProgram.kt`):**
-  - **Pass 0 (`ShadowDepthShader`):** Renders stage casters (all 13 themes) and both fighters into `ShadowMapTarget` (`1024`/`768`/`512` px by `GraphicsQuality`), reusing the single per-frame `previewState` / `previewSpinAngle` across Passes 0–2 on `CharacterTurntable`.
-  - **Pass 1 (`SkyboxShader` + `MainPbrShader` + `OutlineShader`):** Linearizes sRGB material albedos (`srgbToLinear`) before PBR/Cel/Neon lighting, draws procedural skybox (with subtle drifting cloud wisps & horizon haze for the 6 default `uThemeMode == 0` stages), planar mirrored floor reflections (`floorReflectivity > 0.45f`), 2x2 PCF shadowed stage & fighters (fabric weave `1`, floor grid `2` with radial horizon distance fade `smoothstep(7.0, 15.5, radialDist)`, subtle inner ring at `1.15`, and tinted wall-bounce corner lines at `|x| = 6.35`, metal armor `3`, energy `4`, slash gradient `5`, contact shadow `7`, skin subsurface scattering), analytical sky IBL, up to 2 dynamic point lights (`pLight0`/`pLight1` from projectiles, hot white-gold + fighter-hue hit-spark bursts, active EX/Ultimate/parry/`AETHER_BURST` cyan auras, and `CharacterTurntable` fighter-energy orbiting accent lighting), exponential fog, and optional inverted-hull outlines (`CEL_ANIME`). Encodes HDR color into `GL_RGBA16F` (`hdrEncodeScale = 1.0`) or `GL_RGBA8` fallback (`0.5`). Tracks `lastMatchFrameSeen` to clear transient floor cracks/spark lights on Round-1 rematch as well as new-round `INTRO` and scene-mode switches. Uses reusable scratch buffers (`scratchClipVec4`, `scratchProj2`, `queuedTextScratch`) to project `CombatVfxType.FLOATING_TEXT` without per-frame `Pair`/`FloatArray` allocations, frames `MenuShowcase` right of the `MAIN_MENU` action rail (`x = -1.25f`), orbits a low-angle hero camera during `VICTORY` (`sin(totalTimeSec * 0.65f) * 14f`), and applies impact FOV punch plus snap shake on `"WALL BOUNCE!"` and `"TECH!"`.
-  - **Pass 2 (`emissiveTarget` at half-res):** Re-renders transient shockwaves/floor cracks, emissive rings (including expanding cyan `AETHER_BURST` ring), yaw-aligned slash ribbons (including Character Select turntable move previews), projectiles, and instanced billboard particles/sparks (`ArenaRenderer3D.updateAndDrawParticles` via `glDrawArraysInstanced`).
-  - **Pass 3 (`BloomBlurShader`):** 5-tap separable horizontal (`blurTargetA`) and vertical (`blurTargetB`) Gaussian blur.
-  - **Pass 4 (`BloomCompositeShader`):** Combines decoded HDR `sceneTarget` + `blurB * styleBloom`, applies subtle edge vignette, calibrated ACES Filmic tone mapping (`exposure = 1.18` PBR / `1.24` Cel / `1.26` Neon), post-FX chromatic pulse (`uPostFxPulseLoc`), and gamma `1/2.2` sRGB output.
-  - **Pass 5 (`DebugBoxShader`):** In `TRAINING` when `trainingShowHitboxes == true`, renders un-tonemapped 3D wireframe + translucent boxes (`HURTBOX` green, `HITBOX` red, `STARTUP` gold, `INVULNERABLE` cyan, `THROW` magenta).
+### 4.6 CPU AI & Training Dummy Presets
+- **Summary:** Rule-based reactive CPU opponent scaled by 3 difficulties plus 7 deterministic Training dummy modes.
+- **User-facing behavior:** CPU scales reaction cooldown (18f Easy, 10f Normal, 5f Hard) and reaction/block/punish probabilities. On Normal/Hard it sidesteps projectiles, performs directional wake-up rolls, and uses EX specials; on Hard it fires Aether Burst to escape 3+ hit combos. In Training mode, users switch the dummy between `STAND`, `AUTO_BLOCK` ("Stand Guard"), `CROUCH_BLOCK` ("Crouch Guard"), `RANDOM_BLOCK` ("Random Guard"), `JUMP`, `WAKEUP_SWEEP`, and `COUNTER_ATTACK`.
+- **Files / components involved:** `app/src/main/java/com/example/engine/CombatAiBrain.kt`, `app/src/main/java/com/example/model/CombatModels.kt`.
+- **Data / APIs it depends on:** `Difficulty`, `TrainingDummyPreset`, `FighterState`, `ProjectileState`, injectable `kotlin.random.Random`.
+- **Edge cases and current limitations:** `CombatAiBrain` caches its entire `PlayerInputState` (including one-shot button booleans) across `decisionCooldown` frames, and does not adapt specifically per fighter `SpecialStyle`.
+- **Status:** ✅ Working
 
-#### 5. Procedural Audio (`app/src/main/java/com/example/audio/CombatAudioEngine.kt`)
-- Pre-synthesizes and caches 16 `SfxType` PCM-16 WAV files (`v1_<type>.wav`, skipping re-synthesis when the cached file length matches `expectedBytes`) into `cacheDir/sfx_bank` on `Dispatchers.IO`, loading them into a 10-stream `SoundPool` (`UI_CLICK`, `WHOOSH_LIGHT`, `WHOOSH_HEAVY`, `HIT_LIGHT`, `HIT_HEAVY`, `BLOCK`, `PERFECT_BLOCK`, `SPECIAL`, `EX_BURST`, `COUNTER_HIT`, `SIDESTEP`, `CLASH`, `ULTIMATE`, `KO_BOOM`, `VICTORY_STING`, `DEFEAT_STING`) with `0.94f..1.06f` pitch variation on `HIT_LIGHT`, `HIT_HEAVY`, `WHOOSH_LIGHT`, `WHOOSH_HEAVY`, `BLOCK`, and `SIDESTEP`. Volumes are clamped to `0f..1f` and `musicPlaying`/`ttsReady` are `@Volatile`.
-- Streams a dynamic looping 120 BPM 4-bar `Am -> F -> G -> E7` bass + lead arpeggio + kick/snare/hat track via `AudioTrack(MODE_STREAM)` using phase accumulators (`bassPhase`, `leadPhase`, `kickPhase`, `snarePhase`) for click-free, drift-free playback whose intensity scales with low-health / active combat (`musicIntensity`), with an `80ms` idle skip when `rawVol <= 0.01f`, job cancellation/scope-active guards on `startCombatMusic()`, and `scope.cancel()` + TTS reset in `release()`.
-- Calls Android `TextToSpeech` (US English, `0.86f` pitch, `1.06f` rate) for `Training`, `Round N`, `Final Round`, `Fight!`, `Guard Break!`, `Counter!`, `Perfect!`, `K.O.!`, `Time Over!`, `You Win!`, `Defeat!`, and `ultimateName` callouts when `announcerEnabled` is true. `TextToSpeech` construction is deferred by `400ms` on `Dispatchers.Main` and guarded by `@Volatile private var released` so synchronous `bindService` IPC does not block initial activity startup or race with `release()` / synchronous Robolectric callbacks.
+### 4.7 Game Modes (Arcade, Versus, Training)
+- **Summary:** Three playable modes plus a Featured Clash quick-launch button (`seraph` vs `titan` on `ruined_sector` in Versus).
+- **User-facing behavior:**
+  - **Arcade:** 4-match championship ladder across `ARCADE_STAGE_INDICES = listOf(0, 3, 6, 11)` (`neon_rooftop`, `cyber_street`, `volcanic_forge`, `final_throne`). Tracks persistent `stageIndex`, `winStreak`, `score` (`1000 + newStreak * 250 + timeBonus`), `bestScore`, `championCleared`, and `fighterId`, allowing mid-run resume from `MainMenuScreen`.
+  - **Versus:** Single-player 1v1 against CPU with P1/CPU picker, Swap, Random, Difficulty selector, and Stage Select.
+  - **Training:** Infinite timer, auto-regen, lethal-health clamping (match never ends), dummy presets, hitbox toggle, live frame-advantage/damage/combo-damage readout, input history tape, combo trials, quick-reset button (`Tab` on keyboard), and inline Frame Data button.
+- **Files / components involved:** `app/src/main/java/com/example/viewmodel/GameViewModel.kt`, `app/src/main/java/com/example/ui/screens/MainMenuScreen.kt`, `CharacterSelectScreen.kt`, `StageSelectScreen.kt`, `CombatHudOverlay.kt`.
+- **Data / APIs it depends on:** `GameMode`, `ArcadeProgress`, `PlayerPrefsRepository`.
+- **Edge cases and current limitations:** Marked ⚠️ Partial because: (1) `VERSUS` supports CPU opponents only (no local 2P or online multiplayer); (2) `ARCADE_STAGE_INDICES` omits `ruined_sector` (index 12); (3) `previewArcadeMatchup` always selects the first 3 non-P1/non-Drax fighters (`opponents[0..2]`) and finishes against `drax` (or `nyx` if P1 is `drax`), so `seraph` and `titan` never appear as Arcade opponents and ladder order never varies.
+- **Status:** ⚠️ Partial
 
-#### 6. Gemini AI Scouting, Post-Match Fight Coach & Nano Banana 3 Art Studio (`app/src/main/java/com/example/ai/*`, `ArtStudioModal.kt`)
-- **App Check Initialization (`AppCheckConfig.kt`):** `configureAppCheck(this, intent)` initializes `FirebaseApp`, installs `DebugAppCheckProviderFactory` (reading optional `FIREBASE_APPCHECK_DEBUG_TOKEN` intent extra into SharedPreferences with synchronous `.commit()`) in debug builds, or `RecaptchaAppCheckProviderFactory(R.string.recaptcha_site_key)` in release builds.
-- **Pre-Match AI Scouting (`FightCoachViewModel.scoutMatchup`):** Accessible from Character Select and Stage Select (`ScoutingModalCard`). Streams a 3-bullet tactical matchup & stage gameplan.
-- **Post-Match AI Fight Coach (`FightCoachViewModel.analyzeMatch` / `askFollowUp`):** Triggered automatically upon entering `PostMatchScreen`. Sends full `MatchTelemetry` (including P1/P2 breakdowns, `p1CounterHits`, `p1ExSpecialsUsed`, `p2` block/whiff/special counts, and prior rematch baseline) to a streaming Gemini chat session constrained to 3 sections (`Match Verdict & Habit Read`, `Matchup Adjustments`, `Next-Match Drill`), alongside 3 contextual quick-prompt pills (`coach_quick_pill_0..2`). Chat history is clamped via `clampHistory()` to the initial telemetry turn + the newest 6 follow-up pairs (`MAX_HISTORY_ITEMS = 14`).
-- **Coach Model & Fallback Strategy:** Primary model `"gemini-4-carbon"` with `ThinkingLevel.HIGH` (`35s` timeout); automatically falls back to `"gemini-3.5-flash-lite"` with `ThinkingLevel.MINIMAL` (`25s` timeout) on timeout or transient HTTP/server errors (`429`, `503`, `504`, `RequestTimeoutException`, `QuotaExceededException`, overload phrases). Non-transient `400/401/403` and App Check failures surface directly without fallback.
-- **Nano Banana 3 AI Art Studio (`ArtStudioViewModel.kt`, `ArtStudioModal.kt`, `BundledArtCatalog.kt`):** Accessible from `MAIN_MENU` (`ART STUDIO` & featured `EDIT ART`), `CHARACTER_SELECT` (`ART`), `STAGE_SELECT` (`ART`), and `POST_MATCH` (`POSTER`). Generates and conversationally edits four asset types via `ArtMode`:
-  - `KEY_ART` (16:9 1K, defaults to inspecting the pre-bundled Android Clash key art with a `BUNDLED PRESET` badge; includes a one-tap `ANDROID CLASH PRESET` chip loading `ArtStylePreset.UE5_CINEMATIC` and the verbatim `FEATURED_ANDROID_CLASH_PROMPT` into a 3-line editor; saved custom PNG overrides splash, main menu, and VS banner).
-  - `FIGHTER_PORTRAIT` (1:1 1K default baseline, grounded in `FighterSpec` silhouette, motif, move, and exact `#RRGGBB` outfit/trim/energy palette; inspects pre-bundled portraits for `seraph` and `titan` when no custom PNG is saved).
-  - `ARENA_CONCEPT` (16:9 1K via `ImageConfig.builder().setAspectRatio(AspectRatio.LANDSCAPE_16x9).setImageSize(ImageSize.SIZE_1K).build()`, grounded in `StageSpec` details, hazard/particle, and sky/key/rim HEX palette; inspects pre-bundled backdrop for `ruined_sector`).
-  - `VICTORY_POSTER` (16:9 1K, grounded in `MatchTelemetry`, `computeMatchGrade`, and `isArcadeChampion`, requesting exact typography for `"AETHER CLASH"`, headline, matchup, scoreline, max combo, damage, and grade stamp).
-  - Uses primary `"gemini-nano-banana-3"` (`60s` timeout) with transient-only failover to `"gemini-nano-banana-2.1"` (`isTransientArtFailure` / `isTransientServerMessage`; never falls back on `400/401/403/404` or App Check). Never renders procedural/bundled fallback images on failure—always surfaces `ArtGenUiState.Error(message)` with Blaze billing guidance on quota/403 errors. Supports 6 `ArtStylePreset` options (including `UE5_CINEMATIC`), multimodal image-to-image editing (`editCurrentArt`), mode-specific quick-edit chips, 2-step undo, local PNG persistence under `filesDir/ai_art/` (`key_art_main.png`, `portrait_<id>.png`, `stage_<id>.png`, `poster_last.png`) with downsampled in-memory thumbnails (`1024px` key art, `256px` portraits, `512px` stage cards), preview aspect-ratio matching against the loaded `ArtGenUiState` mode, and zero-permission PNG sharing (`art_studio_share_button`) via `ArtShareHelper` (`cacheDir/shared_art/`, pruned to `<= 8` files, shared over `androidx.core.content.FileProvider` authority `${applicationId}.fileprovider`).
+### 4.8 Combo Trials & Frame Data Sheet
+- **Summary:** 30 character-specific combo trials (3 per fighter) with persistent mastery and a 17-entry 60 fps frame data drawer.
+- **User-facing behavior:** In Training, `TrainingComboTrialCard` highlights completed and next required hits, displays `CLEARED!` / `MASTERED` badges, and cycles through the fighter's 3 trials. Mastery persists in DataStore and displays on `MainMenuScreen` (`X/30 TRIALS`) and `CharacterSelectScreen`. `FrameDataSideSheet` slides in from the right on Character Select, Training HUD, or Combat pause menu, displaying scaled startup/active/recovery bars, frame numbers, damage, stamina cost, and cancel notes.
+- **Files / components involved:** `app/src/main/java/com/example/model/CombatModels.kt` (`CombatFrameDataCatalog`, `ComboTrialsCatalog`, `FrameDataEntry`, `ComboTrialSpec`, `ComboTrialState`), `app/src/main/java/com/example/engine/CombatInputBuffer.kt` (`ComboTrialTracker`), `app/src/main/java/com/example/ui/components/TrainingHudPanels.kt`.
+- **Data / APIs it depends on:** `clearedComboTrials` (`Set<String>` in `PlayerPrefsRepository`).
+- **Edge cases and current limitations:** `ComboTrialsCatalog.trialsFor` maps 9 fighters explicitly and serves `nyx` via the `else` branch. Frame advantage on block/hit is shown live during Training (`lastFrameAdvantage`) rather than as static columns inside `FrameDataSideSheet`.
+- **Status:** ✅ Working
+
+### 4.9 6-Pass OpenGL ES 3.0 Renderer & Visual Styles
+- **Summary:** Custom procedural 3D rendering pipeline with staged warm-up, HDR/LDR fallback, 3 shader styles, 3 quality tiers, and 3D-to-2D projected floating text.
+- **User-facing behavior:** Renders `MenuShowcase` (slow camera orbit), `CharacterTurntable` (spinning fighter with interactive `SPECIAL`/`HEAVY`/`ULTIMATE` move preview), and `LiveCombat` (dynamic framing, shake, camera cues, reflections, afterimage trails, shockwaves, dust puffs, floor cracks, hit sparks, and Training hitboxes). Supports `VisualStyle` (`PBR_REALISTIC`, `CEL_ANIME` with inverted-hull outlines, `NEON_ARCADE`) and `GraphicsQuality` (`HIGH` 1.0x / 1024px shadow, `BALANCED` 0.85x / 768px, `PERFORMANCE` 0.70x / 512px).
+- **Pipeline passes (`CombatGLSurfaceView.kt`):**
+  1. `PASS 0`: Directional shadow map depth pass (`ShadowDepthShader`, front-face culled).
+  2. `PASS 1`: Main 3D scene to linear HDR `sceneFbo` (`GL_RGBA16F` with automatic fallback to `GL_RGBA8` at `hdrEncodeScale = 0.5f`). Includes planar reflections when `floorReflectivity > 0.45f`, ground contact shadows, optional cel outlines, and ambient/spark particles.
+  3. `PASS 2`: Emissive bloom extraction/target.
+  4. `PASS 3`: 2-pass Gaussian blur (`BloomBlurShader`).
+  5. `PASS 4`: Composite, post-FX pulse, and ACES tone mapping (`BloomCompositeShader`).
+  6. `PASS 5`: Training mode 3D wireframe hitboxes/hurtboxes (`DebugBoxShader`, `WireBoxMesh`).
+- **Files / components involved:** `app/src/main/java/com/example/gl/CombatGLSurfaceView.kt`, `GlTextureThread.kt`, `ShaderProgram.kt`, `MeshPrimitives.kt`, `ArenaRenderer3D.kt`, `FighterRenderer3D.kt`, `FighterPoseSolver.kt`.
+- **Data / APIs it depends on:** `GLES30`, `EGL14`, `EGLExt`, `SurfaceTexture`, `RenderSceneMode`, `GraphicsQuality`, `VisualStyle`, `ProjectedFloatingText`.
+- **Edge cases and current limitations:** Software renderers detected via `GL_RENDERER` are clamped to `SOFTWARE_RENDERER_MAX_DIM = 960` and `SOFTWARE_RENDERER_MAX_SHADOW = 512`. Devices lacking OpenGL ES 3.0 are blocked at install time (`android:required="true"`).
+- **Status:** ✅ Working
+
+### 4.10 Cinematic Overlays, Key Art & Launcher Icon
+- **Summary:** Pre-bundled high-resolution artwork wired across the adaptive launcher icon, launch splash, main menu backdrop toggle, VS clash banner, and fighter/stage cards.
+- **User-facing behavior:**
+  - `LaunchSplashOverlay`: 1,150 ms animated zoom splash displaying custom key art (if saved) or `img_clash_hero_1797428214737.jpg`; tap or Back skips immediately.
+  - `MainMenuScreen`: Displays animated `BreathingKeyArtBackdrop` by default (`menuCinematicBackdrop = true`) with a toggle to switch to the live 3D GL showcase (`MenuShowcase`).
+  - `VsClashBannerOverlay`: 1,100 ms pre-match banner (spring-animated fighter panels + loading bar) shown before matches while GL remains active behind it to warm shaders; tap or Back skips.
+  - `FighterPortraitVisual`: Resolves portrait priority as custom saved AI bitmap -> bundled drawable (`seraph`/`titan`) -> procedural `FighterPortraitEmblem`.
+  - Adaptive launcher icon: `ic_launcher.xml` / `ic_launcher_round.xml` combine solid `#07090F` background with centered `66dp` `img_launcher_clash_1797428220149.jpg`.
+- **Files / components involved:** `app/src/main/java/com/example/ui/components/CinematicOverlays.kt`, `app/src/main/java/com/example/ai/BundledArtCatalog.kt`, `app/src/main/res/drawable/img_*`, `app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`.
+- **Data / APIs it depends on:** `BundledArtCatalog`, `ArtStudioViewModel.customKeyArt` / `fighterPortraits` / `stageArt`.
+- **Edge cases and current limitations:** Bundled artwork JPEGs are only provided for `seraph`, `titan`, `ruined_sector`, hero key art, and launcher icon.
+- **Status:** ✅ Working
+
+### 4.11 Procedural Audio, Dynamic Music & TTS Announcer
+- **Summary:** Zero-asset synthesized SFX bank, adaptive 120 BPM 4-bar combat music loop, and Android TTS voice announcer.
+- **User-facing behavior:** Synthesizes 16 `SfxType` mono PCM16 22,050 Hz WAVs (`UI_CLICK`, `WHOOSH_LIGHT`, `WHOOSH_HEAVY`, `HIT_LIGHT`, `HIT_HEAVY`, `BLOCK`, `PERFECT_BLOCK`, `SPECIAL`, `EX_BURST`, `COUNTER_HIT`, `SIDESTEP`, `CLASH`, `ULTIMATE`, `KO_BOOM`, `VICTORY_STING`, `DEFEAT_STING`) into `cacheDir/sfx_bank/` with randomized pitch (`0.94f..1.06f`) on impact/whoosh/block/sidestep SFX. Streams an Am–F–G–E7-style bass/arp/kick/hat/snare track whose harmonics, hi-hat, and snare scale with `musicIntensity` (driven by round number, low HP `< 35%`, combos `>= 3`, or ultimate readiness/cut-in). Speaks round/K.O. callouts via `TextToSpeech` (`Locale.US`, pitch `0.86f`, rate `1.06f`).
+- **Files / components involved:** `app/src/main/java/com/example/audio/CombatAudioEngine.kt`, `app/src/main/java/com/example/viewmodel/GameViewModel.kt`.
+- **Data / APIs it depends on:** `SoundPool`, `AudioTrack`, `AudioAttributes`, `TextToSpeech`, `GameSettings` (`sfxVolume`, `musicVolume`, `announcerEnabled`).
+- **Edge cases and current limitations:** TTS init is delayed 400 ms on `Dispatchers.Main` and silently skipped if unavailable. When `musicVolume <= 0.01f`, the music coroutine polls `delay(80L)` without pausing `AudioTrack`. `playSfx` does not wait on `SoundPool.OnLoadCompleteListener`, so very early cold-start SFX may be skipped.
+- **Status:** ✅ Working
+
+### 4.12 Touch Controls, Haptics & Keyboard Controls
+- **Summary:** Customizable on-screen virtual joystick/action cluster with optional haptics plus full desktop/emulator hardware keyboard mapping.
+- **User-facing behavior:** `VirtualJoystick` (`136.dp`) supports walk/dash, flick-up jump, hold-down crouch, and double-tap center (`< 240 ms`, `< 25%` radius) dodge. `CombatActionCluster` provides Light, Heavy, Special, EX, Block (hold), Grab, Step In/Out, optional dedicated Dodge (`dedicatedDodgeButton`), and contextual Aether Burst / Ultimate triggers; scaled by `hudScale` (`0.8..1.2`) and `hudOpacity` (`0.5..1.0`). Haptics (gated by `hapticsEnabled`) trigger on button presses and major callouts (`COUNTER`, `PARRY`, `GUARD BREAK`, `TECH`, `BURST`, `PERFECT`, `WALL`, `CLASH`). Hardware keyboard in `COMBAT` supports: `A/D` or Left/Right (move), `W`/Up (jump/aim up), `Space` (jump), `S`/Down (crouch), `Q/Z` (sidestep `-1`), `E/C` (sidestep `+1`), `Shift` (dodge; `Shift+W/S` sidestep), `J` (light), `K` (heavy), `L` (special), `R` (EX), `I` (block hold), `O` (grab), `B` (burst), `U` (ultimate), `Esc` (pause), `Tab` (reset in Training).
+- **Files / components involved:** `app/src/main/java/com/example/ui/components/CombatControlsCluster.kt`, `app/src/main/java/com/example/ui/screens/CombatHudOverlay.kt`, `app/src/main/java/com/example/MainActivity.kt`.
+- **Data / APIs it depends on:** `LocalHapticFeedback`, `pointerInput`, `onPreviewKeyEvent`, `FocusRequester`, `GameSettings`.
+- **Edge cases and current limitations:** No custom button-position drag/remapping or key-rebinding. Key events are only intercepted when `route == ScreenRoute.COMBAT` and no blocking overlay is open.
+- **Status:** ✅ Working
+
+### 4.13 Pre-Match AI Scouting Briefing
+- **Summary:** On-demand streaming 3-bullet tactical matchup briefing accessible from Character Select and Stage Select.
+- **User-facing behavior:** Tapping `SCOUT` opens `ScoutingModalCard`, streaming a 3-bullet gameplan covering neutral/spacing, countering P2's signature special, and leveraging the selected stage's mechanic. Deduplicates repeated requests using `"${p1.id}_${p2.id}_${stage.id}_${difficulty.name}"`. Supports retry on error/timeout.
+- **Files / components involved:** `app/src/main/java/com/example/ai/FightCoachViewModel.kt` (`scoutMatchup`, `ScoutingUiState`), `app/src/main/java/com/example/ui/screens/CharacterSelectScreen.kt` (`ScoutingModalCard`), `app/src/main/java/com/example/ui/screens/StageSelectScreen.kt`.
+- **Data / APIs it depends on:** `Firebase.ai` (`gemini-4-carbon` high thinking, 35 s timeout -> `gemini-3.5-flash-lite` minimal thinking, 25 s timeout), `INTERNET`, App Check.
+- **Edge cases and current limitations:** Requires network connectivity and valid App Check attestation; returns error state offline. Not persisted across sessions.
+- **Status:** ✅ Working
+
+### 4.14 Post-Match Grading & AI Fight Coach
+- **Summary:** Deterministic `S`/`A`/`B`/`C` match grading, telemetry summary, automatic streaming AI analysis, rematch habit comparison, and follow-up chat.
+- **User-facing behavior:** After `MATCH_OVER` (85-frame delay), `PostMatchScreen` displays winner/loser outcome, Arcade Champion banner (when clearing stage index 3), fighter portraits, stats, accuracy %, and grade (`computeMatchGrade`: base 55 win / 20 loss + round diff + max combo + parries + counter-hits + accuracy; `S` requires win and `>= 90`). Automatically calls `FightCoachViewModel.analyzeMatch(telemetry)` which streams a 3-section critique citing exact numbers. On rematch (`prepareForRematch()`), preserves `priorMatchTelemetry` so the coach compares habit changes. Users can ask follow-up questions in chat (clamped to `MAX_FOLLOW_UP_PAIRS = 6` while preserving the initial telemetry turn).
+- **Files / components involved:** `app/src/main/java/com/example/ai/FightCoachViewModel.kt`, `app/src/main/java/com/example/ui/screens/PostMatchScreen.kt`.
+- **Data / APIs it depends on:** `MatchTelemetry`, `CoachUiState`, `CoachMessage`, `Firebase.ai` (`gemini-4-carbon` -> `gemini-3.5-flash-lite`).
+- **Edge cases and current limitations:** `matchKey` (`p1_p2_seconds_damage_whiffs`) omits `stageId` and `p1Won`. During primary-to-fallback retry, `ScoutingUiState`/`CoachUiState` does not reset back to `Loading` before the first fallback chunk arrives.
+- **Status:** ✅ Working
+
+### 4.15 AI Art Studio (Nano Banana 3)
+- **Summary:** In-app modal for generating, conversationally editing, undoing, inspecting, equipping, and reverting custom artwork across 4 modes.
+- **User-facing behavior:** Opened from Main Menu (`KEY_ART` with pre-populated `FEATURED_ANDROID_CLASH_PROMPT` and `UE5_CINEMATIC`), Character Select (`FIGHTER_PORTRAIT`, 1:1), Stage Select (`ARENA_CONCEPT`, 16:9), or Post-Match (`VICTORY_POSTER`, 16:9 stamped with exact match stats and grade). Offers 6 `ArtStylePreset` options (`UE5_CINEMATIC`, `ARCADE_KEY_ART`, `REALISTIC_CINEMATIC`, `CYBER_ANIME`, `COMIC_INK`, `NEON_HOLOGRAM`), freeform prompt/twist input, mode-specific quick-edit chips (4 per mode), image-to-image `EDIT IMAGE` with 2-step undo stack (`MAX_UNDO_DEPTH = 2`), generation cancellation, and `SAVE`/`REVERT` controls. Saving writes PNGs to `filesDir/ai_art/` and immediately equips them on menus/cards/HUD/splash/VS banner.
+- **Files / components involved:** `app/src/main/java/com/example/ai/ArtStudioViewModel.kt`, `app/src/main/java/com/example/ui/components/ArtStudioModal.kt`, `app/src/main/java/com/example/ai/BundledArtCatalog.kt`.
+- **Data / APIs it depends on:** `Firebase.ai` (`gemini-nano-banana-3` -> `gemini-nano-banana-2.1`, 60 s timeout each), `ResponseModality.IMAGE`, `ImageConfig` (`LANDSCAPE_16x9`, `SIZE_1K` for wide modes; omitted for 1:1), `BitmapFactory`, `filesDir/ai_art/`.
+- **Edge cases and current limitations:** Image generation requires Firebase Blaze billing/quota; error messages append a Blaze hint when billing/quota keywords appear. Only one `poster_last.png` is stored (overwritten on each poster save). See Section 9 for brief `successState` vs `activeSuccess` switching discrepancy in `ArtStudioModal.kt`.
+- **Status:** ✅ Working
+
+### 4.16 Zero-Permission Artwork Sharing
+- **Summary:** Exports the currently viewed Art Studio bitmap to a temporary PNG and invokes Android's native share chooser via `FileProvider`.
+- **User-facing behavior:** Tapping Share in `ArtStudioModal` compresses the active `ArtGenUiState.Success` bitmap to PNG inside `cacheDir/shared_art/aether_clash_<mode>_<sanitizedId>.png`, prunes the cache to the 8 most recent files (`MAX_CACHED_SHARES = 8`), and launches `Intent.createChooser(ACTION_SEND)` with `FLAG_GRANT_READ_URI_PERMISSION`. Displays a status banner if export or chooser launch fails.
+- **Files / components involved:** `app/src/main/java/com/example/ai/ArtShareHelper.kt`, `app/src/main/java/com/example/ai/ArtStudioViewModel.kt` (`shareCurrentArt`), `app/src/main/res/xml/file_paths.xml`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/example/MainActivity.kt`.
+- **Data / APIs it depends on:** `androidx.core.content.FileProvider`, `ClipData.newRawUri`, `Intent.ACTION_SEND`, `cacheDir/shared_art/`. No storage permissions required.
+- **Edge cases and current limitations:** Shares whichever image is currently loaded in `ArtGenUiState.Success` (including unedited bundled presets or unsaved generations). Note: PNG is lossless, so the quality parameter `95` passed to `Bitmap.compress(PNG, 95, out)` is ignored by Android.
+- **Status:** ✅ Working
+
+### 4.17 Controls Guide, Settings & Local Persistence
+- **Summary:** Reference modal for touch/keyboard mechanics and a 2-column settings screen backed by Jetpack DataStore Preferences.
+- **User-facing behavior:** `ControlsGuideModal` lists movement, 3D evasion, offense/cancels, defense/meter breakers, and pause/training shortcuts (reachable from Main Menu and Combat pause menu). `SettingsScreen` (reachable from Main Menu or Combat pause, returning to `settingsReturnRoute`) configures difficulty, 3D render resolution, 3D visual style, stage hazards, training hitboxes, menu cinematic backdrop, SFX volume (plays preview click on release), music volume, voice announcer, haptics, dedicated dodge button, HUD scale (`80%–120%`), HUD opacity (`50%–100%`), and Reset Defaults.
+- **Files / components involved:** `app/src/main/java/com/example/ui/components/ControlsGuideModal.kt`, `app/src/main/java/com/example/ui/screens/SettingsScreen.kt`, `app/src/main/java/com/example/data/PlayerPrefsRepository.kt`, `app/src/main/java/com/example/viewmodel/GameViewModel.kt`.
+- **Data / APIs it depends on:** `androidx.datastore.preferences` (`aether_clash_prefs`), `GameSettings`, `FighterRecord`, `ArcadeProgress`.
+- **Edge cases and current limitations:** `onValueChange` on all 4 sliders calls `prefsRepo.saveSettings(...)` on every drag tick (see Section 9). No option exists to clear fighter records, arcade progress, or cleared combo trials.
+- **Status:** ✅ Working
 
 ---
 
 ## 5. UI / UX
 
-### Screen Inventory
+### Screen-by-Screen Inventory & Routes
+Routing is driven by `ScreenRoute` in `MainActivity.kt` (`AetherClashRoot`).
 
-| Screen (`ScreenRoute`) | File(s) | Purpose & Key Components |
-| --- | --- | --- |
-| `MAIN_MENU` | `MainMenuScreen.kt`, `CinematicOverlays.kt` | Cross-fading toggleable backdrop: defaults to breathing-zoom Android Clash key art (`BreathingKeyArtBackdrop` mounted inside `AnimatedVisibility` so its infinite transition stops in Live 3D mode; uses `customKeyArt` or bundled `img_clash_hero_1797428214737`, pausing GL rendering while visible) with one-tap `LIVE 3D`/`KEY ART` toggle (`menu_backdrop_toggle_button`). Left action rail (`ARCADE` + `CONTINUE ARCADE`, `VERSUS`, `TRAINING`, `SETTINGS`, `ART STUDIO` [opens `KEY_ART` preset] beside `CONTROLS`), career wins/trials badge & `ArcadeProgress`; bottom-right featured clash card (`menu_edit_key_art_button`, `menu_play_clash_button`) in key art mode, or live 3D showcase badge & cycle button in live 3D mode (with narrow-landscape gap & ellipsis guards). Full-bleed `ControlsGuideModal` overlay and transient `LaunchSplashOverlay` (1150ms zoom, tap/back-to-skip) sit above. |
-| `CHARACTER_SELECT` | `CharacterSelectScreen.kt` | Left responsive P1/P2 turntable nameplate using `FighterPortraitVisual` (custom PNG → bundled Seraph/Titan portrait → procedural `FighterPortraitEmblem`), W-L-combo record & mastery star badge, special move summary, cycling `PREVIEW`, `FRAMES` & `SCOUT`; right featured 2-card row (`seraph`, `titan`, gold `NEW` pill) above 4×2 classic grid, 2-row header, 4-node Arcade Gauntlet strip, 4 stat meters, and `ScoutingModalCard` |
-| `STAGE_SELECT` | `StageSelectScreen.kt` | Header matchup pill (`P1 VS P2`), 4-column `LazyVerticalGrid` featuring a full-width `ruined_sector` banner (`NEW • FEATURED` pill, bundled photorealistic backdrop) above the 4×3 classic grid (resolving `customStageArt` → bundled drawable → gradient strip), `Whatshot` hazard badges, and `RAND`, `ART`, `AI SCOUT`, and `FIGHT NOW` CTAs (launches `VsClashBannerOverlay` before `startMatch()`) |
-| `COMBAT` | `CombatHudOverlay.kt`, `CombatMeterBars.kt`, `CombatControlsCluster.kt`, `TrainingHudPanels.kt`, `ControlsGuideModal.kt`, `CinematicOverlays.kt` | Preceded by transient `VsClashBannerOverlay` (1100ms spring cards, bouncy `VS`, cyan/crimson spark slash, `FEATURED CLASH` badge, animated load bar warming GL shaders for the pending matchup's P1/stage; skipped on pause restart). Cached-shape skewed bordered `FighterStatusBar`s paired with `46.dp` outer `FighterPortraitVisual` avatars (`hud_p1_portrait`, `hud_p2_portrait`) that tint crimson on low HP / guard break and gold on ultimate ready, `ComboBadge` with cumulative damage, timer/round pill & pause, announcements, `ProjectedFloatingTextLayer`, `CombatImpactCallout`, `IntroControlLegend`, `TrainingHudBar`, `TrainingInputHistoryTape`, `TrainingComboTrialCard`, `VirtualJoystick`, `CombatActionCluster` (honoring `hapticsEnabled`), Pause modal & `FrameDataSideSheet` |
-| `POST_MATCH` | `PostMatchScreen.kt` | Left summary card (`VICTORY`/`DEFEAT` + grade badge, Arcade Stage Cleared / Champion banner, framed P1 vs P2 `FighterPortraitVisual` matchup strip [`post_match_p1_portrait`, `post_match_p2_portrait`] with stage name & duration, telemetry chips, `REMATCH`/`NEXT`, `DRILL`, `FIGHTERS`, `MENU`); right streaming `AI FIGHT COACH` chat thread (`POSTER` button, 3 quick-prompt pills, follow-up input) (`pauses GL rendering`) |
-| `SETTINGS` | `SettingsScreen.kt` | Header with `RESET DEFAULTS` (`settings_reset_button`) and two-column card layout: Left (`AI DIFFICULTY`, `3D RENDER RESOLUTION`, `3D VISUAL STYLE`, `Stage Hazards & Gravity`, `Training Hitboxes & Hurtboxes`, `Main Menu Cinematic Backdrop` [`settings_menu_backdrop_switch`]); Right (audio sliders, announcer, `Haptic Feedback` [`settings_haptics_switch`], dodge button, HUD scale/opacity, keyboard cheat-sheet) (`pauses GL rendering`) |
+| Route / Overlay | Composable & File | Purpose | Back Behavior (`BackHandler`) | GL Rendering |
+| :--- | :--- | :--- | :--- | :--- |
+| `ScreenRoute.MAIN_MENU` | `MainMenuScreen` (`ui/screens/MainMenuScreen.kt`) | Title, career/trial summary, Featured Clash CTA, Continue Arcade (when saved mid-run), Arcade/Versus/Training mode buttons, backdrop toggle, showcase cycle, Controls, Art Studio, Settings | Closes `ControlsGuideModal` if open; otherwise default Activity back | Active only when `!menuCinematicBackdrop` or `pendingVsClash != null` |
+| `ScreenRoute.CHARACTER_SELECT` | `CharacterSelectScreen` (`ui/screens/CharacterSelectScreen.kt`) | 3D fighter turntable + move preview on left; P1/CPU toggle, Swap, Random, Difficulty, featured cards + 4-column classic roster grid, stats, records, trial count, Frame Data, Scout, Art Studio on right | Closes `FrameDataSideSheet` or `ScoutingModalCard` if open; else `MAIN_MENU` | Active (`CharacterTurntable`) |
+| `ScreenRoute.STAGE_SELECT` | `StageSelectScreen` (`ui/screens/StageSelectScreen.kt`) | Matchup chip, Random, Scout, Art Studio, Fight CTA, 4-column `LazyVerticalGrid` with full-span featured `ruined_sector` card | Closes `ScoutingModalCard` if open; else `CHARACTER_SELECT` | Active (`MenuShowcase`) |
+| `ScreenRoute.COMBAT` | `CombatHudOverlay` (`ui/screens/CombatHudOverlay.kt`) | Health/trailing/guard/stamina/ultimate bars with portraits, round pips, timer, pause button, combo badges, impact callouts, projected floating text, radial flash, intro legend, Training panels, touch controls, pause menu | Closes `ControlsGuideModal` -> `FrameDataSideSheet` -> calls `onTogglePause()` | Active (`LiveCombat`) |
+| `ScreenRoute.POST_MATCH` | `PostMatchScreen` (`ui/screens/PostMatchScreen.kt`) | Match verdict, Arcade Champion banner, grade badge (`S`/`A`/`B`/`C`), telemetry chips, career record, Poster Studio/Rematch/Next/Practice/Fighters/Menu buttons on left (44%); streaming AI Coach + follow-up chat on right | Navigates to `MAIN_MENU` | Paused |
+| `ScreenRoute.SETTINGS` | `SettingsScreen` (`ui/screens/SettingsScreen.kt`) | 2-column scrollable settings + Reset Defaults + keyboard reference footer | Returns to `settingsReturnRoute` (`MAIN_MENU` or `COMBAT`) | Paused |
+| Overlay (splash) | `LaunchSplashOverlay` (`ui/components/CinematicOverlays.kt`) | 1,150 ms startup key-art splash with progress bar | Skips splash | Paused |
+| Overlay (VS banner) | `VsClashBannerOverlay` (`ui/components/CinematicOverlays.kt`) | 1,100 ms pre-match matchup banner | Skips banner and calls `onComplete()` | Active (`MenuShowcase` shader warmup) |
+| Overlay (modal) | `ArtStudioModal` (`ui/components/ArtStudioModal.kt`) | AI art generation, editing, undo, save, share, revert (max width `880.dp`) | Cancels active generation if loading, then closes | Paused |
+| Overlay (modal) | `ControlsGuideModal` (`ui/components/ControlsGuideModal.kt`) | Scrollable 4-section combat/controls reference (`74%` W × `84%` H) | Handled by host (`MainMenuScreen` / `CombatHudOverlay`) | Host-dependent |
+| Overlay (modal) | `ScoutingModalCard` (`ui/screens/CharacterSelectScreen.kt`) | Streaming AI pre-match scouting card (`68%` W × `72%` H) | Handled by host (`CharacterSelectScreen` / `StageSelectScreen`) | Host-dependent |
+| Overlay (drawer) | `FrameDataSideSheet` (`ui/components/TrainingHudPanels.kt`) | Right-docked frame-data list (`54%` W, `310.dp..420.dp`) | Handled by host (`CharacterSelectScreen` / `CombatHudOverlay`) | Host-dependent |
 
-### Design System Tokens (`Color.kt`, `Theme.kt`, `Type.kt`)
-- **Color Palette:**
-  - Backgrounds/Surfaces: `ObsidianVoid` (`#07090F`), `ObsidianSurface` (`#101524`), `ObsidianElevated` (`#182036`), `ObsidianOutline` (`#2B3759`)
-  - Accents: `AetherCyan` (`#00E5FF`), `AetherCyanDark` (`#0097B2`), `SkyGuard` (`#38BDF8`), `CrimsonStrike` (`#FF2A55`), `CrimsonDark` (`#9E1130`), `SolarGold` (`#FFB800`), `EmeraldGuard` (`#00E676`), `VioletPlasma` (`#A855F7`)
-  - Typography colors: `TextPrimary` (`#F4F7FF`), `TextSecondary` (`#9AA8C7`), `TextMuted` (`#63708F`)
-- **Typography:**
-  - `OrbitronFontFamily` (`res/font/orbitron.ttf`): `displayLarge` (`36.sp`), `displayMedium` (`26.sp`), `headlineMedium` (`20.sp`), `titleLarge` (`16.sp`), `labelLarge` (`12.sp`)
-  - `PlusJakartaFontFamily` (`res/font/plus_jakarta_sans.ttf`): `titleMedium` (`14.sp`), `bodyLarge` (`15.sp`), `bodyMedium` (`13.sp`), `labelSmall` (`11.sp`)
-- **Spacing, Accessibility & Responsiveness:**
-  - All screens apply `WindowInsets.safeDrawing` padding; `MainActivity` enables edge-to-edge with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`.
-  - Interactive buttons, chips, and icon controls (`diff_*`, `slot_*`, `training_hitboxes_toggle`, `training_preset_*`, `coach_quick_pill_*`, `hud_pause_button`, `menu_controls_button`, `menu_cycle_showcase_button`, `char_select_preview_button`, `pause_controls_button`, `btn_burst`, `btn_sidestep_*`, `btn_dodge`, `btn_ultimate`, etc.) enforce >= `48.dp` touch targets (`defaultMinSize` / `size` + `minimumInteractiveComponentSize()`), `Modifier.testTag(...)` identifiers, and `Role.Button` accessibility semantics on pointer-down controls.
-  - **Input Support:** Multi-pointer touch (cancel-safe `try/finally` `awaitEachGesture` on joystick and `HoldActionButton`, zero-latency `awaitFirstDown` triggers + `LocalHapticFeedback` on `SidestepChip` and `ArcadeActionButton`) + hardware keyboard mapping (`A`/`D`/Left/Right move, `S`/Down crouch/sweep, `W`/Up/`Space` jump & anti-air, `Q`/`Z` step-in, `E`/`C` step-out, `Shift` dodge, `Shift+Up`/`Shift+Down` sidestep, `J` light, `K` heavy, `L` special, `R` EX special, `B` Aether Burst, `I` block, `O` grab, `U` ultimate, `Esc` pause, `Tab` Training lab quick-reset). One-shot `KeyDown` inputs filter auto-repeat via `nativeKeyEvent.repeatCount == 0`, gameplay keys are blocked while paused, and keyboard/live input flags reset on route leave, pause, and `Lifecycle.Event.ON_PAUSE`.
-  - **Animations:** `rememberInfiniteTransition` pulse on `ULTIMATE`, `BURST`, `EX`, & round announcement banner, `AnimatedVisibility` slide-in/out for `FrameDataSideSheet` and `CombatImpactCallout`, `ProjectedFloatingTextLayer` pop-and-fade animations, and 60Hz trailing health bar decay.
+### Component Library & Design System
+- **Material 3 primitives used:** `Surface`, `Button`, `OutlinedButton`, `IconButton`, `OutlinedTextField`, `Slider`, `Switch`, `CircularProgressIndicator`, `LinearProgressIndicator`, `Icon`, `Text`, `MaterialTheme`.
+- **Reusable custom components (`app/src/main/java/com/example/ui/components/`):**
+  - `CinematicOverlays.kt`: `FighterPortraitVisual`, `LaunchSplashOverlay`, `VsClashBannerOverlay`, `KeyArtBackdropImage` (internal).
+  - `CombatMeterBars.kt`: `FighterStatusBar`, `RoundPips`, `ComboBadge`, `CombatImpactCallout`, `IntroControlLegend`, `ProjectedFloatingTextLayer`, `TimedFloatingText`.
+  - `CombatControlsCluster.kt`: `VirtualJoystick`, `CombatActionCluster`.
+  - `TrainingHudPanels.kt`: `TrainingHudBar`, `TrainingInputHistoryTape`, `TrainingComboTrialCard`, `FrameDataSideSheet`.
+  - `ControlsGuideModal.kt`: `ControlsGuideModal`.
+  - `ArtStudioModal.kt`: `ArtStudioModal`.
+- **Cross-screen shared composables in `ui/screens/CharacterSelectScreen.kt`:** `FighterPortraitEmblem` (Canvas procedural vector emblem for all 10 `FighterSilhouette` values), `ScoutingModalCard`.
+
+### Color Palette (`app/src/main/java/com/example/ui/theme/Color.kt` & `Theme.kt`)
+Dark-only theme (`AetherDarkColorScheme`); no light theme or Android 12+ dynamic color is enabled.
+
+| Token | Hex | `AetherDarkColorScheme` Role / Usage |
+| :--- | :--- | :--- |
+| `ObsidianVoid` | `#07090F` | `background`, `onPrimary`, `onTertiary`, scrims, window background |
+| `ObsidianSurface` | `#101524` | `surface`, cards, modals, HUD panels |
+| `ObsidianElevated` | `#182036` | `surfaceVariant`, inner chips, unselected controls |
+| `ObsidianOutline` | `#2B3759` | `outline`, 1–1.5 dp card borders |
+| `AetherCyan` | `#00E5FF` | `primary`, P1 highlights, primary info accents |
+| `AetherCyanDark` | `#0097B2` | `primaryContainer` |
+| `CrimsonStrike` | `#FF2A55` | `secondary`, `error`, P2/CPU highlights, warnings, negative frame advantage |
+| `CrimsonDark` | `#9E1130` | `secondaryContainer` |
+| `SolarGold` | `#FFB800` | `tertiary`, arcade/champion/difficulty/combo/featured accents |
+| `EmeraldGuard` | `#00E676` | Positive frame advantage, saved/cleared/mastered/guard accents |
+| `SkyGuard` | `#38BDF8` | Guard/shield UI in `CombatControlsCluster.kt` |
+| `VioletPlasma` | `#A855F7` | AI Art Studio and Visual Style accents |
+| `TextPrimary` | `#F4F7FF` | `onBackground`, `onSurface`, `onPrimaryContainer`, `onSecondary`, `onSecondaryContainer`, `onError` |
+| `TextSecondary` | `#9AA8C7` | `onSurfaceVariant`, subtitles, secondary labels |
+| `TextMuted` | `#63708F` | Defined in `Color.kt` (not mapped into `AetherDarkColorScheme`) |
+
+Note: `Color.White` and `Color.Transparent` are also used directly across composables; `CharacterSelectScreen.kt` lines 953–954 contain the only literal `Color(0xFFC2CCD9)` hex outside `Color.kt`. `res/values/colors.xml` defines `obsidian_void` (`#FF07090F`) and `aether_cyan` (`#FF00E5FF`), though `themes.xml` and `ic_launcher_background.xml` inline `#07090F`.
+
+### Typography (`app/src/main/java/com/example/ui/theme/Type.kt`)
+Two locally bundled `.ttf` fonts: `app/src/main/res/font/orbitron.ttf` (`OrbitronFontFamily`, mapped to `Normal` and `Bold`) and `app/src/main/res/font/plus_jakarta_sans.ttf` (`PlusJakartaFontFamily`, mapped to `Normal`, `Medium`, `Bold`). `⚠️ UNCLEAR — verify` whether these `.ttf` binaries are variable or static-weight fonts (no `FontVariation.Settings` is declared).
+
+| Style | Font Family | Weight | Size | Line Height | Letter Spacing |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `displayLarge` | Orbitron | Bold | `36.sp` | `42.sp` | `1.5.sp` |
+| `displayMedium` | Orbitron | Bold | `26.sp` | `32.sp` | `1.sp` |
+| `headlineMedium` | Orbitron | Bold | `20.sp` | `26.sp` | `0.8.sp` |
+| `titleLarge` | Orbitron | Bold | `16.sp` | `22.sp` | `0.6.sp` |
+| `titleMedium` | Plus Jakarta Sans | Bold | `14.sp` | `20.sp` | `0.2.sp` |
+| `bodyLarge` | Plus Jakarta Sans | Normal | `15.sp` | `22.sp` | default |
+| `bodyMedium` | Plus Jakarta Sans | Normal | `13.sp` | `19.sp` | default |
+| `labelLarge` | Orbitron | Bold | `12.sp` | `16.sp` | `0.8.sp` |
+| `labelSmall` | Plus Jakarta Sans | Bold | `11.sp` | `14.sp` | `0.4.sp` |
+
+Note: Some compact HUD/training labels override `fontSize` inline down to `9.sp` or `10.sp` (e.g., `TrainingHudPanels.kt`, `CinematicOverlays.kt`).
+
+### Spacing Scale & Shapes
+- No centralized `Dimens.kt` or `Shape.kt` exists; `MaterialTheme.shapes` uses M3 defaults.
+- **Common spacing:** `4.dp`, `6.dp`, `8.dp`, `10.dp`, `12.dp`, `14.dp`, `16.dp`, `20.dp`, `24.dp`.
+- **Common corner radii:** `4.dp`–`6.dp` (badges/chips), `8.dp`–`10.dp` (buttons/sub-cards), `12.dp`–`16.dp` (main cards/modals), `CircleShape` (portraits/action buttons).
+- **Border strokes:** `1.dp`–`2.dp` `BorderStroke` outlining nearly all cards and buttons.
+
+### Layout Patterns & Responsiveness
+- **Orientation lock:** `android:screenOrientation="sensorLandscape"` with `android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"` (`AndroidManifest.xml`).
+- **Edge-to-edge & insets:** `enableEdgeToEdge` with transparent dark system bars; system navigation bars are hidden with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`. Screens apply `Modifier.windowInsetsPadding(WindowInsets.safeDrawing)`.
+- **Grid & pane patterns:**
+  - `MainMenuScreen`: Left control rail (`weight(1f, fill = false)`, `widthIn(max = 380.dp)`, vertically scrollable) over backdrop.
+  - `CharacterSelectScreen`: Open left 3D turntable; right panel (`fillMaxWidth(0.56f)`) using `BoxWithConstraints` + vertical scroll; classic roster uses `classicFighters.chunked(4)` rows.
+  - `StageSelectScreen`: `LazyVerticalGrid(columns = GridCells.Fixed(4))` with featured `ruined_sector` spanning `GridItemSpan(4)` (`112.dp` tall) and classic cards `96.dp` tall.
+  - `PostMatchScreen`: Fixed horizontal split (`0.44f` left / remaining right).
+  - `SettingsScreen`: Fixed 2-column horizontal split (`weight(1f)` / `weight(1f)`), vertically scrollable.
+  - `ArtStudioModal`: `widthIn(max = 880.dp)` two-pane modal.
+- **Responsiveness status:** Optimized for phone/tablet landscape. `WindowSizeClass` canonical switching (e.g., `NavigationRail`, portrait fallback, or adaptive grid column count) is not implemented; narrow multi-window/split-screen widths can crowd fixed 2-column/4-column layouts.
+
+### Accessibility Notes
+- **Touch targets:** Buttons, `IconButton`s, and selectable `Surface` chips generally enforce `48.dp` height/size (`Modifier.size(48.dp)`, `height(48.dp)`, or `defaultMinSize(minHeight = 48.dp)` + `minimumInteractiveComponentSize()`).
+- **Content descriptions & semantics:** Functional `IconButton`s and `Image`s specify `contentDescription` (decorative icons pass `null`). Custom `pointerInput` action buttons in `CombatControlsCluster.kt` expose `semantics { role = Role.Button; contentDescription = label }`. `VirtualJoystick` does not expose custom accessibility semantics.
+- **Keyboard navigation:** Full combat keyboard controls in `MainActivity.kt` via `.focusRequester(focusRequester).focusable().onPreviewKeyEvent(...)`. Non-combat menu keyboard traversal relies on default Compose focus behavior (`⚠️ UNCLEAR — verify` focus order across custom `clickable` `Surface` cards).
+- **Test tags:** 90 `Modifier.testTag(...)` annotations exist across `app/src/main/java/com/example/`.
+- **Contrast:** High-contrast primary white/cyan/gold on `#07090F`/`#101524`. Small `9.sp–10.sp` labels and `TextSecondary` (`#9AA8C7`) / low-opacity HUD states (`hudOpacity = 0.5f`) over bright 3D scenes have not been instrumentally audited for WCAG ratios (`⚠️ UNCLEAR — verify`).
+- **RTL:** `android:supportsRtl="true"` is declared, with `Icons.AutoMirrored` used for directional back/send/arrow icons.
+
+### Animations & Transitions
+- `AnimatedVisibility` fade-ins/fade-outs on `LaunchSplashOverlay` (exit `340 ms`), `VsClashBannerOverlay` (`180 ms` in / `220 ms` out), and `MainMenuScreen` backdrop (`420 ms` in / `360 ms` out).
+- `LaunchSplashOverlay`: `Animatable` zoom (`1.0f -> 1.06f`, `1200 ms`), title fade (`380 ms`), linear progress bar (`1080 ms`).
+- `VsClashBannerOverlay`: `spring` slide (`DampingRatioLowBouncy`) and VS badge scale (`0.25f -> 1f`, `DampingRatioMediumBouncy`), plus `1040 ms` linear progress bar.
+- `MainMenuScreen`: `BreathingKeyArtBackdrop` continuous `rememberInfiniteTransition` zoom/drift.
+- `CombatHudOverlay`: Infinite pulsing scale (`0.96f..1.07f`, `450 ms` reverse) when Ultimate is ready; `slideInHorizontally`/`slideOutHorizontally` on `FrameDataSideSheet` (also on `CharacterSelectScreen`).
+- `ArtStudioModal`: Shimmer loading placeholder (`ArtStudioLoadingShimmer`).
+- No animated transition is applied between top-level `ScreenRoute` branches in `MainActivity.kt` (except `VsClashBannerOverlay` before combat).
+
+### Overall Look and Feel
+- **Tone & visual style:** High-contrast dark sci-fi / cyberpunk esports arcade.
+- **Density:** Information-dense on Character Select, Stage Select, Post-Match, and Training HUD; cleaner focal framing on Main Menu and Launch Splash (dark left-third safe zone for typography over center-right clash art).
+- **Surface language:** Semi-transparent obsidian glass panels (`alpha` `0.82f–0.94f`) framed by crisp `1.dp–1.5.dp` neon borders (`AetherCyan`, `CrimsonStrike`, `SolarGold`, `VioletPlasma`, `EmeraldGuard`), Orbitron all-caps display headings, and Plus Jakarta Sans body copy.
 
 ---
 
 ## 6. Data & State
 
-### Core Data Models (`app/src/main/java/com/example/model/CombatModels.kt`, `FighterCatalog.kt`, `StageCatalog.kt`)
-- **`FighterSpec` & `StageSpec`:** Full roster (`10` fighters) and stage (`13` stages) metadata, PBR parameters, and `StageMechanic` hazards/gravity.
-- **`FighterState`:** Position/velocity (`x`, `y`, `z`, `vx`, `vy`, `vz`, `facing`), `health`, `trailingHealth`, `stamina` (`0..100`), `guardMeter` (`0..100`), `guardCooldownFrames`, `ultimateMeter` (`0..100`; `isExReady >= 35f`, `isUltimateReady >= 100f`), `action`, `prevAction`, `prevActionFrame`, `blendFrames`, `actionFrame`, `hitConnectedThisAction`, `hitsLandedThisAction`, `airSpecialUsed`, `juggleHits`, `comboCount`, `comboDamage`, `comboResetTimer`, `blockStartFrame`, `perfectBlockFlashFrames`, `counterHitFrames`, `recoilPitch`, `trailSamples`, `roundsWon`, `isGrounded`, `invulnerableFrames`, `auraPulse`.
-- **`CombatSnapshot`:** Full match snapshot including `projectiles`, `cameraShake`, `cameraCue` / `cameraCueFrames` / `cameraFocusX`, `introProgress`, `screenFlashFrames` / `screenFlashColorRgb`, `postFxPulse`, `ultimateCutInFrames`, `koSlowMoFrames`, `calloutText`, `inputHistory`, `comboTrial`, `debugBoxes`, and `lastTelemetry` (uses identity `equals`/`hashCode` so every tick emits).
-- **`MatchTelemetry`:** Tracks P1 stats (`damageDealt`, `maxCombo`, `lightHits`, `heavyHits`, `specialsUsed/Hit`, `grabsLanded`, `ultimatesUsed`, `blocksSucceeded`, `perfectBlocks`, `whiffedAttacks`, `p1CounterHits`, `p1ExSpecialsUsed`, `timeBonus`) alongside P2 opponent habits (`p2LightHits`, `p2HeavyHits`, `p2SpecialsUsed/Hit`, `p2BlocksSucceeded`, `p2WhiffedAttacks`).
-- **`GameSettings`, `FighterRecord`, `ArcadeProgress`:** Settings (including `menuCinematicBackdrop: Boolean = true` and `hapticsEnabled: Boolean = true`), per-fighter W/L/max-combo stats, and persisted Arcade stage/streak/score/bestScore/championCleared/`fighterId` (`ARCADE_FIGHTER_ID`) state.
+### Core Data Models (`app/src/main/java/com/example/model/`)
+All data classes with `FloatArray` fields (`FighterSpec`, `StageSpec`, `ProjectileState`, `HitSparkEvent`, `CombatVfxEvent`) override `equals`/`hashCode` by `id`. `CombatSnapshot` overrides `equals`/`hashCode` by object identity (`===` / `System.identityHashCode`) so every emitted 60 Hz frame is distinct without deep structural comparison.
 
-### Storage (`app/src/main/java/com/example/data/PlayerPrefsRepository.kt`, `ArtStudioViewModel.kt`, `ArtShareHelper.kt`)
-- Uses Jetpack Preferences DataStore (`preferencesDataStore(name = "aether_clash_prefs")`) with defensive enum `valueOf` parsing (`runCatching { ... }.getOrNull()`).
-- Custom AI-generated PNG artwork is stored locally in app-private storage under `filesDir/ai_art/` (`key_art_main.png`, `portrait_<fighterId>.png`, `stage_<stageId>.png`, `poster_last.png`), and shared exports are staged transiently in `cacheDir/shared_art/` (pruned to `<= 8` files) and exposed through `res/xml/file_paths.xml` + `FileProvider` with zero external storage permissions required.
-- Backup/extraction rules (`res/xml/data_extraction_rules.xml`) include `sharedpref` and `datastore/` for cloud backup and device transfer; `res/xml/backup_rules.xml` is the template legacy rule file.
+**`FighterSpec` (`FighterCatalog.kt`)**
 
-### ViewModels & Flows
-- **`GameViewModel`:** Exposes `route`, `settingsReturnRoute`, `gameMode`, `settings`, `fighterRecords` (`SharingStarted.Eagerly`), `arcadeProgress` (`SharingStarted.Eagerly`), `lastCompletedArcadeScore`, `lastCompletedArcadeStreak`, `selectedP1` (default `seraph`), `selectedP2` (default `titan`), `selectedStage` (default `ruined_sector`), `arcadeStageIndex`, `trainingDummyPreset`, `combatSnapshot`, `lastTelemetry`, `sparkEvents: SharedFlow<HitSparkEvent>`, and `vfxEvents: SharedFlow<CombatVfxEvent>`. Live inputs are stored in `@Volatile` fields and consumed once per fixed-step tick.
-- **`FightCoachViewModel`:** Exposes `uiState: StateFlow<CoachUiState>` (`Idle`, `Loading`, `Streaming`, `Success`, `Error`) and `scoutingState: StateFlow<ScoutingUiState>`. Uses `Firebase.ai.generativeModel(...)` authenticated via App Check (no user login, no Firestore, no `GEMINI_API_KEY`).
-- **`ArtStudioViewModel`:** Exposes `uiState: StateFlow<ArtGenUiState>` (`Idle`, `Loading`, `Success` [w/ `isBundledPreset`], `Error`), `customKeyArt: StateFlow<Bitmap?>`, `fighterPortraits: StateFlow<Map<String, Bitmap>>`, `stageArt: StateFlow<Map<String, Bitmap>>`, and `statusBanner: StateFlow<String?>`. Uses `Firebase.ai.generativeModel("gemini-nano-banana-3", ...)` (fallback `"gemini-nano-banana-2.1"`) authenticated via App Check.
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id`, `name`, `style`, `visualMotif` | `String` | Catalog key and display copy |
+| `signatureSpecialName`, `signatureSpecialDesc`, `ultimateName` | `String` | Move display metadata |
+| `silhouette` | `FighterSilhouette` | 10-value enum |
+| `specialStyle` | `SpecialStyle` | 10-value enum |
+| `maxHealth`, `moveSpeed`, `lightDamage`, `heavyDamage`, `specialDamage`, `ultimateDamage`, `attackReach` | `Float` | Combat tuning stats |
+| `statHealth`, `statPower`, `statSpeed`, `statReach` | `Int` | 1–10 UI rating bars |
+| `accentColor` | `Color` | Compose UI accent |
+| `skinRgb`, `primaryOutfitRgb`, `secondaryTrimRgb`, `energyRgb` | `FloatArray` | 3-float sRGB `[0..1]` arrays |
+| `metalness`, `roughness` | `Float` | PBR shader parameters |
+| `bodyScale` | `FloatArray` | `[width, height, depth]` |
 
-### Manifest Permissions & Hardware Features (`app/src/main/AndroidManifest.xml`)
-- `<uses-permission android:name="android.permission.INTERNET" />` (normal install-time permission for Firebase AI Logic & App Check).
-- `<uses-feature android:glEsVersion="0x00030000" android:required="true" />`.
-- No dangerous runtime permissions (`CAMERA`, `RECORD_AUDIO`, `LOCATION`, etc.) are declared or requested.
+**`StageSpec` & `StageMechanic` (`StageCatalog.kt`, `CombatModels.kt`)**
+
+| Model | Field | Type | Notes |
+| :--- | :--- | :--- | :--- |
+| `StageSpec` | `id`, `name`, `subtitle`, `environmentDetails` | `String` | Stage metadata |
+| `StageSpec` | `themeType` | `StageThemeType` | 13-value enum |
+| `StageSpec` | `particleType` | `AmbientParticleType` | 13-value enum |
+| `StageSpec` | `badgeColor` | `Color` | Compose accent |
+| `StageSpec` | `skyTopRgb`, `skyBottomRgb`, `fogColorRgb`, `floorColorRgb`, `floorGridRgb`, `keyLightRgb`, `rimLightRgb`, `ambientRgb`, `particleRgb` | `FloatArray` | 3-float sRGB arrays |
+| `StageSpec` | `fogDensity`, `floorReflectivity`, `floorRoughness` | `Float` | Rendering parameters |
+| `StageSpec` | `mechanic` | `StageMechanic` | Default tournament physics |
+| `StageMechanic` | `hazardType` | `EnvironmentHazardType` | `NONE`, `EDGE_HEAT`, `LOW_GRAVITY` |
+| `StageMechanic` | `gravity` | `Float` | Default `-0.026f` |
+| `StageMechanic` | `edgeDamagePerSecond` | `Float` | Default `0f` |
+| `StageMechanic` | `description` | `String` | Display caption |
+
+**`FighterState` (`CombatModels.kt`)**
+
+| Field | Type | Default / Notes |
+| :--- | :--- | :--- |
+| `fighter` | `FighterSpec` | Immutable fighter spec |
+| `x`, `y`, `z`, `vx`, `vy`, `vz` | `Float` | World position and velocity |
+| `facing` | `Float` | `1f` or `-1f` |
+| `health`, `trailingHealth` | `Float` | Default `fighter.maxHealth` |
+| `stamina`, `guardMeter`, `ultimateMeter` | `Float` | `100f`, `100f`, `0f` |
+| `guardCooldownFrames` | `Int` | `0` |
+| `action`, `prevAction` | `ActionType` | 29-value enum with `startupFrames`, `activeFrames`, `recoveryFrames`, `isAttack`, `staminaCost` |
+| `prevActionFrame`, `blendFrames`, `actionFrame` | `Int` | Animation frame and blend counters |
+| `hitConnectedThisAction`, `airSpecialUsed`, `isGrounded` | `Boolean` | Action flags |
+| `hitsLandedThisAction`, `juggleHits`, `comboCount`, `comboResetTimer` | `Int` | Hit/combo counters |
+| `comboDamage` | `Float` | Accumulated combo damage |
+| `blockStartFrame`, `perfectBlockFlashFrames`, `counterHitFrames`, `roundsWon`, `invulnerableFrames` | `Int` | Defense and round counters |
+| `recoilPitch`, `auraPulse` | `Float` | Visual feedback scalars |
+| `trailSamples` | `List<FighterTrailSample>` | Afterimage pose ring |
+
+Computed getters on `FighterState`: `healthFraction`, `trailingHealthFraction`, `staminaFraction`, `guardFraction`, `ultimateFraction`, `isExReady` (`>= 35f`), `isBurstReady` (`>= 50f`), `isUltimateReady` (`>= 100f`).
+
+**`CombatSnapshot` (`CombatModels.kt`)**
+
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `p1`, `p2` | `FighterState` | Both fighter states |
+| `stage` | `StageSpec` | Active stage |
+| `phase` | `MatchPhase` | `INTRO`, `FIGHTING`, `ROUND_END`, `MATCH_OVER` |
+| `roundNumber`, `timerSeconds` | `Int` | 1-based round, countdown seconds |
+| `frameTick` | `Long` | Monotonic simulation tick |
+| `projectiles` | `List<ProjectileState>` | Active projectiles/beams |
+| `cameraShake`, `cameraFocusX`, `introProgress`, `postFxPulse` | `Float` | Camera and post-FX values |
+| `cameraCue` | `CameraCueType` | `NEUTRAL`, `GRAB_THROW`, `GUARD_BREAK`, `ULTIMATE_CUTIN`, `KO_FINISH` |
+| `cameraCueFrames`, `screenFlashFrames`, `ultimateCutInFrames`, `koSlowMoFrames`, `calloutFrames` | `Int` | Remaining durations |
+| `screenFlashColorRgb` | `FloatArray` | 3-float flash color |
+| `ultimateCasterIsP1`, `calloutIsP1`, `isPaused` | `Boolean` | Flags |
+| `announcementText`, `calloutText` | `String?` | Banner/callout labels |
+| `trainingDummyPreset` | `TrainingDummyPreset` | Active dummy behavior |
+| `lastFrameAdvantage` | `Int` | Training frame advantage |
+| `lastHitDamage` | `Float` | Training last hit damage |
+| `debugBoxes` | `List<CombatBox>` | Hitboxes/hurtboxes (`HURTBOX`, `HITBOX`, `STARTUP`, `INVULNERABLE`, `THROW`) |
+| `inputHistory` | `List<InputHistoryEntry>` | Training tape entries (`id`, `label`, `tag`, `frameDelta`) |
+| `comboTrial` | `ComboTrialState?` | Active combo trial state (`null` outside Training) |
+| `lastTelemetry` | `MatchTelemetry?` | Populated on `MATCH_OVER` |
+
+**`MatchTelemetry`, `ProjectileState`, `HitSparkEvent`, `CombatVfxEvent`, `PlayerInputState` (`CombatModels.kt`)**
+
+| Model | Fields & Types |
+| :--- | :--- |
+| `MatchTelemetry` | `p1FighterId: String`, `p2FighterId: String`, `stageId: String`, `difficulty: Difficulty`, `gameMode: GameMode`, `p1Won: Boolean`, `p1RoundsWon: Int`, `p2RoundsWon: Int`, `p1DamageDealt: Float`, `p2DamageDealt: Float`, `p1MaxCombo: Int`, `p1LightHits: Int`, `p1HeavyHits: Int`, `p1SpecialsUsed: Int`, `p1SpecialsHit: Int`, `p1GrabsLanded: Int`, `p1UltimatesUsed: Int`, `p1BlocksSucceeded: Int`, `p1PerfectBlocks: Int`, `p1WhiffedAttacks: Int`, `totalMatchSeconds: Int`, `timeBonus: Int`, `p1CounterHits: Int`, `p1ExSpecialsUsed: Int`, `p2LightHits: Int`, `p2HeavyHits: Int`, `p2SpecialsUsed: Int`, `p2SpecialsHit: Int`, `p2BlocksSucceeded: Int`, `p2WhiffedAttacks: Int` |
+| `ProjectileState` | `id: Int`, `ownerIsP1: Boolean`, `x/y/z/vx/vy/vz/radius/damage: Float`, `colorRgb: FloatArray`, `isBeam/isEx/reflectedOnce: Boolean`, `lifeFrames/maxLifeFrames: Int` |
+| `HitSparkEvent` | `id: Int`, `x/y/z: Float`, `colorRgb: FloatArray`, `intensity: Float`, `isBlock/isPerfectBlock: Boolean` |
+| `CombatVfxEvent` | `id: Int`, `type: CombatVfxType` (`SHOCKWAVE_RING`, `DUST_PUFF`, `FLOOR_CRACK`, `FLOATING_TEXT`), `x/y/z/scale: Float`, `colorRgb: FloatArray`, `label: String` |
+| `PlayerInputState` | `moveX: Float`, `jumpPressed`, `upHeld`, `crouchHeld`, `dodgeTrigger`, `blockHeld`, `lightPressed`, `heavyPressed`, `specialPressed`, `exSpecialPressed`, `grabPressed`, `ultimatePressed`, `burstPressed: Boolean`, `sidestepDir: Float` |
+| `ComboTrialSpec` | `id: String`, `title: String`, `steps: List<ActionType>`, `stepLabels: List<String>` |
+| `ComboTrialState` | `trial: ComboTrialSpec`, `trialIndex/totalTrials/completedSteps/clearedCount/justClearedFrames: Int` |
+| `FrameDataEntry` | `title: String`, `action: ActionType`, `damageText: String`, `notes: String` |
+
+**Persisted Models (`CombatModels.kt`)**
+
+| Model | Fields & Defaults |
+| :--- | :--- |
+| `GameSettings` | `difficulty = NORMAL`, `graphicsQuality = HIGH`, `visualStyle = PBR_REALISTIC`, `sfxVolume = 0.85f`, `musicVolume = 0.55f`, `announcerEnabled = true`, `dedicatedDodgeButton = false`, `hudScale = 1.0f`, `hudOpacity = 0.90f`, `stageHazardsEnabled = true`, `trainingShowHitboxes = true`, `menuCinematicBackdrop = true`, `hapticsEnabled = true` |
+| `FighterRecord` | `wins: Int = 0`, `losses: Int = 0`, `highestCombo: Int = 0` |
+| `ArcadeProgress` | `stageIndex: Int = 0`, `winStreak: Int = 0`, `score: Int = 0`, `bestScore: Int = 0`, `championCleared: Boolean = false`, `fighterId: String = ""` |
+
+**AI UI State Models (`FightCoachViewModel.kt`, `ArtStudioViewModel.kt`)**
+
+- `CoachUiState`: `Idle` | `Loading` | `Streaming(text: String, messages: List<CoachMessage>)` | `Success(messages: List<CoachMessage>)` | `Error(message: String, messages: List<CoachMessage>)`
+- `CoachMessage`: `isUser: Boolean`, `text: String`
+- `ScoutingUiState`: `Idle` | `Loading` | `Streaming(text: String)` | `Success(text: String)` | `Error(message: String)`
+- `ArtGenUiState`: `Idle` | `Loading(mode: ArtMode, targetId: String, statusLabel: String)` | `Success(bitmap: Bitmap, mode: ArtMode, targetId: String, caption: String, modelLabel: String, isSaved: Boolean, canUndo: Boolean, isBundledPreset: Boolean)` | `Error(mode: ArtMode, targetId: String, message: String)`
+- `ArtMode`: `KEY_ART` (`isWide = true`), `FIGHTER_PORTRAIT` (`false`), `ARENA_CONCEPT` (`true`), `VICTORY_POSTER` (`true`)
+
+### Storage & Caching
+| Location | Mechanism | Contents / Retention |
+| :--- | :--- | :--- |
+| `filesDir/datastore/aether_clash_prefs.preferences_pb` | Jetpack DataStore Preferences (`PlayerPrefsRepository`) | Settings: `difficulty`, `graphics_quality`, `visual_style`, `sfx_volume`, `music_volume`, `announcer_enabled`, `dedicated_dodge_button`, `hud_scale`, `hud_opacity`, `stage_hazards_enabled`, `training_show_hitboxes`, `menu_cinematic_backdrop`, `haptics_enabled`. Arcade: `arcade_stage_index`, `arcade_win_streak`, `arcade_score`, `arcade_best_score`, `arcade_champion_cleared`, `arcade_fighter_id`. Trials: `cleared_combo_trials` (`StringSet`). Per-fighter: `fighter_wins_<id>`, `fighter_losses_<id>`, `fighter_combo_<id>`. |
+| `filesDir/ai_art/` | Raw PNG files (`ArtStudioViewModel`) | `key_art_main.png`, `portrait_<sanitizedId>.png`, `stage_<sanitizedId>.png`, `poster_last.png`. Sampled thumbnail targets on startup: portrait `256px`, stage `512px`, key art `1024px`, inspect `1280px` (note: `decodeSampledBitmap` uses `> maxDimensionPx * 2`, so decoded dimensions can reach up to `2x` target). |
+| `cacheDir/shared_art/` | Raw PNG files (`ArtShareHelper`) | `aether_clash_<mode>_<sanitizedId>.png`; pruned to 8 newest files (`MAX_CACHED_SHARES = 8`). |
+| `cacheDir/sfx_bank/` | Raw WAV files (`CombatAudioEngine`) | 16 synthesized files named `v1_<sfxtype>.wav` (22,050 Hz mono PCM16); regenerated if byte length differs. |
+| `SharedPreferences` (`com.google.firebase.appcheck.debug.store.<persistenceKey>`) | Debug builds only (`AppCheckConfig.kt`) | Key `com.google.firebase.appcheck.debug.DEBUG_SECRET` copied from launch intent extra `FIREBASE_APPCHECK_DEBUG_TOKEN`. |
+| Android Backup / Transfer | `data_extraction_rules.xml`, `backup_rules.xml` | API 31+ includes `sharedpref` `.` and `file` `datastore/` (excludes `ai_art/`). API 24–30 `backup_rules.xml` has an empty `<full-backup-content>` element. |
+
+### External Service Calls (Firebase AI Logic)
+No HTTP REST endpoints are defined in this repository. All remote calls use `Firebase.ai.generativeModel(...)`.
+
+| Caller & Method | SDK Call | Primary / Fallback Model | Config & Timeout | Payload -> Response |
+| :--- | :--- | :--- | :--- | :--- |
+| `FightCoachViewModel.scoutMatchup` | `model.generateContentStream(prompt)` | `gemini-4-carbon` / `gemini-3.5-flash-lite` | `ThinkingLevel.HIGH` (35 s) / `ThinkingLevel.MINIMAL` (25 s); shared `systemInstruction` | Text prompt (P1, P2, stats, specials, stage mechanic) -> streamed `GenerateContentResponse.text` chunks |
+| `FightCoachViewModel.analyzeMatch` / `askFollowUp` | `model.startChat(history).sendMessageStream(prompt)` | `gemini-4-carbon` / `gemini-3.5-flash-lite` | Same as above; `history` clamped to 14 `Content` items (initial turn + 6 follow-up pairs) | Telemetry prompt (+ optional prior rematch baseline) or user question -> streamed text chunks |
+| `ArtStudioViewModel.generateFighterPortrait` | `model.generateContent(prompt)` | `gemini-nano-banana-3` / `gemini-nano-banana-2.1` | `responseModalities = [IMAGE]`, `imageConfig` omitted (1:1 1K baseline); 60 s each | Text prompt with fighter hex palette, motif, style, twist -> first `ImagePart.image` (`Bitmap`) |
+| `ArtStudioViewModel.generateKeyArt` / `generateArenaConcept` / `generateVictoryPoster` | `model.generateContent(prompt)` | `gemini-nano-banana-3` / `gemini-nano-banana-2.1` | `responseModalities = [IMAGE]`, `AspectRatio.LANDSCAPE_16x9`, `ImageSize.SIZE_1K`; 60 s each | Text prompt (key art / stage / telemetry poster) -> first `ImagePart.image` (`Bitmap`) |
+| `ArtStudioViewModel.editCurrentArt` | `model.generateContent(content { image(bmp); text(prompt) })` | `gemini-nano-banana-3` / `gemini-nano-banana-2.1` | Matches active mode's wide/square config; 60 s each | Multimodal (`Bitmap` + edit instruction with mode guard) -> first `ImagePart.image` (`Bitmap`) |
+
+### State Management Structure
+- **`GameViewModel` (`AndroidViewModel`):** Owns `route`, `settingsReturnRoute`, `gameMode`, `settings`, `fighterRecords` (`stateIn` Eagerly), `arcadeProgress` (`stateIn` Eagerly), `clearedComboTrials` (`stateIn` Eagerly), `selectedP1` (default `seraph`), `selectedP2` (default `titan`), `selectedStage` (default `ruined_sector`), `arcadeStageIndex`, `lastCompletedArcadeScore`, `lastCompletedArcadeStreak`, `trainingDummyPreset`, `combatSnapshot`, `lastTelemetry`, `turntablePreviewAction`, `turntablePreviewFrame` (`StateFlow`s), plus `sparkEvents` (buffer 32) and `vfxEvents` (buffer 48) `SharedFlow`s.
+- **`FightCoachViewModel` (`ViewModel`):** Owns `uiState: StateFlow<CoachUiState>` and `scoutingState: StateFlow<ScoutingUiState>`, plus in-memory `history`, `displayMessages`, `lastTelemetrySnapshot`, and `priorMatchTelemetry`.
+- **`ArtStudioViewModel` (`AndroidViewModel`):** Owns `uiState: StateFlow<ArtGenUiState>`, `fighterPortraits: StateFlow<Map<String, Bitmap>>`, `stageArt: StateFlow<Map<String, Bitmap>>`, `customKeyArt: StateFlow<Bitmap?>`, `statusBanner: StateFlow<String?>`, plus in-memory `undoStack` (max 2) and `inspectSeq: AtomicLong`.
+- **Transient UI state:** `turntableFighter`, `artStudioLaunch`, `showLaunchSplash`, `pendingVsClash`, `lastVsClash`, `floatingTexts`, `floatingClockMs`, and keyboard held flags live in `remember` inside `AetherClashRoot`.
+
+### Auth, Permissions & Security Model
+- **User authentication:** None. The app is single-user with no accounts or login.
+- **App attestation:** Firebase App Check (`AppCheckConfig.kt`). Debug builds install `DebugAppCheckProviderFactory` (accepting `FIREBASE_APPCHECK_DEBUG_TOKEN` via launch `Intent` extra; ignored by Secrets plugin in `app/build.gradle.kts`). Release builds look up string resource `recaptcha_site_key` (defined in `app/src/main/res/values/firebase_applet_config.xml`) and install `RecaptchaAppCheckProviderFactory`.
+- **Manifest permissions:** `android.permission.INTERNET` only (install-time normal permission). No runtime/dangerous permissions (`CAMERA`, `RECORD_AUDIO`, `READ_MEDIA_*`, `LOCATION`, `VIBRATE`) are declared or requested.
+- **File sharing:** Non-exported `FileProvider` (`${applicationId}.fileprovider`, `grantUriPermissions="true"`) exposing `cache-path` `shared_art/` and `files-path` `ai_art/`. Filenames are sanitized against `[^a-z0-9_]` to prevent path traversal.
+- **Secrets:** `.env` is gitignored; `.env.example` documents that no `GEMINI_API_KEY` is required.
 
 ---
 
 ## 7. How to Run / Build / Test / Deploy
 
 ### Prerequisites
-- JDK 11+ (project `compileOptions` targets Java 11; AGP 9.1.1 / Gradle toolchain configured).
-- Android SDK with `compileSdk 36` (`minorApiLevel = 1`) and `ANDROID_SDK_ROOT` set (do **not** create `local.properties`).
-- For live Gemini AI Coach / Scouting and Nano Banana 3 Art Studio calls: valid Firebase project (`app/google-services.json`) with Firebase AI Logic & App Check enabled (`recaptcha_site_key` in `app/src/main/res/values/firebase_applet_config.xml` for release; debug token optional via intent extra `FIREBASE_APPCHECK_DEBUG_TOKEN` for debug). Runtime image generation (`gemini-nano-banana-3`) requires the Firebase project to be on the **Blaze** pay-as-you-go plan.
+- **JDK:** Java 17 or 21 recommended for Gradle 9.3.1 (bytecode targets Java 11; Foojay resolver is configured in `settings.gradle.kts`).
+- **Android SDK:** `ANDROID_SDK_ROOT` (or `ANDROID_HOME`) pointing to an SDK with Platform API 36 (minor 1) and matching Build-Tools. Do **not** create `local.properties` when working inside the AI Studio cloud build environment.
+- **Device / Emulator:** Physical Android device or emulator running API 24+ with OpenGL ES 3.0 support (only needed to run/install the APK; unit tests run fully offline on the JVM).
+- **Firebase (optional for offline builds, required for live AI):** `app/google-services.json` is already provisioned. Because `googleServices.missing.passthrough=true` and `missingGoogleServicesStrategy = WARN`, local builds still compile if it is absent, though AI calls require a valid Firebase project with AI Logic enabled (and Blaze billing for image generation).
 
-### Build & Verify
+### Install Steps
+There is no separate `npm install` or package-sync step; Gradle downloads dependencies automatically on the first build:
 ```bash
-# Compile debug APK and verify Compose, Kotlin, resources, and manifest
-./gradlew assembleDebug
-```
-*(In AI Studio Build, `compile_applet` wraps the Gradle build.)*
+# Optional: make the Gradle wrapper executable if needed
+chmod +x ./gradlew
 
-### Run Unit & Robolectric Tests (Offline Container Command)
-There are **56** tests across 4 test classes (`CombatEngineTest` [33], `CombatArchitectureBoundaryTest` [2], `ExampleRobolectricTest` [15], `ArtStudioPromptTest` [6]):
+# Ensure no uncommitted secrets are added; .env is optional (empty template in .env.example)
+# In AI Studio, debug.keystore is automatically provisioned from debug.keystore.base64 before build.
+```
+If building locally outside AI Studio without `debug.keystore`, decode or generate one matching `signingConfigs.debugConfig` in `app/build.gradle.kts` (`storePassword/keyPassword = "android"`, `keyAlias = "androiddebugkey"`).
+
+### Dev Server Command
+**Not applicable** — this is a native Android application, not a web server. To run interactively:
+- In **Android Studio:** Open the repository root, wait for Gradle sync, select an API 24+ device/emulator, and click **Run (`app`)**.
+- In **AI Studio:** The streaming Android emulator automatically rebuilds and installs the APK after edits complete.
+- Via **CLI + local ADB** (on a developer workstation; ADB/emulator are not available inside the AI Studio container):
 ```bash
-# Run full JVM + Robolectric test suite using pre-cached offline dependencies
-JAVA_TOOL_OPTIONS="-Dmaven.repo.local=/home/appuser/.m2/repository -Drobolectric.offline=true -Drobolectric.dependency.dir=/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7" \
-  ./gradlew :app:testDebugUnitTest --rerun-tasks
+./gradlew :app:installDebug
+adb shell am start -n com.aistudio.aetherclash.vqrkzm/com.example.MainActivity
+# Optional: pass a Firebase App Check debug token on debug launch:
+adb shell am start -n com.aistudio.aetherclash.vqrkzm/com.example.MainActivity \
+  --es FIREBASE_APPCHECK_DEBUG_TOKEN "<your-debug-token>"
 ```
-*Note: Instrumented tests (`androidTest`) require an emulator/ADB and are unused/unsupported in this headless build environment.*
 
-### Packaging & Deployment (`app/build.gradle.kts`)
-- **Debug:** Signed with `${rootDir}/debug.keystore` (`debugConfig`).
-- **Release:** Signed with `KEYSTORE_PATH` (fallback `${rootDir}/my-upload-key.jks`), `STORE_PASSWORD`, `KEY_PASSWORD` env vars (`release`). `isMinifyEnabled = false`, `isCrunchPngs = false`, `dependenciesInfo.includeInApk = false`.
-- **Do not alter** `signingConfigs`, `debug.keystore.base64`, or remove `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` from `metadata.json`.
+### Build Command
+```bash
+# Debug APK (output: app/build/outputs/apk/debug/app-debug.apk)
+./gradlew :app:assembleDebug
+
+# Release APK (requires KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD env vars)
+./gradlew :app:assembleRelease
+
+# Release App Bundle (AAB)
+./gradlew :app:bundleRelease
+
+# If AGP reports a stale resource merger error, rerun resource tasks instead of `./gradlew clean`:
+./gradlew :app:mergeDebugResources --rerun-tasks
+```
+Avoid `./gradlew clean` unless strictly necessary (slows subsequent incremental builds). Inside AI Studio, use the `compile_applet` tool for routine compilation checks.
+
+### Test Command
+```bash
+# Run all 56 offline JVM + Robolectric unit tests (no emulator required)
+./gradlew :app:testDebugUnitTest
+
+# Run a single test class
+./gradlew :app:testDebugUnitTest --tests "com.example.CombatEngineTest"
+```
+Current test suite (`app/src/test/java/com/example/`, 56 `@Test` methods total):
+- `CombatEngineTest.kt` (33 tests) — roster/stage counts, intro/round flow, damage, projectiles, clash, perfect parry & reflect, grab/throw tech, stamina, multi-hit, sweep/launcher, air attacks, stage hazards, guard break, debug boxes, sidestep, 6-frame buffer, EX special, counter-hit, crouch block, input history, combo trials, cancels, wake-up roll, Aether Burst, training reset, wall bounce, perfect KO, training health clamp, difficulty, combo damage, `seraph` and `titan` specials.
+- `ExampleRobolectricTest.kt` (15 tests) — context string lookup, `PlayerPrefsRepository` cleared trials, `GameViewModel` showcase/swap/reset/practice/arcade score & progression/featured clash defaults, `computeMatchAccuracyPercent` & `computeMatchGrade`, `CombatGLSurfaceView` `TextureView` superclass check, `ArtStudioViewModel` idle/save/clear/bundled key art inspect, `ArtShareHelper` sanitization/export/pruning.
+- `ArtStudioPromptTest.kt` (6 tests) — portrait/arena/victory poster/key art/edit prompts, `rgbToHex`, `artFileName` traversal sanitization, model IDs, transient failure classifier, `UE5_CINEMATIC` preset.
+- `CombatArchitectureBoundaryTest.kt` (2 tests) — reflective and source-import assertions that `CombatEngine` has no `android.*` or `androidx.*` dependencies.
+
+Instrumented tests (`connectedAndroidTest`) cannot run here because no `app/src/androidTest/` directory or emulator exists in the container.
+
+### Deployment Target / Process
+- **Target:** Android APK / Google Play AAB (`applicationId = "com.aistudio.aetherclash.vqrkzm"`).
+- **Signing (`app/build.gradle.kts`):**
+  - `debug`: uses `${rootDir}/debug.keystore` (`androiddebugkey` / `android`).
+  - `release`: reads `KEYSTORE_PATH` (default `${rootDir}/my-upload-key.jks`), `STORE_PASSWORD`, `KEY_PASSWORD`, with fixed alias `"upload"`. Do not remove or modify `signingConfigs` or `debug.keystore.base64` (required by AI Studio).
+- **Release flags:** `isCrunchPngs = false`, `isMinifyEnabled = false`, `dependenciesInfo { includeInApk = false; includeInBundle = true }`.
+- **Platform sync:** Keep `app_name` in `app/src/main/res/values/strings.xml` synchronized with `name` in `metadata.json`, and preserve `"MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"` in `metadata.json`.
+- **CI/CD:** None present (`⚠️ UNCLEAR — verify` if external release automation exists).
 
 ---
 
 ## 8. Conventions & Code Style
 
-- **Packages:** Feature-layer grouping under `com.example`:
-  - `ai/` — Firebase App Check, Gemini Coach, Nano Banana 3 Art Studio ViewModel, bundled art catalog & `FileProvider` share helper (`AppCheckConfig.kt`, `FightCoachViewModel.kt`, `ArtStudioViewModel.kt`, `BundledArtCatalog.kt`, `ArtShareHelper.kt`)
-  - `audio/` — `SoundPool` WAV bank, dynamic `AudioTrack` music loop & deferred TTS (`CombatAudioEngine.kt`)
-  - `data/` — Preferences DataStore (`PlayerPrefsRepository.kt`)
-  - `engine/` — Pure-Kotlin deterministic combat engine, 6f input buffer, AI brain (`CombatEngine.kt`, `CombatInputBuffer.kt`, `CombatAiBrain.kt`)
-  - `gl/` — `TextureView` OpenGL ES 3.0 host, `EGL14` thread (`GlTextureThread.kt`), shaders, meshes, pose solver, fighter & arena renderers
-  - `model/` — Immutable specs, enums, `CombatFrameDataCatalog`, `ComboTrialsCatalog`, state snapshots (`CombatModels.kt`, `FighterCatalog.kt`, `StageCatalog.kt`)
-  - `ui/components/`, `ui/screens/`, `ui/theme/` — Modular Jetpack Compose HUD, menus & Material 3 theme
-  - `viewmodel/` — Central game state & fixed-step 60Hz loop (`GameViewModel.kt`)
-- **Formatting & Naming:** `kotlin.code.style=official` (4-space indentation). Enum classes use `UPPER_SNAKE_CASE` entries; Compose UI interactive elements carry `snake_case` `Modifier.testTag(...)` strings (e.g., `menu_arcade_button`, `btn_light`, `btn_ex_special`, `btn_sidestep_in`, `hud_pause_button`, `coach_quick_pill_0`, `coach_followup_send_button`).
-- **Equality Optimization:** `FighterSpec`, `StageSpec`, `ProjectileState`, `HitSparkEvent`, and `CombatVfxEvent` override `equals`/`hashCode` by `id` (skipping array deep equality), while `CombatSnapshot` uses referential equality (`other === this`) so StateFlow emits every simulation frame even if structural fields match.
-- **Git Status:** No `.git` directory is present in the workspace root (`⚠️ UNCLEAR — verify` branch/commit conventions if initializing Git later).
+### Naming Conventions
+- **Packages:** Lowercase feature/layer subpackages under `com.example`: `ai`, `audio`, `data`, `engine`, `gl`, `model`, `ui.components`, `ui.screens`, `ui.theme`, `viewmodel`.
+- **Files:** `PascalCase.kt` matching the primary class/object or logical group (e.g., `CombatModels.kt`, `TrainingHudPanels.kt`, `CinematicOverlays.kt`).
+- **Composables:** `PascalCase` nouns/phrases (`MainMenuScreen`, `FighterStatusBar`, `FrameDataSideSheet`).
+- **Functions & variables:** `camelCase`; private backing flows prefixed with `_` (e.g., `_route`, `route`).
+- **Constants:** `UPPER_SNAKE_CASE` (`FIXED_STEP_NS`, `PRIMARY_ART_MODEL`, `MAX_UNDO_DEPTH`).
+- **Enums:** `PascalCase` enum name, `UPPER_SNAKE_CASE` entries (`ActionType.ANTI_AIR_LAUNCHER`, `ArtMode.KEY_ART`).
+- **Test tags:** `snake_case` passed to `Modifier.testTag(...)` (e.g., `settings_back_button`, `stage_card_<id>`, `training_preset_<name>`, `art_studio_generate_button`).
+- **Resources:** `snake_case`; generated bundled artwork uses timestamped names `img_<role>_<id>.jpg`; launcher icon vectors use `ic_launcher_*.xml`; string resources use `snake_case` (`app_name`, `recaptcha_site_key`).
+- **Unit test names:** `CombatEngineTest.kt` and `CombatArchitectureBoundaryTest.kt` use `camelCase`; `ArtStudioPromptTest.kt` and `ExampleRobolectricTest.kt` use backticked English sentences.
+
+### Folder Organization Rules
+- Keep `com.example.engine.CombatEngine` completely free of `android.*` and `androidx.*` imports (enforced by `CombatArchitectureBoundaryTest`).
+- Place full-screen destinations in `ui/screens/` and reusable overlays/HUD pieces in `ui/components/` (exception: `FighterPortraitEmblem` and `ScoutingModalCard` currently live in `ui/screens/CharacterSelectScreen.kt`).
+- Keep Firebase AI and App Check code inside `com.example.ai/`.
+- Keep OpenGL ES 3.0 shaders, meshes, EGL threading, and 3D renderers inside `com.example.gl/`.
+- Prefer keeping source files modular (many existing files currently exceed 500 lines; see Section 9).
+
+### Import Ordering & Formatting
+- `kotlin.code.style=official` (4-space indentation in Kotlin; 2-space indentation is used in `app/build.gradle.kts`, `build.gradle.kts`, `settings.gradle.kts`).
+- `android.nonTransitiveRClass=true` (always import `com.example.R` explicitly).
+- Imports are generally grouped alphabetically by package (`android.*`, `androidx.*`, `com.example.*`, `com.google.*`, `kotlinx.*`, `java.*`, `kotlin.*`) without wildcard imports, though a few minor ordering inconsistencies exist (e.g., `PostMatchScreen.kt`, `CharacterSelectScreen.kt`).
+- No automated formatter (`ktlint`/`spotless`) or static analyzer (`detekt`) is configured.
+- Data classes holding `FloatArray` override `equals`/`hashCode` by `id`; `CombatSnapshot` uses referential equality (`===`).
+
+### Commit & Branch Conventions
+- `⚠️ UNCLEAR — verify` — there is no `.git/` directory, commit history, `CONTRIBUTING.md`, or PR template in this workspace.
 
 ---
 
 ## 9. Known Issues, TODOs & Tech Debt
 
-- **TODO / FIXME / HACK Comments:** Grep across `app/src/` and `gradle/` found **0** matches.
-- **Large Simulation & Renderer Files (`CombatEngine.kt`: 2,047 lines; `FighterRenderer3D.kt`: 1,402 lines):** Although input buffering, AI brain, and pose solving were extracted into `CombatInputBuffer.kt`, `CombatAiBrain.kt`, and `FighterPoseSolver.kt`, `CombatEngine.kt` and `FighterRenderer3D.kt` remain above 1,000 lines and would benefit from further splitting (e.g., `CombatHitResolver`, `ProjectileUpdater`, and `FighterAccessoryRenderer`).
-- **Single-Player Only in `VERSUS` Mode:** `GameViewModel` only exposes a single live `PlayerInputState` stream; `CombatEngine` drives P2 exclusively via `CombatAiBrain` in `ARCADE` and `VERSUS`.
-- **Minor Code / Template Cleanups:**
-  - `gradle/libs.versions.toml` and `app/build.gradle.kts` retain commented-out unused dependency blocks, and `app/src/main/res/xml/backup_rules.xml` is an unused template sample for API <=30.
+### TODO / FIXME / HACK / XXX Comments
+None found (`0` matches across `app/`, `gradle/`, `build.gradle.kts`, and `settings.gradle.kts`).
+
+### `@Suppress` Annotations (4 Total)
+| File & Line | Annotation | Reason |
+| :--- | :--- | :--- |
+| `app/src/main/java/com/example/gl/GlTextureThread.kt:31` | `@Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")` | Uses `java.lang.Object()` monitor lock for `wait()` / `notifyAll()` |
+| `app/src/test/java/com/example/CombatEngineTest.kt:1073` | `@Suppress("UNCHECKED_CAST")` | Reflective access to private engine state in test |
+| `app/src/test/java/com/example/ExampleRobolectricTest.kt:334` | `@Suppress("UNCHECKED_CAST")` | Reflective test setup/inspection |
+| `app/src/test/java/com/example/ExampleRobolectricTest.kt:486` | `@Suppress("UNCHECKED_CAST")` | Reflective test setup/inspection |
+
+### Known Bugs & Rough Edges
+1. **Stale `metadata.json` description (`metadata.json:3`):** Says `"8 unique fighters, 12 OpenGL ES arenas"` and omits the AI Art Studio; actual counts are 10 fighters and 13 arenas.
+2. **Stale `successState` check in `ArtStudioModal.kt` (`lines 216, 735, 745, 788, 794, 820`):** The Save/Share/Undo bar (`line 439`) guards against stale bitmaps using `activeSuccess` (matching `selectedMode` and `targetId`), whereas the prompt label/placeholder, `NEW GEN` vs `GENERATE` label, `EDIT IMAGE` button, `triggerEdit`, and Quick Edits chips still read `successState`, so during the brief IO decode window after switching targets they can act on or display state from the previous target.
+3. **Brittle status banner severity check (`ArtStudioModal.kt:885`):** `val isWarning = statusBanner.startsWith("Could not")` renders `"Generation canceled."` (`ArtStudioViewModel.kt:513`) in green (`EmeraldGuard`) instead of a warning/neutral color.
+4. **Hardcoded color literal outside theme (`CharacterSelectScreen.kt:953-954`):** Uses `Color(0xFFC2CCD9)` for `WAR_MACHINE` hydraulic ticks instead of a token in `Color.kt`. Similarly, `themes.xml:5` and `ic_launcher_background.xml:3` inline `#07090F` instead of referencing `@color/obsidian_void`.
+5. **Backwards comment and empty backup config (`backup_rules.xml:5-13`):** The template comment claims `backup_rules.xml` is ignored on devices *older* than API 31 (it actually applies to API 30 and lower; `data_extraction_rules.xml` applies to API 31+), and `<full-backup-content>` is empty.
+6. **Debug App Check token included in `data_extraction_rules.xml` (`lines 4, 8`):** `<include domain="sharedpref" path="." />` does not exclude `com.google.firebase.appcheck.debug.store.*` on debug builds.
+7. **Repeated callout haptic suppression (`CombatHudOverlay.kt:139-140`):** `LaunchedEffect(calloutKey)` keys only on `calloutText`; if two identical callouts occur consecutively without `calloutFrames` hitting 0 in between, the second haptic pulse will not fire.
+8. **Static Arcade ladder opponents & missing stage (`GameViewModel.kt:167-177, 700`):** `ARCADE_STAGE_INDICES = listOf(0, 3, 6, 11)` excludes `ruined_sector` (12), and `previewArcadeMatchup` always picks `opponents[0..2]` plus boss `drax` (or `nyx` if P1 is `drax`), excluding `seraph` and `titan` as Arcade opponents.
+9. **Uncalled helper (`ArtStudioViewModel.kt:546`):** `clearError()` is never referenced.
+10. **Match key collision edge case (`FightCoachViewModel.kt:201`):** `matchKey` omits `stageId` and `p1Won`.
+11. **Fallback streaming state transition (`FightCoachViewModel.kt:334-349`):** If primary fails mid-stream and falls back, `uiState`/`scoutingState` keeps partial primary text visible until the first fallback chunk arrives.
+12. **Minor indentation drift:** `MainMenuScreen.kt:148` (`Row` unindented inside `Box`) and `CharacterSelectScreen.kt:408` (child `Column` unindented inside scrolling `Column`).
+13. **Legacy class name (`CombatGLSurfaceView.kt:47`):** Named `*GLSurfaceView` even though it extends `TextureView`.
+14. **Duplicated transient-error classifier:** `FightCoachViewModel.kt:41-53, 321-332` and `ArtStudioViewModel.kt:66-79, 725-740` maintain separate copies (with `404` only in `ArtStudioViewModel`).
+15. **Model package imports Compose `Color`:** `FighterCatalog.kt:3` and `StageCatalog.kt:3` import `androidx.compose.ui.graphics.Color`, so only `CombatEngine.kt` (not the entire `model` package) is strictly framework-free.
+16. **Low-Sweep hint minor wording mismatch:** `CombatFrameDataCatalog` (`CombatModels.kt:221`) lists `Low Sweep (Down+J)` while `ControlsGuideModal.kt:136` says `Down + Light/Heavy` (`⚠️ UNCLEAR — verify` whether `Down+Heavy` also triggers `LOW_SWEEP` inside `CombatEngine.kt`).
+
+### Incomplete Features
+- No local 2-player (gamepad/split-keyboard) or online multiplayer in `VERSUS`.
+- No localization: `app/src/main/res/values/strings.xml` contains only `app_name`; all other UI copy is hardcoded English strings in Kotlin.
+- No UI option to reset saved `FighterRecord`, `ArcadeProgress`, or `clearedComboTrials`.
+- Only 2 of 10 fighters (`seraph`, `titan`) and 1 of 13 stages (`ruined_sector`) ship with pre-bundled raster artwork.
+- Only the single most recent victory poster (`poster_last.png`) is saved on disk.
+- No Compose UI tests (only JUnit/Robolectric unit tests) despite `ui-test-junit4` being declared in `testImplementation` and `androidTestImplementation`.
+- No `WindowSizeClass` / portrait / narrow split-screen adaptation.
+- Release builds do not enable R8 shrinking/obfuscation (`isMinifyEnabled = false`).
+
+### Performance Concerns & Large Files
+- **60 Hz root recomposition (`MainActivity.kt:142, 309-334`):** `AetherClashRoot` collects `combatSnapshot` (referential equality, emitted at 60 Hz) at the root level and passes `snapshot` as a `LaunchedEffect` key, causing root recomposition on every combat tick.
+- **DataStore writes on every slider tick (`GameViewModel.kt:350-358, 376-382`):** `updateSfxVolume`, `updateMusicVolume`, `updateHudScale`, and `updateHudOpacity` call `prefsRepo.saveSettings(next)` on every `Slider.onValueChange` callback instead of persisting only in `onValueChangeFinished`.
+- **Bitmap downsampling threshold (`ArtStudioViewModel.kt:676, 696`):** `decodeSampledBitmap` / `decodeSampledResource` stop halving once `dim / sampleSize <= maxDimensionPx * 2`, allowing thumbnails up to 2× larger than the named `*_MAX_PX` constants (4× pixel memory).
+- **Muted music loop polling (`CombatAudioEngine.kt:287-292`):** Keeps `AudioTrack` in playing state while polling `delay(80L)` when `musicVolume <= 0.01f`.
+- **Unused KSP plugin & `androidTest` deps (`app/build.gradle.kts:6, 135-143`):** KSP is applied with zero active `ksp` processors, adding Gradle configuration/build overhead.
+- **Synchronous `commit()` on main thread (`AppCheckConfig.kt:35`):** Debug builds call `prefs.edit().commit()` during `onCreate` (only when the debug intent extra is present).
+- **Files exceeding 500 lines (`wc -l`, 22 of 41 Kotlin files; 23,485 lines total):**
+
+| File | Lines | File | Lines |
+| :--- | :--- | :--- | :--- |
+| `app/src/main/java/com/example/engine/CombatEngine.kt` | 2,047 | `app/src/main/java/com/example/ui/components/CinematicOverlays.kt` | 744 |
+| `app/src/main/java/com/example/gl/FighterRenderer3D.kt` | 1,402 | `app/src/main/java/com/example/viewmodel/GameViewModel.kt` | 702 |
+| `app/src/test/java/com/example/CombatEngineTest.kt` | 1,250 | `app/src/main/java/com/example/gl/MeshPrimitives.kt` | 699 |
+| `app/src/main/java/com/example/gl/CombatGLSurfaceView.kt` | 1,210 | `app/src/main/java/com/example/ui/screens/CombatHudOverlay.kt` | 657 |
+| `app/src/main/java/com/example/ui/screens/CharacterSelectScreen.kt` | 1,143 | `app/src/main/java/com/example/model/CombatModels.kt` | 643 |
+| `app/src/main/java/com/example/ui/components/ArtStudioModal.kt` | 1,080 | `app/src/main/java/com/example/gl/FighterPoseSolver.kt` | 604 |
+| `app/src/main/java/com/example/gl/ArenaRenderer3D.kt` | 1,016 | `app/src/main/java/com/example/ui/components/CombatControlsCluster.kt` | 597 |
+| `app/src/main/java/com/example/ai/ArtStudioViewModel.kt` | 853 | `app/src/main/java/com/example/ui/screens/MainMenuScreen.kt` | 591 |
+| `app/src/main/java/com/example/MainActivity.kt` | 813 | `app/src/test/java/com/example/ExampleRobolectricTest.kt` | 556 |
+| `app/src/main/java/com/example/gl/ShaderProgram.kt` | 791 | `app/src/main/java/com/example/ui/components/CombatMeterBars.kt` | 530 |
+| `app/src/main/java/com/example/ui/screens/PostMatchScreen.kt` | 775 | `app/src/main/java/com/example/ui/components/TrainingHudPanels.kt` | 519 |
 
 ---
 
 ## 10. Open Areas for Improvement
 
-### New Features
-1. **Local Controller / Pass-and-Play 2P Versus Mode:** Add an optional P2 input source in `GameViewModel` and hardware `InputDevice` / gamepad routing in `MainActivity.kt` so two players can battle locally in `VERSUS` without `CombatAiBrain`.
-2. **Match Replay Serialization & Ghost Playback:** Record compacted frame-by-frame `PlayerInputState` + RNG seed (using `kotlinx.serialization`) so players can watch replays or let the AI Coach jump to specific blunder timestamps.
-3. **Survival / Time Attack Modes & Stage-Specific Interactables:** Add an endless Survival ladder with partial round-to-round HP carry-over and interactive stage props (breakable pillars or bounce walls).
+### 🚀 New feature ideas
+1. **Local 2-player Versus (gamepad / split keyboard):** Extend `CombatEngine.step` to accept an optional `p2Input: PlayerInputState?` alongside `CombatAiBrain` so `VERSUS` supports two human players on desktop/tablets/controllers.
+2. **Saved Victory Poster gallery:** Store multiple timestamped posters in `filesDir/ai_art/` (with a cap and thumbnail strip in `ArtStudioModal`) instead of overwriting `poster_last.png`.
+3. **Training record & playback dummy slot:** Add a `RECORD`/`PLAYBACK` dummy preset in `CombatAiBrain` backed by a ring buffer of `PlayerInputState` frames so players can practice punishing specific sequences.
+4. **Survival / Endless ladder mode:** Reuse `GameMode` and `CombatEngine` with partial between-match health recovery and persistent high-streak tracking in `PlayerPrefsRepository`.
 
-### Existing-Feature Enhancements
-4. **Expanded Fighter-Specific Combo Trials & Frame-Advantage Practice:** Expand `ComboTrialsCatalog` beyond 3 templates per fighter with fighter-specific optimal juggle, wall-bounce, and sidestep-punish routes, plus a live on-hit/on-block frame-advantage (`+2f` / `-4f`) badge in `TrainingHudBar`.
-5. **Beam-vs-Beam Clash Struggle Mini-Game:** Extend projectile clashes so colliding beams enter a brief 30-frame button-mash struggle before bursting instead of resolving instantaneously.
-6. **Remappable Touch Layout & Left-Handed Controls:** Add drag-to-reposition presets and a mirrored/left-handed layout option for `VirtualJoystick` and `CombatActionCluster` in `GameSettings` / `SettingsScreen.kt` to fit different screen aspect ratios and grips.
+### ✨ Existing-feature enhancements
+5. **Dynamic Arcade ladder & boss rotation:** Include `ruined_sector` (index 12) and shuffle/randomize non-P1 opponents in `GameViewModel.previewArcadeMatchup` (including `seraph` and `titan`, with `titan`/`drax`/`nyx` boss rotation) and persist the ladder opponent IDs for resume.
+6. **Static on-hit / on-block advantage in `FrameDataSideSheet`:** Surface computed `onHit` and `onBlock` frame advantage columns and cancel tags per `FrameDataEntry` in `CombatFrameDataCatalog`.
+7. **On-demand "Reset Stats / Progress" action:** Add a confirmation dialog in `SettingsScreen` (separate from Reset Defaults) to clear `FighterRecord`, `ArcadeProgress`, or `clearedComboTrials` in `PlayerPrefsRepository`.
+8. **Rematch-aware scouting and quick follow-up chips:** Pass recent `FighterRecord` win/loss vs the selected CPU into `FightCoachViewModel.scoutMatchup` and verify/expand preset follow-up prompts on `PostMatchScreen`.
 
-### UI & Graphics Polish
-7. **Dynamic Music Crossfading & Archetype Victory Cameras:** Crossfade a low-intensity ambient menu theme into the 120 BPM combat loop and vary victory camera orbit angles and poses per fighter archetype.
-8. **Save Artwork Directly to Device Gallery & Quick-Mute Toggle:** Add a zero-permission `MediaStore.Images` "Save to Photos" action alongside `FileProvider` sharing in `ArtStudioModal.kt` and a one-tap audio mute toggle inside `PauseModalOverlay`.
+### 🎨 UI polish opportunities
+9. **Screen transition animations:** Add subtle crossfades or shared-axis transitions in `MainActivity.kt` when switching between non-combat `ScreenRoute` screens (replacing instant branch swaps).
+10. **Theme token cleanup:** Move `Color(0xFFC2CCD9)` (`CharacterSelectScreen.kt:953-954`) and `Color.White` / `Dimens` / `Shapes` into `ui/theme/`, reference `@color/obsidian_void` in `themes.xml` and `ic_launcher_background.xml`, and extract `FighterPortraitEmblem` and `ScoutingModalCard` out of `CharacterSelectScreen.kt` into `ui/components/`.
+11. **Typed status banners in `ArtStudioModal`:** Replace `statusBanner: StateFlow<String?>` and `startsWith("Could not")` with a `data class ArtStatusBanner(val message: String, val isWarning: Boolean)` so cancellation and failure messages use accurate semantic colors.
+12. **Verify font weights & micro-label readability:** Confirm whether `orbitron.ttf` and `plus_jakarta_sans.ttf` support distinct `Medium`/`Bold` weights (or bundle weight variants / `FontVariation.Settings`), and audit `9.sp–10.sp` labels in `TrainingHudPanels.kt` and `CinematicOverlays.kt` for readability under font scaling.
 
-### Code Quality & Architecture
-9. **Split `CombatEngine.kt` and `FighterRenderer3D.kt` Below 500 Lines:** Extract `CombatHitResolver` / `ProjectileSimulation` from `CombatEngine.kt` and `FighterAccessoryRenderer` from `FighterRenderer3D.kt` while keeping `CombatArchitectureBoundaryTest` green.
-10. **Add Robolectric Compose UI Coverage:** Add Robolectric Compose UI tests verifying `FrameDataSideSheet` rendering against `CombatFrameDataCatalog`, `ControlsGuideModal`, `CharacterSelectScreen` Arcade Gauntlet strip, and `VirtualJoystick` dead-zone dodge.
+### 🧭 UX flow improvements
+13. **Extract user-facing strings to `strings.xml`:** Migrate hardcoded English UI strings from composables into `app/src/main/res/values/strings.xml` to enable localization and easier copy maintenance.
+14. **Add `VirtualJoystick` accessibility semantics & custom touch layout bounds:** Expose TalkBack label/hint semantics on `VirtualJoystick` and document/verify keyboard focus traversal order across menus.
+15. **Adaptive grids for narrow/split-screen windows:** Replace `GridCells.Fixed(4)` in `StageSelectScreen.kt` and `chunked(4)` in `CharacterSelectScreen.kt` with width-aware `GridCells.Adaptive` / `BoxWithConstraints` column counts so multi-window and foldable layouts remain usable.
+16. **Reset streaming UI during AI fallback:** Emit `Loading` (or a `"Retrying with fallback model..."` indicator) in `FightCoachViewModel.runWithFallback` before invoking `fallbackModel` so partial primary text does not appear frozen.
+
+### 🐛 Likely bug fixes
+17. **Use `activeSuccess` consistently in `ArtStudioModal.kt`:** Hoist `activeSuccess` above line 214 and use it for `triggerEdit`, prompt label/placeholder, `NEW GEN` / `GENERATE`, `EDIT IMAGE`, and Quick Edits chips so mode/target switches never target a stale bitmap.
+18. **Fix `metadata.json` drift:** Update `metadata.json` description to report 10 fighters, 13 arenas, and the AI Art Studio.
+19. **Fix backup rules & exclude debug App Check prefs:** Populate `backup_rules.xml` properly for API 24–30 (correcting its inverted comment) and exclude `com.google.firebase.appcheck.debug.store.*` in `data_extraction_rules.xml` (or restrict `sharedpref` backup explicitly).
+20. **Key combat callout haptics on `frameTick` + `calloutText`:** Avoid dropping repeated back-to-back callout haptic pulses in `CombatHudOverlay.kt:139` when the same label triggers consecutively.
+21. **Wait for `SoundPool` load readiness & pause muted `AudioTrack`:** Track `OnLoadCompleteListener` in `CombatAudioEngine.kt` and call `track.pause()` / `track.play()` instead of polling an active `AudioTrack` when `musicVolume <= 0.01f`.
+22. **Include `stageId` and `p1Won` in `FightCoachViewModel.matchKey`:** Prevent an identical-duration/damage/whiff rematch on another stage from skipping analysis (`FightCoachViewModel.kt:201`). Also verify `Down+Heavy` vs `Down+J` Low Sweep wording in `ControlsGuideModal.kt:136`.
+
+### ⚡ Performance / code-quality wins
+23. **Scope `combatSnapshot` collection out of `AetherClashRoot`:** Collect `gameVm.combatSnapshot` inside the `ScreenRoute.COMBAT` child composable (and push snapshots directly to `glView` inside a `LaunchedEffect(glView)` collecting `gameVm.combatSnapshot`) so 60 Hz simulation ticks do not recompose the entire root tree.
+24. **Persist slider changes on `onValueChangeFinished`:** Keep live in-memory updates during `onValueChange` and write to `PlayerPrefsRepository` only on `onValueChangeFinished` in `SettingsScreen.kt` / `GameViewModel.kt`.
+25. **Fix `decodeSampledBitmap` 2× overshoot:** Check `dim / (sampleSize * 2) >= maxDimensionPx` (or `dim / sampleSize > maxDimensionPx`) so thumbnails stay bounded near `PORTRAIT_THUMB_MAX_PX` / `STAGE_THUMB_MAX_PX` / `KEY_ART_THUMB_MAX_PX`.
+26. **Split oversized files (> 1,000 lines):** Modularize `CombatEngine.kt` (physics, hit resolution, projectiles, VFX/telemetry), `FighterRenderer3D.kt` (per-silhouette rig builders), `CombatGLSurfaceView.kt` (FBO targets, `AetherRenderer`, camera), `CharacterSelectScreen.kt`, and `ArtStudioModal.kt` into focused internal helpers under 500 lines.
+27. **Deduplicate transient AI failure classifier & remove dead code:** Extract shared `isTransientGeminiFailure` (including `404` as non-transient) for `FightCoachViewModel` and `ArtStudioViewModel`; remove unused `ArtStudioViewModel.clearError()`, disable the unused `google.devtools.ksp` plugin while no `ksp` deps are active, and fix minor indentation drift in `MainMenuScreen.kt:148` and `CharacterSelectScreen.kt:408`.
+28. **Add Robolectric Compose UI smoke tests:** Use the already-declared `androidx.compose.ui:ui-test-junit4` dependency to test critical UI journeys (splash skip, menu -> character select -> stage select, settings toggle, Art Studio mode switch) against existing `testTag`s.
 
 ---
 
 ## 11. Quick-Reference Cheat Sheet
 
 | If you want to change… | Look at… |
-| --- | --- |
-| Fighter stats, colors, specials, ultimates | `app/src/main/java/com/example/model/FighterCatalog.kt` |
-| Arena colors, sky/fog, physics gravity, edge hazards | `app/src/main/java/com/example/model/StageCatalog.kt` & `ArenaRenderer3D.kt` |
-| Move frame data, EX/sweep multipliers, combo trials | `CombatFrameDataCatalog` & `ComboTrialsCatalog` in `app/src/main/java/com/example/model/CombatModels.kt` |
-| Hit detection, sidesteps, EX, parries, juggles | `app/src/main/java/com/example/engine/CombatEngine.kt` |
-| 6-frame input buffering & CPU AI difficulty/dummy logic | `CombatInputBuffer.kt` & `CombatAiBrain.kt` in `app/src/main/java/com/example/engine/` |
-| 3D fighter body proportions, poses, trails, slash ribbons | `FighterRenderer3D.kt`, `FighterPoseSolver.kt` & `MeshPrimitives.kt` in `app/src/main/java/com/example/gl/` |
-| GLSL PBR/Cel/Neon shaders, shadows, point lights, bloom, EGL thread | `ShaderProgram.kt`, `CombatGLSurfaceView.kt` & `GlTextureThread.kt` in `app/src/main/java/com/example/gl/` |
-| Screen routing, keyboard/sidestep controls, GL lifecycle | `app/src/main/java/com/example/MainActivity.kt` & `GameViewModel.kt` |
-| Combat HUD, meters, joystick, action cluster, training panels | `app/src/main/java/com/example/ui/screens/CombatHudOverlay.kt` & `app/src/main/java/com/example/ui/components/*.kt` |
-| Menus, character/stage grids, settings UI | `MainMenuScreen.kt`, `CharacterSelectScreen.kt`, `StageSelectScreen.kt`, `SettingsScreen.kt` |
-| Post-match summary, telemetry chips & AI Coach chat UI | `app/src/main/java/com/example/ui/screens/PostMatchScreen.kt` |
-| Gemini models, thinking levels, prompts, fallback, history clamp | `app/src/main/java/com/example/ai/FightCoachViewModel.kt` & `AppCheckConfig.kt` |
-| Nano Banana 3 image generation/editing, sharing & Art Studio modal | `app/src/main/java/com/example/ai/ArtStudioViewModel.kt`, `ArtShareHelper.kt`, `BundledArtCatalog.kt` & `ArtStudioModal.kt` |
-| Launch splash, VS clash banner & portrait fallback resolver | `app/src/main/java/com/example/ui/components/CinematicOverlays.kt` |
-| `SoundPool` WAV SFX, 120 BPM music stream, TTS announcer | `app/src/main/java/com/example/audio/CombatAudioEngine.kt` |
-| Saved settings, fighter W/L records, arcade run progress | `app/src/main/java/com/example/data/PlayerPrefsRepository.kt` |
-| Colors, typography, Material 3 theme, window theme | `app/src/main/java/com/example/ui/theme/*.kt` & `app/src/main/res/values/themes.xml` |
-| Unit, architecture boundary & Robolectric tests | `app/src/test/java/com/example/*.kt` |
+| :--- | :--- |
+| App name / launcher label | `app/src/main/res/values/strings.xml`, `settings.gradle.kts`, `metadata.json` |
+| `applicationId`, SDK versions, dependencies, signing | `app/build.gradle.kts`, `gradle/libs.versions.toml` |
+| Orientation lock, permissions, `FileProvider` | `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/file_paths.xml` |
+| Adaptive launcher icon | `app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`, `app/src/main/res/drawable/ic_launcher_*.xml` |
+| Navigation routes & overlay wiring | `app/src/main/java/com/example/MainActivity.kt` (`AetherClashRoot`) |
+| Hardware keyboard bindings | `app/src/main/java/com/example/MainActivity.kt` (`.onPreviewKeyEvent`) |
+| Theme colors, `ColorScheme`, typography | `app/src/main/java/com/example/ui/theme/Color.kt`, `Theme.kt`, `Type.kt` |
+| Bundled fonts | `app/src/main/res/font/orbitron.ttf`, `plus_jakarta_sans.ttf` |
+| Fighter stats, palettes, specials | `app/src/main/java/com/example/model/FighterCatalog.kt` |
+| Stage lighting, particles, hazards | `app/src/main/java/com/example/model/StageCatalog.kt` |
+| Move frame windows, multipliers, combo trials | `app/src/main/java/com/example/model/CombatModels.kt` (`ActionType`, `CombatFrameDataCatalog`, `ComboTrialsCatalog`) |
+| Combat physics, hitboxes, cancels, parry, clash | `app/src/main/java/com/example/engine/CombatEngine.kt` |
+| 6-frame input buffer, input history, trial tracker | `app/src/main/java/com/example/engine/CombatInputBuffer.kt` |
+| CPU AI & Training dummy presets | `app/src/main/java/com/example/engine/CombatAiBrain.kt` |
+| 60 Hz simulation loop, Arcade ladder, settings actions | `app/src/main/java/com/example/viewmodel/GameViewModel.kt` |
+| DataStore persistence keys & defaults | `app/src/main/java/com/example/data/PlayerPrefsRepository.kt`, `CombatModels.kt` (`GameSettings`) |
+| OpenGL render passes, HDR/shadow/bloom, camera | `app/src/main/java/com/example/gl/CombatGLSurfaceView.kt`, `GlTextureThread.kt` |
+| GLSL ES 300 shaders & visual styles | `app/src/main/java/com/example/gl/ShaderProgram.kt` |
+| 3D fighter geometry, poses, procedural stages | `app/src/main/java/com/example/gl/FighterRenderer3D.kt`, `FighterPoseSolver.kt`, `ArenaRenderer3D.kt`, `MeshPrimitives.kt` |
+| Synthesized SFX, combat music, TTS announcer | `app/src/main/java/com/example/audio/CombatAudioEngine.kt` |
+| Pre-bundled artwork mapping & drawables | `app/src/main/java/com/example/ai/BundledArtCatalog.kt`, `app/src/main/res/drawable/img_*.jpg` |
+| AI Scouting & Post-Match Coach prompts/models | `app/src/main/java/com/example/ai/FightCoachViewModel.kt` |
+| Post-match accuracy % & `S`/`A`/`B`/`C` grading | `app/src/main/java/com/example/ui/screens/PostMatchScreen.kt` |
+| AI Art Studio prompts, models, disk save, undo | `app/src/main/java/com/example/ai/ArtStudioViewModel.kt` |
+| AI Art Studio UI modal & quick-edit chips | `app/src/main/java/com/example/ui/components/ArtStudioModal.kt` |
+| PNG export & Android share sheet | `app/src/main/java/com/example/ai/ArtShareHelper.kt` |
+| Firebase App Check (debug/release) | `app/src/main/java/com/example/ai/AppCheckConfig.kt`, `app/src/main/res/values/firebase_applet_config.xml` |
+| HUD bars, floating text, touch joystick/buttons | `app/src/main/java/com/example/ui/components/CombatMeterBars.kt`, `CombatControlsCluster.kt` |
+| Launch splash, VS clash banner, portrait resolver | `app/src/main/java/com/example/ui/components/CinematicOverlays.kt` |
+| Training HUD bar, input tape, combo trial card, frame data | `app/src/main/java/com/example/ui/components/TrainingHudPanels.kt` |
+| Controls reference modal | `app/src/main/java/com/example/ui/components/ControlsGuideModal.kt` |
+| Offline unit & architecture boundary tests | `app/src/test/java/com/example/*.kt` |
 
 ---
 

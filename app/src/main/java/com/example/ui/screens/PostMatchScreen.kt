@@ -1,0 +1,775 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.ai.CoachMessage
+import com.example.ai.CoachUiState
+import com.example.model.ArcadeProgress
+import com.example.model.FighterCatalog
+import com.example.model.FighterRecord
+import com.example.model.GameMode
+import com.example.model.MatchTelemetry
+import com.example.model.StageCatalog
+import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.theme.AetherCyan
+import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
+import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianOutline
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VioletPlasma
+
+@Composable
+fun PostMatchScreen(
+    telemetry: MatchTelemetry,
+    arcadeStageIndex: Int,
+    arcadeProgress: ArcadeProgress = ArcadeProgress(),
+    completedArcadeScore: Int = 0,
+    completedArcadeStreak: Int = 0,
+    fighterRecords: Map<String, FighterRecord> = emptyMap(),
+    customPortraits: Map<String, Bitmap> = emptyMap(),
+    coachState: CoachUiState,
+    onAnalyzeMatch: (MatchTelemetry) -> Unit,
+    onAskFollowUp: (String) -> Unit,
+    onOpenPosterStudio: (String, Boolean) -> Unit = { _, _ -> },
+    onRematchOrNext: () -> Unit,
+    onPracticeMatchup: () -> Unit = {},
+    onCharacterSelect: () -> Unit,
+    onMainMenu: () -> Unit
+) {
+    BackHandler(onBack = onMainMenu)
+
+    LaunchedEffect(telemetry) {
+        onAnalyzeMatch(telemetry)
+    }
+
+    val p1 = FighterCatalog.byId(telemetry.p1FighterId)
+    val p2 = FighterCatalog.byId(telemetry.p2FighterId)
+    val p1Record = fighterRecords[p1.id]
+    val isArcadeNext = telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won && arcadeStageIndex < 3
+    val isArcadeChampion = telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won && arcadeStageIndex >= 3
+    val accuracyPercent = remember(telemetry) { computeMatchAccuracyPercent(telemetry) }
+    val matchGrade = remember(telemetry) { computeMatchGrade(telemetry) }
+    val gradeColor = when (matchGrade) {
+        "S" -> SolarGold
+        "A" -> AetherCyan
+        "B" -> EmeraldGuard
+        else -> CrimsonStrike
+    }
+    var followUpText by remember { mutableStateOf("") }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid.copy(alpha = 0.94f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Left Column: Match Result + Arcade Trophy Banner + Telemetry + Actions
+        Surface(
+            color = ObsidianSurface,
+            border = BorderStroke(1.5.dp, if (telemetry.p1Won) SolarGold else CrimsonStrike),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .weight(0.44f)
+                .fillMaxHeight()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    if (isArcadeChampion) {
+                        Surface(
+                            color = SolarGold.copy(alpha = 0.16f),
+                            border = BorderStroke(1.5.dp, SolarGold),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .testTag("arcade_champion_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(SolarGold.copy(alpha = 0.25f), Color.Transparent)
+                                        )
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = "Arcade Champion Trophy",
+                                    tint = SolarGold,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "ARCADE CHAMPION!",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = SolarGold
+                                    )
+                                    val displayScore = if (completedArcadeScore > 0) completedArcadeScore else arcadeProgress.score
+                                    val displayStreak = if (completedArcadeStreak > 0) completedArcadeStreak else arcadeProgress.winStreak
+                                    val displayBest = maxOf(arcadeProgress.bestScore, displayScore)
+                                    Text(
+                                        text = "Score: $displayScore • Best: $displayBest • Streak: $displayStreak • Time +${telemetry.timeBonus}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    } else if (telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won) {
+                        Surface(
+                            color = ObsidianElevated,
+                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                        ) {
+                            Text(
+                                text = "ARCADE STAGE ${arcadeStageIndex + 1}/4 CLEARED • STREAK ${arcadeProgress.winStreak} • SCORE ${arcadeProgress.score} (+${telemetry.timeBonus} TIME)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (telemetry.p1Won) "VICTORY" else "DEFEAT",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = if (telemetry.p1Won) SolarGold else CrimsonStrike
+                            )
+                            Surface(
+                                color = gradeColor.copy(alpha = 0.2f),
+                                border = BorderStroke(1.5.dp, gradeColor),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("post_match_grade_badge")
+                            ) {
+                                Text(
+                                    text = matchGrade,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = gradeColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (p1Record != null) {
+                            Surface(
+                                color = ObsidianElevated,
+                                border = BorderStroke(1.dp, ObsidianOutline),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "${p1.name}: ${p1Record.wins}W-${p1Record.losses}L • ${p1Record.highestCombo}x",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AetherCyan,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    val stageSpec = remember(telemetry.stageId) { StageCatalog.byId(telemetry.stageId) }
+                    Surface(
+                        color = ObsidianElevated.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, ObsidianOutline),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FighterPortraitVisual(
+                                fighter = p1,
+                                customPortraits = customPortraits,
+                                size = 40.dp,
+                                borderColor = if (telemetry.p1Won) SolarGold else AetherCyan,
+                                borderWidth = 1.5.dp,
+                                modifier = Modifier.testTag("post_match_p1_portrait")
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "${p1.name} (${telemetry.p1RoundsWon}) vs ${p2.name} (${telemetry.p2RoundsWon})",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${stageSpec.name} • ${telemetry.totalMatchSeconds}s",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            FighterPortraitVisual(
+                                fighter = p2,
+                                customPortraits = customPortraits,
+                                size = 40.dp,
+                                borderColor = if (!telemetry.p1Won) SolarGold else CrimsonStrike,
+                                borderWidth = 1.5.dp,
+                                modifier = Modifier.testTag("post_match_p2_portrait")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Telemetry grid
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TelemetryChip("DAMAGE", "${telemetry.p1DamageDealt.toInt()}", AetherCyan, Modifier.weight(1f))
+                        TelemetryChip("MAX COMBO", "${telemetry.p1MaxCombo}x", SolarGold, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TelemetryChip("PARRIES", "${telemetry.p1PerfectBlocks}", EmeraldGuard, Modifier.weight(1f))
+                        TelemetryChip("WHIFFS", "${telemetry.p1WhiffedAttacks}", CrimsonStrike, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TelemetryChip("SPECIALS", "${telemetry.p1SpecialsHit}/${telemetry.p1SpecialsUsed}", p1.accentColor, Modifier.weight(1f))
+                        TelemetryChip("GRABS", "${telemetry.p1GrabsLanded}", AetherCyan, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TelemetryChip("COUNTERS", "${telemetry.p1CounterHits}", SolarGold, Modifier.weight(1f))
+                        TelemetryChip("EX BURSTS", "${telemetry.p1ExSpecialsUsed}", AetherCyan, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TelemetryChip("ACCURACY", "$accuracyPercent%", EmeraldGuard, Modifier.weight(1f))
+                        TelemetryChip("BLOCKS", "${telemetry.p1BlocksSucceeded}", AetherCyan, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TelemetryChip(
+                        label = "OPP (${p2.name.uppercase()}) HABITS",
+                        value = "${telemetry.p2SpecialsHit}/${telemetry.p2SpecialsUsed} SP • ${telemetry.p2BlocksSucceeded} BLK • ${telemetry.p2WhiffedAttacks} WHF",
+                        accent = CrimsonStrike,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onRematchOrNext,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isArcadeNext) SolarGold else AetherCyan,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("post_match_rematch_button")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isArcadeNext -> "NEXT ARCADE CHALLENGER"
+                                isArcadeChampion -> "NEW ARCADE RUN"
+                                telemetry.gameMode == GameMode.ARCADE && !telemetry.p1Won -> "RETRY ARCADE"
+                                else -> "REMATCH"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onPracticeMatchup,
+                            border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.75f)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("post_match_train_button")
+                        ) {
+                            Icon(Icons.Filled.FitnessCenter, contentDescription = "Drill matchup in training", modifier = Modifier.size(15.dp), tint = EmeraldGuard)
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("DRILL", style = MaterialTheme.typography.labelSmall, color = EmeraldGuard, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onCharacterSelect,
+                            border = BorderStroke(1.dp, ObsidianOutline),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("post_match_roster_button")
+                        ) {
+                            Icon(Icons.Filled.People, contentDescription = "Select fighters", modifier = Modifier.size(15.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("FIGHTERS", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onMainMenu,
+                            border = BorderStroke(1.dp, ObsidianOutline),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("post_match_menu_button")
+                        ) {
+                            Icon(Icons.Filled.Home, contentDescription = "Return to main menu", modifier = Modifier.size(15.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("MENU", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right Column: Gemini High-Thinking Post-Match AI Coach
+        Surface(
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .weight(0.56f)
+                .fillMaxHeight()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = "AI Coach",
+                            tint = AetherCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "AI FIGHT COACH",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Deep Matchup & Telemetry Strategy",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AetherCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { onOpenPosterStudio(matchGrade, isArcadeChampion) },
+                            border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.85f)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("post_match_poster_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Palette,
+                                contentDescription = "Create AI match poster",
+                                tint = VioletPlasma,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "POSTER",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VioletPlasma,
+                                maxLines = 1
+                            )
+                        }
+                        if (coachState is CoachUiState.Error) {
+                            OutlinedButton(
+                                onClick = { onAnalyzeMatch(telemetry) },
+                                border = BorderStroke(1.dp, CrimsonStrike),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("coach_retry_button")
+                            ) {
+                                Text("RETRY", style = MaterialTheme.typography.labelSmall, color = CrimsonStrike)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Streaming / Conversation body
+                val scrollState = rememberScrollState()
+                val coachScrollKey = when (coachState) {
+                    is CoachUiState.Streaming -> coachState.messages.size to coachState.text.length
+                    is CoachUiState.Success -> coachState.messages.size to -1
+                    is CoachUiState.Error -> coachState.messages.size to -2
+                    else -> 0 to 0
+                }
+                LaunchedEffect(coachScrollKey) {
+                    scrollState.animateScrollTo(scrollState.maxValue)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(ObsidianElevated.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .padding(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val existingMessages: List<CoachMessage> = when (coachState) {
+                            is CoachUiState.Streaming -> coachState.messages
+                            is CoachUiState.Success -> coachState.messages
+                            is CoachUiState.Error -> coachState.messages
+                            else -> emptyList()
+                        }
+
+                        existingMessages.forEach { msg ->
+                            Surface(
+                                color = if (msg.isUser) AetherCyan.copy(alpha = 0.16f) else ObsidianSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (msg.isUser) AetherCyan.copy(alpha = 0.5f) else ObsidianOutline
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (msg.isUser) "You: ${msg.text}" else msg.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        when (coachState) {
+                            is CoachUiState.Idle, is CoachUiState.Loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = AetherCyan,
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = "Analyzing matchup frame habits & telemetry...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            is CoachUiState.Streaming -> {
+                                Surface(
+                                    color = ObsidianSurface,
+                                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.4f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = coachState.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            is CoachUiState.Error -> {
+                                Surface(
+                                    color = CrimsonStrike.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, CrimsonStrike),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = coachState.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = CrimsonStrike,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            is CoachUiState.Success -> Unit
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Contextual AI Coach quick-prompt pills (>= 48dp accessible touch targets)
+                val coachBusy = coachState is CoachUiState.Loading || coachState is CoachUiState.Streaming
+                val quickPrompts = listOf(
+                    "Counter ${p2.signatureSpecialName}" to "How do I punish or sidestep ${p2.name}'s ${p2.signatureSpecialName} after taking ${telemetry.p2DamageDealt.toInt()} DMG?",
+                    "Best EX route" to "What is the optimal EX Special combo or counter-hit route for ${p1.name} in this matchup?",
+                    "Fix my whiffs" to "I had ${telemetry.p1WhiffedAttacks} whiffed attacks and ${telemetry.p1PerfectBlocks} parries—what spacing drill should I run next?"
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickPrompts.forEachIndexed { idx, (pillLabel, fullPrompt) ->
+                        Surface(
+                            color = ObsidianElevated,
+                            border = BorderStroke(1.dp, if (coachBusy) ObsidianOutline else AetherCyan.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("coach_quick_pill_$idx")
+                                .clickable(enabled = !coachBusy) { onAskFollowUp(fullPrompt) }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Text(
+                                    text = pillLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (coachBusy) TextSecondary else AetherCyan
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Follow-up strategy question bar
+                val submitFollowUp = {
+                    if (!coachBusy && followUpText.isNotBlank()) {
+                        onAskFollowUp(followUpText.trim())
+                        followUpText = ""
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = followUpText,
+                        onValueChange = { followUpText = it },
+                        placeholder = {
+                            Text(
+                                text = "Ask Coach how to counter ${p2.signatureSpecialName}...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitFollowUp() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AetherCyan,
+                            unfocusedBorderColor = ObsidianOutline,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("coach_followup_input")
+                    )
+                    IconButton(
+                        onClick = submitFollowUp,
+                        enabled = !coachBusy,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(AetherCyan, RoundedCornerShape(10.dp))
+                            .testTag("coach_followup_send_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send question to AI Coach",
+                            tint = ObsidianVoid
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryChip(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianElevated,
+        border = BorderStroke(1.dp, ObsidianOutline),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(text = value, style = MaterialTheme.typography.titleLarge, color = accent)
+        }
+    }
+}
+
+internal fun computeMatchAccuracyPercent(telemetry: MatchTelemetry): Int {
+    val totalHits = telemetry.p1LightHits + telemetry.p1HeavyHits + telemetry.p1SpecialsHit + telemetry.p1GrabsLanded
+    val totalAttempts = totalHits + telemetry.p1WhiffedAttacks
+    return if (totalAttempts > 0) ((totalHits * 100f) / totalAttempts).toInt().coerceIn(0, 100) else 0
+}
+
+internal fun computeMatchGrade(telemetry: MatchTelemetry): String {
+    var score = if (telemetry.p1Won) 55 else 20
+    score += (telemetry.p1RoundsWon - telemetry.p2RoundsWon).coerceIn(-2, 2) * 8
+    score += (telemetry.p1MaxCombo * 4).coerceAtMost(20)
+    score += (telemetry.p1PerfectBlocks * 6).coerceAtMost(12)
+    score += (telemetry.p1CounterHits * 4).coerceAtMost(12)
+    val accuracy = computeMatchAccuracyPercent(telemetry)
+    score += when {
+        accuracy >= 70 -> 10
+        accuracy >= 50 -> 5
+        else -> 0
+    }
+    return when {
+        telemetry.p1Won && score >= 90 -> "S"
+        score >= 70 -> "A"
+        score >= 48 -> "B"
+        else -> "C"
+    }
+}

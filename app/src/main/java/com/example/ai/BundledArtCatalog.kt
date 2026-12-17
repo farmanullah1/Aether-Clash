@@ -1,0 +1,41 @@
+package com.example.ai
+
+import androidx.annotation.DrawableRes
+import com.example.R
+
+/**
+ * Maps built-in, pre-bundled high-resolution artwork drawables for offline-ready
+ * display and optional AI Art Studio inspection/editing. Never used as an error
+ * fallback when a live Nano Banana 3 generation or edit request fails.
+ */
+object BundledArtCatalog {
+    const val FEATURED_P1_ID = "seraph"
+    const val FEATURED_P2_ID = "titan"
+    const val FEATURED_STAGE_ID = "ruined_sector"
+
+    val FEATURED_FIGHTER_IDS: Set<String> = setOf(FEATURED_P1_ID, FEATURED_P2_ID)
+
+    @DrawableRes
+    fun heroKeyArtRes(): Int = R.drawable.img_clash_hero_1797428214737
+
+    @DrawableRes
+    fun fighterPortraitRes(fighterId: String): Int? = when (fighterId) {
+        FEATURED_P1_ID -> R.drawable.img_portrait_seraph_1797428216657
+        FEATURED_P2_ID -> R.drawable.img_portrait_titan_1797428219631
+        else -> null
+    }
+
+    @DrawableRes
+    fun stageBackdropRes(stageId: String): Int? = when (stageId) {
+        FEATURED_STAGE_ID -> R.drawable.img_stage_ruins_1797428220663
+        else -> null
+    }
+
+    @DrawableRes
+    fun bundledArtRes(mode: ArtMode, targetId: String): Int? = when (mode) {
+        ArtMode.KEY_ART -> heroKeyArtRes()
+        ArtMode.FIGHTER_PORTRAIT -> fighterPortraitRes(targetId)
+        ArtMode.ARENA_CONCEPT -> stageBackdropRes(targetId)
+        ArtMode.VICTORY_POSTER -> null
+    }
+}

@@ -65,11 +65,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.CombatSnapshot
+import com.example.model.CustomMatchRuleset
+import com.example.model.Difficulty
 import com.example.model.GameMode
 import com.example.model.GameSettings
 import com.example.model.TrainingDummyPreset
@@ -78,10 +82,12 @@ import com.example.ui.components.CombatActionCluster
 import com.example.ui.components.CombatImpactCallout
 import com.example.ui.components.ComboBadge
 import com.example.ui.components.ControlsGuideModal
+import com.example.ui.components.CustomPlacedTouchControls
 import com.example.ui.components.FighterStatusBar
 import com.example.ui.components.FrameDataSideSheet
 import com.example.ui.components.IntroControlLegend
 import com.example.ui.components.ProjectedFloatingTextLayer
+import com.example.ui.components.ReplayPlaybackBar
 import com.example.ui.components.TimedFloatingText
 import com.example.ui.components.TrainingComboTrialCard
 import com.example.ui.components.TrainingHudBar
@@ -90,6 +96,7 @@ import com.example.ui.components.VirtualJoystick
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
+import com.example.ui.theme.LocalCombatColors
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
@@ -97,6 +104,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.accentColor
 
 @Composable
 fun CombatHudOverlay(
@@ -124,25 +132,45 @@ fun CombatHudOverlay(
     onToggleHitboxes: (Boolean) -> Unit = {},
     onCycleComboTrial: () -> Unit = {},
     onResetTraining: () -> Unit = {},
+    onToggleTrainingRecord: () -> Unit = {},
+    onToggleTrainingPlayback: () -> Unit = {},
+    onSelectTrainingSlot: (Int) -> Unit = {},
+    onToggleTrainingRandomPlayback: () -> Unit = {},
+    survivalWave: Int = 1,
+    survivalDifficulty: Difficulty = Difficulty.NORMAL,
     clearedTrials: Set<String> = emptySet(),
     onVisualStyleChange: (VisualStyle) -> Unit = {},
     onTogglePause: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenTouchEditor: () -> Unit = {},
     onRestart: () -> Unit,
-    onExitToMenu: () -> Unit
+    onExitToMenu: () -> Unit,
+    replayPaused: Boolean = false,
+    replaySpeed: Float = 1f,
+    replayCurrentFrame: Int = 0,
+    replayTotalFrames: Int = 0,
+    replayRoundCount: Int = 1,
+    onToggleReplayPause: () -> Unit = {},
+    onReplayStepFrame: () -> Unit = {},
+    onReplaySelectSpeed: (Float) -> Unit = {},
+    onReplayJumpRound: (Int) -> Unit = {},
+    onExitReplay: () -> Unit = {},
+    customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
 ) {
     var showFrameDataSheet by remember { mutableStateOf(false) }
     var showControlsGuide by remember { mutableStateOf(false) }
+    val combatColors = LocalCombatColors.current
 
     val haptic = LocalHapticFeedback.current
     val currentHapticsEnabled by rememberUpdatedState(settings.hapticsEnabled)
-    val calloutKey = snapshot.calloutText?.takeIf { snapshot.calloutFrames > 0 }
+    val calloutText = snapshot.calloutText
+    val calloutKey = calloutHapticKey(calloutText, snapshot.calloutFrames, snapshot.frameTick)
     LaunchedEffect(calloutKey) {
-        if (currentHapticsEnabled && calloutKey != null && (
-                "COUNTER" in calloutKey || "PARRY" in calloutKey ||
-                    "GUARD BREAK" in calloutKey || "TECH" in calloutKey ||
-                    "BURST" in calloutKey || "PERFECT" in calloutKey ||
-                    "WALL" in calloutKey || "CLASH" in calloutKey
+        if (currentHapticsEnabled && calloutKey != null && calloutText != null && (
+                "COUNTER" in calloutText || "PARRY" in calloutText ||
+                    "GUARD BREAK" in calloutText || "TECH" in calloutText ||
+                    "BURST" in calloutText || "PERFECT" in calloutText ||
+                    "WALL" in calloutText || "CLASH" in calloutText
                 )
         ) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -151,6 +179,7 @@ fun CombatHudOverlay(
 
     BackHandler {
         when {
+            snapshot.isReplayMode -> onExitReplay()
             showControlsGuide -> showControlsGuide = false
             showFrameDataSheet -> showFrameDataSheet = false
             else -> onTogglePause()
@@ -166,6 +195,7 @@ fun CombatHudOverlay(
     )
 
     val hudAlpha = settings.hudOpacity.coerceIn(0.5f, 1.0f)
+    val barAlpha = hudAlpha.coerceAtLeast(0.82f)
     val hudScale = settings.hudScale.coerceIn(0.8f, 1.2f)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -242,21 +272,32 @@ fun CombatHudOverlay(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .alpha(hudAlpha)
         ) {
             // Top Bar: Health / Stamina / EX / Guard / Timer / Pause + Training Controls
-            Column(modifier = Modifier.align(Alignment.TopCenter)) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .alpha(barAlpha)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val displayRoundsToWin = when (gameMode) {
+                        GameMode.SURVIVAL -> 1
+                        GameMode.VERSUS -> customRuleset.sanitized.roundsToWin
+                        else -> 2
+                    }
+                    val timerInfinite = gameMode == GameMode.TRAINING ||
+                        (gameMode == GameMode.VERSUS && customRuleset.sanitized.roundTimerSec == 0)
                     FighterStatusBar(
                         state = snapshot.p1,
                         isLeft = true,
                         ultScale = ultPulseScale,
                         frameTick = snapshot.frameTick,
                         customPortraits = customPortraits,
+                        roundsToWin = displayRoundsToWin,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -266,7 +307,11 @@ fun CombatHudOverlay(
                             color = ObsidianSurface.copy(alpha = 0.9f),
                             border = BorderStroke(
                                 1.5.dp,
-                                if (gameMode == GameMode.ARCADE && arcadeStageIndex >= 3) SolarGold.copy(alpha = 0.75f) else ObsidianOutline
+                                when {
+                                    gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.75f)
+                                    gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.8f)
+                                    else -> ObsidianOutline
+                                }
                             ),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.widthIn(min = 66.dp)
@@ -276,9 +321,9 @@ fun CombatHudOverlay(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (gameMode == GameMode.TRAINING) "∞" else snapshot.timerSeconds.toString().padStart(2, '0'),
+                                    text = if (timerInfinite) "∞" else snapshot.timerSeconds.toString().padStart(2, '0'),
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = if (snapshot.timerSeconds <= 15 && gameMode != GameMode.TRAINING) CrimsonStrike else Color.White
+                                    color = if (snapshot.timerSeconds <= 15 && !timerInfinite) CrimsonStrike else Color.White
                                 )
                                 val roundLabel = when (gameMode) {
                                     GameMode.TRAINING -> "LAB"
@@ -287,12 +332,21 @@ fun CombatHudOverlay(
                                     } else {
                                         "R${snapshot.roundNumber} • ${arcadeStageIndex + 1}/4"
                                     }
+                                    GameMode.SURVIVAL -> stringResource(
+                                        R.string.hud_survival_tier,
+                                        stringResource(R.string.hud_survival_wave, survivalWave),
+                                        survivalDifficulty.label.uppercase().take(4)
+                                    )
                                     GameMode.VERSUS -> "R${snapshot.roundNumber}"
                                 }
                                 Text(
                                     text = roundLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (gameMode == GameMode.ARCADE && arcadeStageIndex >= 3) SolarGold else TextSecondary,
+                                    color = when {
+                                        gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold
+                                        gameMode == GameMode.SURVIVAL -> EmeraldGuard
+                                        else -> TextSecondary
+                                    },
                                     maxLines = 1
                                 )
                             }
@@ -318,8 +372,28 @@ fun CombatHudOverlay(
                         ultScale = ultPulseScale,
                         frameTick = snapshot.frameTick,
                         customPortraits = customPortraits,
+                        roundsToWin = displayRoundsToWin,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                snapshot.dailyModifier?.let { mod ->
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_daily_modifier_badge")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hud_daily_modifier_badge, mod.label.uppercase()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SolarGold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 // Combo badges, Impact callout banner & Training Mode preset bar
@@ -333,7 +407,7 @@ fun CombatHudOverlay(
                     if (snapshot.p1.comboCount >= 2) {
                         ComboBadge(
                             count = snapshot.p1.comboCount,
-                            accent = AetherCyan,
+                            accent = combatColors.p1Bar,
                             damage = snapshot.p1.comboDamage.toInt()
                         )
                     } else {
@@ -351,6 +425,16 @@ fun CombatHudOverlay(
                             onToggleHitboxes = onToggleHitboxes,
                             onResetTraining = onResetTraining,
                             onOpenFrameData = { showFrameDataSheet = true },
+                            recorderMode = snapshot.trainingRecorderMode,
+                            recordedFrames = snapshot.trainingRecordedFrames,
+                            recordElapsedFrames = snapshot.trainingRecordElapsedFrames,
+                            onToggleRecord = onToggleTrainingRecord,
+                            onTogglePlayback = onToggleTrainingPlayback,
+                            activeSlot = snapshot.trainingActiveSlot,
+                            slotFrameCounts = snapshot.trainingSlotCounts,
+                            isRandomPlayback = snapshot.trainingRandomPlayback,
+                            onSelectSlot = onSelectTrainingSlot,
+                            onToggleRandomPlayback = onToggleTrainingRandomPlayback,
                             modifier = Modifier
                                 .weight(1f, fill = false)
                                 .padding(horizontal = 6.dp)
@@ -362,7 +446,7 @@ fun CombatHudOverlay(
                     if (snapshot.p2.comboCount >= 2) {
                         ComboBadge(
                             count = snapshot.p2.comboCount,
-                            accent = CrimsonStrike,
+                            accent = combatColors.p2Bar,
                             damage = snapshot.p2.comboDamage.toInt()
                         )
                     } else {
@@ -430,49 +514,108 @@ fun CombatHudOverlay(
                 }
             }
 
-            // Bottom-Left Virtual Joystick
-            VirtualJoystick(
-                onMove = onJoystickMove,
-                onJump = onJump,
-                onDodge = onDodge,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(bottom = 6.dp, start = 4.dp)
-                    .graphicsLayer {
-                        scaleX = hudScale
-                        scaleY = hudScale
-                        transformOrigin = TransformOrigin(0f, 1f)
-                    }
-            )
+            if (snapshot.isReplayMode) {
+                Surface(
+                    color = ObsidianSurface.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 74.dp)
+                        .testTag("replay_hud_badge")
+                ) {
+                    Text(
+                        text = stringResource(R.string.replay_hud_badge, if (replayPaused) stringResource(R.string.replay_pause) else "${replaySpeed}x"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AetherCyan,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                ReplayPlaybackBar(
+                    isPaused = replayPaused,
+                    speed = replaySpeed,
+                    currentFrame = replayCurrentFrame,
+                    totalFrames = replayTotalFrames,
+                    roundCount = replayRoundCount,
+                    showHitboxes = settings.trainingShowHitboxes,
+                    onTogglePause = onToggleReplayPause,
+                    onStepFrame = onReplayStepFrame,
+                    onSelectSpeed = onReplaySelectSpeed,
+                    onJumpRound = onReplayJumpRound,
+                    onToggleHitboxes = { onToggleHitboxes(!settings.trainingShowHitboxes) },
+                    onExit = onExitReplay,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            } else if (settings.customTouchLayout.hasCustomPlacements) {
+                CustomPlacedTouchControls(
+                    p1 = snapshot.p1,
+                    settings = settings,
+                    customTouchLayout = settings.customTouchLayout,
+                    ultPulseScale = ultPulseScale,
+                    hudAlpha = hudAlpha,
+                    onJoystickMove = onJoystickMove,
+                    onJump = onJump,
+                    onDodge = onDodge,
+                    onSidestep = onSidestep,
+                    onBlockChanged = onBlockChanged,
+                    onLight = onLight,
+                    onHeavy = onHeavy,
+                    onSpecial = onSpecial,
+                    onExSpecial = onExSpecial,
+                    onGrab = onGrab,
+                    onBurst = onBurst,
+                    onUltimate = onUltimate
+                )
+            } else {
+                val touchScale = (hudScale * settings.touchLayoutPreset.scaleFactor).coerceIn(0.75f, 1.3f)
+                val touchSideInset = (4f + settings.touchLayoutPreset.extraHorizontalDp + settings.touchEdgeInsetDp).coerceIn(0f, 96f).dp
 
-            // Bottom-Right Action Cluster (Sidestep, EX, Dodge, Throw, Block, Special, Light, Heavy, Ult)
-            CombatActionCluster(
-                p1 = snapshot.p1,
-                settings = settings,
-                ultPulseScale = ultPulseScale,
-                onDodge = onDodge,
-                onSidestep = onSidestep,
-                onBlockChanged = onBlockChanged,
-                onLight = onLight,
-                onHeavy = onHeavy,
-                onSpecial = onSpecial,
-                onExSpecial = onExSpecial,
-                onGrab = onGrab,
-                onBurst = onBurst,
-                onUltimate = onUltimate,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 4.dp, end = 4.dp)
-                    .graphicsLayer {
-                        scaleX = hudScale
-                        scaleY = hudScale
-                        transformOrigin = TransformOrigin(1f, 1f)
-                    }
-            )
+                // Bottom-Left Virtual Joystick
+                VirtualJoystick(
+                    onMove = onJoystickMove,
+                    onJump = onJump,
+                    onDodge = onDodge,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(bottom = 6.dp, start = touchSideInset)
+                        .alpha(hudAlpha)
+                        .graphicsLayer {
+                            scaleX = touchScale
+                            scaleY = touchScale
+                            transformOrigin = TransformOrigin(0f, 1f)
+                        }
+                )
+
+                // Bottom-Right Action Cluster (Sidestep, EX, Dodge, Throw, Block, Special, Light, Heavy, Ult)
+                CombatActionCluster(
+                    p1 = snapshot.p1,
+                    settings = settings,
+                    ultPulseScale = ultPulseScale,
+                    onDodge = onDodge,
+                    onSidestep = onSidestep,
+                    onBlockChanged = onBlockChanged,
+                    onLight = onLight,
+                    onHeavy = onHeavy,
+                    onSpecial = onSpecial,
+                    onExSpecial = onExSpecial,
+                    onGrab = onGrab,
+                    onBurst = onBurst,
+                    onUltimate = onUltimate,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 4.dp, end = touchSideInset)
+                        .alpha(hudAlpha)
+                        .graphicsLayer {
+                            scaleX = touchScale
+                            scaleY = touchScale
+                            transformOrigin = TransformOrigin(1f, 1f)
+                        }
+                )
+            }
         }
 
         // Pause Modal Overlay
-        if (snapshot.isPaused) {
+        if (snapshot.isPaused && !snapshot.isReplayMode) {
             PauseModalOverlay(
                 snapshot = snapshot,
                 settings = settings,
@@ -480,6 +623,7 @@ fun CombatHudOverlay(
                 onOpenFrameData = { showFrameDataSheet = true },
                 onOpenControls = { showControlsGuide = true },
                 onOpenSettings = onOpenSettings,
+                onOpenTouchEditor = onOpenTouchEditor,
                 onVisualStyleChange = onVisualStyleChange,
                 onRestart = onRestart,
                 onExitToMenu = onExitToMenu
@@ -513,6 +657,7 @@ private fun PauseModalOverlay(
     onOpenFrameData: () -> Unit,
     onOpenControls: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTouchEditor: () -> Unit,
     onVisualStyleChange: (VisualStyle) -> Unit,
     onRestart: () -> Unit,
     onExitToMenu: () -> Unit
@@ -629,6 +774,20 @@ private fun PauseModalOverlay(
                         color = VioletPlasma
                     )
                 }
+                OutlinedButton(
+                    onClick = onOpenTouchEditor,
+                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_edit_touch_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.pause_edit_touch),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AetherCyan
+                    )
+                }
                 Button(
                     onClick = onRestart,
                     colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = Color.White),
@@ -654,4 +813,15 @@ private fun PauseModalOverlay(
             }
         }
     }
+}
+
+// Because CombatEngine increments frameTick and decrements calloutFrames together each unpaused step,
+// their sum stays constant across a single callout and jumps on every new (including identical) callout.
+internal fun calloutHapticKey(
+    calloutText: String?,
+    calloutFrames: Int,
+    frameTick: Long
+): String? {
+    if (calloutText.isNullOrEmpty() || calloutFrames <= 0) return null
+    return "$calloutText:${frameTick + calloutFrames}"
 }

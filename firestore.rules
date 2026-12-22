@@ -1,0 +1,190 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isSafeDisplayName(name) {
+      return name is string &&
+             name.size() >= 1 &&
+             name.size() <= 24 &&
+             !name.matches('.*@.*');
+    }
+
+    function isValidFlairToken(token) {
+      return token is string && token.size() >= 1 && token.size() <= 32 && token.matches('^[A-Z0-9_]+$');
+    }
+
+    function isValidCustomization(c) {
+      return c is map &&
+             c.keys().hasOnly([
+               'fighterSkins', 'vfxHue', 'stageMood', 'uiAccentTheme',
+               'colorblindPalette', 'matchRuleset', 'titleId', 'badgeId',
+               'cardBorderId', 'musicMood', 'sfxPack', 'announcerPitch',
+               'announcerSpeed', 'updatedAtMillis'
+             ]) &&
+             (!('fighterSkins' in c) || (c.fighterSkins is string && c.fighterSkins.size() <= 600)) &&
+             (!('vfxHue' in c) || isValidFlairToken(c.vfxHue)) &&
+             (!('stageMood' in c) || isValidFlairToken(c.stageMood)) &&
+             (!('uiAccentTheme' in c) || isValidFlairToken(c.uiAccentTheme)) &&
+             (!('colorblindPalette' in c) || isValidFlairToken(c.colorblindPalette)) &&
+             (!('matchRuleset' in c) || (c.matchRuleset is string && c.matchRuleset.size() <= 128)) &&
+             (!('titleId' in c) || isValidFlairToken(c.titleId)) &&
+             (!('badgeId' in c) || isValidFlairToken(c.badgeId)) &&
+             (!('cardBorderId' in c) || isValidFlairToken(c.cardBorderId)) &&
+             (!('musicMood' in c) || isValidFlairToken(c.musicMood)) &&
+             (!('sfxPack' in c) || isValidFlairToken(c.sfxPack)) &&
+             (!('announcerPitch' in c) || (c.announcerPitch is number && c.announcerPitch >= 0.6 && c.announcerPitch <= 1.4)) &&
+             (!('announcerSpeed' in c) || (c.announcerSpeed is number && c.announcerSpeed >= 0.75 && c.announcerSpeed <= 1.35)) &&
+             (!('updatedAtMillis' in c) || (c.updatedAtMillis is int && c.updatedAtMillis >= 0 && c.updatedAtMillis <= 4102444800000));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isSafeDisplayName(data.displayName) &&
+             data.arcadeBestScore is int && data.arcadeBestScore >= 0 && data.arcadeBestScore <= 10000000 &&
+             data.survivalBestStreak is int && data.survivalBestStreak >= 0 && data.survivalBestStreak <= 10000 &&
+             (!('survivalBestFighterId' in data) || (data.survivalBestFighterId is string && data.survivalBestFighterId.size() <= 40)) &&
+             (!('survivalPerFighterBest' in data) || (data.survivalPerFighterBest is map && data.survivalPerFighterBest.size() <= 32)) &&
+             (!('clearedComboTrials' in data) || (data.clearedComboTrials is list && data.clearedComboTrials.size() <= 100 && (data.clearedComboTrials.size() == 0 || data.clearedComboTrials[0] is string))) &&
+             (!('fighterRecords' in data) || (data.fighterRecords is map && data.fighterRecords.size() <= 32)) &&
+             data.dailyCurrentStreak is int && data.dailyCurrentStreak >= 0 && data.dailyCurrentStreak <= 5000 &&
+             data.dailyBestStreak is int && data.dailyBestStreak >= 0 && data.dailyBestStreak <= 5000 &&
+             (!('dailyLastCompletedDateKey' in data) || (data.dailyLastCompletedDateKey is string && data.dailyLastCompletedDateKey.size() <= 10)) &&
+             (!('customization' in data) || isValidCustomization(data.customization)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBoardType(boardType) {
+      return boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK'];
+    }
+
+    function isValidBoardScore(boardType, score) {
+      return score is int &&
+             score >= 0 &&
+             ((boardType == 'ARCADE_BEST' && score <= 10000000) ||
+              (boardType == 'SURVIVAL_BEST' && score <= 10000) ||
+              (boardType == 'DAILY_STREAK' && score <= 5000));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.uid is string &&
+             data.uid == request.auth.uid &&
+             isSafeDisplayName(data.displayName) &&
+             data.boardType is string &&
+             isValidBoardType(data.boardType) &&
+             data.fighterId is string &&
+             data.fighterId.size() <= 40 &&
+             isValidBoardScore(data.boardType, data.score) &&
+             (!('titleId' in data) || isValidFlairToken(data.titleId)) &&
+             (!('badgeId' in data) || isValidFlairToken(data.badgeId)) &&
+             (!('borderColorId' in data) || isValidFlairToken(data.borderColorId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Private owner-only cloud progress + customization profile
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'arcadeBestScore',
+                         'survivalBestStreak', 'dailyCurrentStreak', 'dailyBestStreak',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'arcadeBestScore',
+                         'survivalBestStreak', 'survivalBestFighterId',
+                         'survivalPerFighterBest', 'clearedComboTrials',
+                         'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
+                         'dailyLastCompletedDateKey', 'customization',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'arcadeBestScore',
+                         'survivalBestStreak', 'survivalBestFighterId',
+                         'survivalPerFighterBest', 'clearedComboTrials',
+                         'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
+                         'dailyLastCompletedDateKey', 'customization', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Public (authenticated-only) non-PII global leaderboards keyed as {boardType}_{uid}
+    match /leaderboards/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isSignedIn() &&
+                     resource.data.boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK'];
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       incoming().keys().hasAll([
+                         'uid', 'displayName', 'boardType', 'fighterId',
+                         'score', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'displayName', 'boardType', 'fighterId',
+                         'score', 'titleId', 'badgeId', 'borderColorId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       entryId == incoming().boardType + '_' + request.auth.uid &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       existing().uid == request.auth.uid &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().boardType == existing().boardType &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'fighterId', 'score',
+                         'titleId', 'badgeId', 'borderColorId', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       existing().uid == request.auth.uid;
+    }
+  }
+}

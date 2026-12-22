@@ -1,3 +1,291 @@
 <resources>
     <string name="app_name">Aether Clash</string>
+
+    <!-- Survival mode -->
+    <string name="mode_survival_badge">BEST %1$dW</string>
+    <string name="mode_survival_badge_fighter">BEST %1$dW • %2$s</string>
+    <string name="mode_survival_no_best">ENDLESS • 1 ROUND</string>
+    <string name="mode_survival_start">START SURVIVAL</string>
+    <string name="vs_banner_survival_wave">SURVIVAL • WAVE %1$d</string>
+    <string name="hud_survival_wave">W%1$d</string>
+    <string name="post_survival_wave_cleared">WAVE %1$d CLEARED • +30%% HP</string>
+    <string name="post_survival_run_ended">SURVIVAL ENDED • %1$d CLEARED</string>
+    <string name="post_survival_next_hp">NEXT WAVE: %1$d%% HP • 25%% METER</string>
+    <string name="post_survival_best">BEST %1$dW</string>
+    <string name="post_survival_next_cta">NEXT CHALLENGER</string>
+    <string name="post_survival_retry_cta">RETRY SURVIVAL</string>
+    <string name="post_survival_headline_win">WAVE CLEARED</string>
+    <string name="post_survival_headline_loss">RUN ENDED</string>
+
+    <!-- Local 2-player Versus -->
+    <string name="cs_opponent_cpu">VS CPU</string>
+    <string name="cs_opponent_p2">VS P2</string>
+    <string name="cs_opponent_toggle_cpu_cd">Play against CPU opponent</string>
+    <string name="cs_opponent_toggle_p2_cd">Play local 2-player versus</string>
+    <string name="cs_slot_p2_human">P2</string>
+    <string name="cs_slot_cpu">CPU</string>
+    <string name="cs_p2_hint">P2: ARROWS + NUMPAD / , . / OR PAD 2</string>
+    <string name="post_p1_wins">P1 WINS</string>
+    <string name="post_p2_wins">P2 WINS</string>
+    <string name="post_p2_local_subtitle">LOCAL 2-PLAYER • STATS UNCHANGED</string>
+
+    <!-- Training recorder & frame data -->
+    <string name="training_rec">REC</string>
+    <string name="training_rec_active">STOP (%1$.1fs)</string>
+    <string name="training_rec_cd">Record or stop training dummy</string>
+    <string name="training_play">PLAY</string>
+    <string name="training_play_active">STOP PLAY</string>
+    <string name="training_play_cd">Play or stop recorded dummy loop</string>
+    <string name="frame_data_first_active_note">1st active frame • Advantage at 60 FPS</string>
+    <string name="frame_data_hit_label">HIT %1$s</string>
+    <string name="frame_data_blk_label">BLK %1$s</string>
+
+    <!-- Victory poster gallery -->
+    <string name="poster_gallery_title">SAVED POSTERS (%1$d/%2$d)</string>
+    <string name="poster_gallery_empty">No saved posters yet. Save any post-match poster to build your gallery.</string>
+    <string name="poster_gallery_item_cd">Inspect saved poster %1$s</string>
+    <string name="poster_delete_cd">Delete selected poster</string>
+    <string name="poster_gallery_browse_hint">Browsing saved posters • Finish a match to create a new one</string>
+
+    <!-- Settings reset progress dialog -->
+    <string name="settings_reset_progress_button">RESET PROGRESS</string>
+    <string name="settings_reset_progress_title">RESET SAVED PROGRESS</string>
+    <string name="settings_reset_progress_body">Choose which saved records to clear. Audio, display, and control settings stay unchanged.</string>
+    <string name="settings_reset_records_label">Fighter Records &amp; Matchups</string>
+    <string name="settings_reset_records_desc">Wins, losses, best combos, and head-to-head history</string>
+    <string name="settings_reset_arcade_label">Arcade &amp; Survival Progress</string>
+    <string name="settings_reset_arcade_desc">Active Arcade run, best score, and Survival streak</string>
+    <string name="settings_reset_trials_label">Cleared Combo Trials</string>
+    <string name="settings_reset_trials_desc">Completed training trial badges across all fighters</string>
+    <string name="settings_reset_confirm">CLEAR SELECTED</string>
+    <string name="settings_reset_cancel">CANCEL</string>
+    <string name="settings_reset_done">Selected progress cleared.</string>
+
+    <!-- Extra AI coach quick prompts -->
+    <string name="coach_prompt_defense">Guard &amp; defense</string>
+    <string name="coach_prompt_antiair">Sweep / anti-air</string>
+
+    <!-- Controls guide additions -->
+    <string name="controls_section_p2_title">LOCAL 2P, GAMEPAD &amp; TRAINING</string>
+    <string name="controls_p2_move">Arrows</string>
+    <string name="controls_p2_move_desc">P2 Move / Jump / Crouch (VS P2)</string>
+    <string name="controls_p2_numpad">Num 1/2/3/6</string>
+    <string name="controls_p2_numpad_desc">P2 Light / Heavy / Special / EX</string>
+    <string name="controls_p2_numpad_util">Num 4/5/0/8/Ent</string>
+    <string name="controls_p2_numpad_util_desc">P2 Block / Grab / Dodge / Burst / Ult</string>
+    <string name="controls_p2_numpad_step">Num 7 / 9</string>
+    <string name="controls_p2_numpad_step_desc">P2 3D Sidestep In / Out</string>
+    <string name="controls_p2_tkl">, . / \' [ ; R-Sh</string>
+    <string name="controls_p2_tkl_desc">TKL P2: L/H/Sp/Blk/Grb/EX/Ddg (-/= Step, ] Burst, Ent Ult)</string>
+    <string name="controls_gamepad_face">Pad A/B/X/Y</string>
+    <string name="controls_gamepad_face_desc">Light / Heavy / Special / Grab</string>
+    <string name="controls_gamepad_shoulders">LB/RB/LT/RT/R3</string>
+    <string name="controls_gamepad_shoulders_desc">Block / EX / Dodge / Ult / Burst (or LB+RB)</string>
+    <string name="controls_gamepad_pause">Stick • Start</string>
+    <string name="controls_gamepad_pause_desc">Move / Pause • 2nd controller drives P2</string>
+    <string name="controls_training_record">F1 / F2</string>
+    <string name="controls_training_record_desc">Training Dummy Record / Play (5s max)</string>
+
+    <!-- Wave 3: Survival resume, per-fighter best & difficulty ramp -->
+    <string name="menu_continue_survival">CONTINUE SURVIVAL</string>
+    <string name="menu_continue_survival_meta">W%1$d • %2$s • %3$d%% HP</string>
+    <string name="cs_survival_best_badge">S%1$dW</string>
+    <string name="hud_survival_tier">%1$s • %2$s</string>
+    <string name="vs_banner_survival_tier">SURVIVAL • W%1$d • %2$s</string>
+    <string name="vs_banner_survival_tier_up">TIER UP • %1$s</string>
+    <string name="settings_survival_ramp_title">SURVIVAL DIFFICULTY RAMP</string>
+    <string name="settings_survival_ramp_desc">Auto-escalates Easy → Normal (W3) → Hard (W6) and Normal → Hard (W4)</string>
+
+    <!-- Wave 3: Multi-slot training recorder -->
+    <string name="training_slot_label">%1$d</string>
+    <string name="training_slot_cd">Select recording slot %1$d</string>
+    <string name="training_slot_filled_cd">Select recording slot %1$d (saved)</string>
+    <string name="training_rnd">RND</string>
+    <string name="training_rnd_active">RND ON</string>
+    <string name="training_rnd_cd">Toggle random playback across saved slots</string>
+
+    <!-- Wave 3: Poster gallery filters & metadata -->
+    <string name="poster_filter_all">ALL</string>
+    <string name="poster_filter_s_rank">S-RANK</string>
+    <string name="poster_filter_arcade">ARCADE</string>
+    <string name="poster_filter_survival">SURVIVAL</string>
+    <string name="poster_filter_versus">VERSUS</string>
+    <string name="poster_filter_empty">No posters match %1$s.</string>
+    <string name="poster_meta_grade">GRADE %1$s</string>
+    <string name="poster_meta_legacy">LEGACY</string>
+
+    <!-- Wave 3: Controls remapping & touch layout presets -->
+    <string name="settings_controls_title">CONTROLS &amp; LAYOUT</string>
+    <string name="settings_controls_tab_p1">P1 KEY</string>
+    <string name="settings_controls_tab_p2">P2 KEY</string>
+    <string name="settings_controls_tab_pad">PAD</string>
+    <string name="settings_controls_reset_profile">RESET %1$s</string>
+    <string name="settings_controls_capture_title">REBIND %1$s</string>
+    <string name="settings_controls_capture_body">Press any key or controller button to assign to %1$s (%2$s).</string>
+    <string name="settings_controls_capture_waiting">Listening for input…</string>
+    <string name="settings_controls_capture_cancel">CANCEL</string>
+    <string name="settings_controls_swapped">Assigned %1$s to %2$s (swapped with %3$s).</string>
+    <string name="settings_controls_assigned">Assigned %1$s to %2$s.</string>
+    <string name="settings_controls_reset_done">Reset %1$s bindings to defaults.</string>
+    <string name="settings_controls_row_cd">Rebind %1$s, currently %2$s</string>
+    <string name="settings_touch_preset_title">TOUCH LAYOUT PRESET</string>
+    <string name="settings_touch_preset_default">DEFAULT</string>
+    <string name="settings_touch_preset_compact">COMPACT</string>
+    <string name="settings_touch_preset_wide">WIDE</string>
+    <string name="settings_touch_inset_label">EDGE INSET</string>
+    <string name="settings_touch_inset_value">%1$d dp</string>
+
+    <!-- Wave 3: Binding action labels -->
+    <string name="bind_action_left">Move Left</string>
+    <string name="bind_action_right">Move Right</string>
+    <string name="bind_action_up">Jump / Up</string>
+    <string name="bind_action_down">Crouch / Down</string>
+    <string name="bind_action_light">Light Attack</string>
+    <string name="bind_action_heavy">Heavy Attack</string>
+    <string name="bind_action_special">Special Move</string>
+    <string name="bind_action_ex">EX Special</string>
+    <string name="bind_action_block">Block</string>
+    <string name="bind_action_grab">Grab</string>
+    <string name="bind_action_dodge">Dodge</string>
+    <string name="bind_action_burst">Burst</string>
+    <string name="bind_action_ultimate">Ultimate</string>
+    <string name="bind_action_step_in">Sidestep In</string>
+    <string name="bind_action_step_out">Sidestep Out</string>
+
+    <!-- Wave 4: Common & Adaptive Navigation -->
+    <string name="common_back">BACK</string>
+    <string name="common_back_cd">Navigate back</string>
+    <string name="common_close">CLOSE</string>
+    <string name="common_save">SAVE</string>
+    <string name="common_reset">RESET</string>
+    <string name="common_retry">RETRY</string>
+    <string name="common_delete">DELETE</string>
+    <string name="common_done">DONE</string>
+    <string name="nav_play">PLAY</string>
+    <string name="nav_replays">REPLAYS</string>
+    <string name="nav_cloud">CLOUD</string>
+    <string name="nav_settings">SETTINGS</string>
+    <string name="nav_art">ART</string>
+    <string name="nav_controls">GUIDE</string>
+    <string name="menu_continue_arcade">CONTINUE ARCADE</string>
+    <string name="menu_continue_arcade_meta">STAGE %1$d/4 • %2$s</string>
+    <string name="menu_daily_title">DAILY CHALLENGE</string>
+    <string name="menu_daily_streak">%1$dD STREAK</string>
+    <string name="menu_daily_reset">RESETS IN %1$s</string>
+    <string name="menu_daily_combo_task">COMBO TRIAL: %1$s</string>
+    <string name="menu_daily_survival_task">SURVIVAL: WAVE %1$d • %2$s</string>
+    <string name="menu_daily_done">CLEARED</string>
+    <string name="menu_daily_play_combo">RUN TRIAL</string>
+    <string name="menu_daily_play_survival">RUN WAVE</string>
+
+    <!-- Wave 4: Freeform Touch Layout Editor -->
+    <string name="touch_editor_open">EDIT TOUCH LAYOUT</string>
+    <string name="touch_editor_title">TOUCH LAYOUT EDITOR</string>
+    <string name="touch_editor_hint">Drag any control to reposition. Positions scale across rotations and tablets.</string>
+    <string name="touch_editor_snap_grid">SNAP GRID</string>
+    <string name="touch_editor_scale_label">SCALE: %1$s (%2$d%%)</string>
+    <string name="touch_editor_selected">SELECTED: %1$s</string>
+    <string name="touch_editor_reset_preset">RESET PRESET</string>
+    <string name="touch_editor_save">SAVE LAYOUT</string>
+    <string name="touch_editor_control_cd">Drag to reposition %1$s</string>
+    <string name="touch_editor_custom_badge">CUSTOM</string>
+
+    <!-- Wave 4: Match Replay Recorder & Replay Theater -->
+    <string name="replay_save_cta">SAVE REPLAY</string>
+    <string name="replay_saved_badge">REPLAY SAVED</string>
+    <string name="replay_save_failed">Could not save replay.</string>
+    <string name="replay_theater_title">REPLAY THEATER</string>
+    <string name="replay_theater_subtitle">Deterministic input-stream replays • Up to 20 saved locally</string>
+    <string name="replay_empty_title">NO SAVED REPLAYS YET</string>
+    <string name="replay_empty_body">Finish a match and tap Save Replay on the Post-Match screen to inspect combos, frames, and hitboxes.</string>
+    <string name="replay_watch_cta">WATCH</string>
+    <string name="replay_play">PLAY</string>
+    <string name="replay_pause">PAUSE</string>
+    <string name="replay_step">STEP +1F</string>
+    <string name="replay_speed_label">%1$s</string>
+    <string name="replay_round_jump">R%1$d</string>
+    <string name="replay_hitboxes">BOXES</string>
+    <string name="replay_inputs">INPUTS</string>
+    <string name="replay_exit">EXIT</string>
+    <string name="replay_meta_format">%1$s VS %2$s • %3$d-%4$d • GRADE %5$s</string>
+    <string name="replay_frames_meta">%1$d FRAMES • %2$s</string>
+    <string name="replay_hud_badge">REPLAY • %1$s</string>
+    <string name="replay_delete_cd">Delete replay %1$s</string>
+    <string name="replay_frame_counter">F %1$d / %2$d</string>
+
+    <!-- Wave 4: Cloud Sync & Leaderboards -->
+    <string name="cloud_title">CLOUD &amp; LEADERBOARDS</string>
+    <string name="cloud_subtitle">Optional Google Sign-In for cross-device sync and global rankings.</string>
+    <string name="cloud_signed_out_title">PLAYING OFFLINE</string>
+    <string name="cloud_signed_out_body">All offline modes, Training Lab, Replays, and Daily Challenges stay available without signing in. Sign in with Google to back up your progress and join global leaderboards.</string>
+    <string name="cloud_sign_in_google">SIGN IN WITH GOOGLE</string>
+    <string name="cloud_sign_out">SIGN OUT</string>
+    <string name="cloud_sync_now">SYNC NOW</string>
+    <string name="cloud_sync_idle">Ready to sync</string>
+    <string name="cloud_sync_running">Syncing progress…</string>
+    <string name="cloud_sync_ok">Cloud synced • Best records merged</string>
+    <string name="cloud_sync_error">Sync failed: %1$s</string>
+    <string name="cloud_signed_in_as">Signed in as %1$s</string>
+    <string name="cloud_auth_cancelled">Sign-in cancelled.</string>
+    <string name="cloud_board_arcade">ARCADE</string>
+    <string name="cloud_board_survival">SURVIVAL</string>
+    <string name="cloud_board_daily">DAILY</string>
+    <string name="cloud_board_empty">No ranked entries on this board yet. Sync your progress to post the first score!</string>
+    <string name="cloud_board_signed_out_hint">Sign in with Google above to view global leaderboard rankings.</string>
+    <string name="cloud_rank_you">YOUR RANK</string>
+    <string name="cloud_score_arcade">%1$d PTS</string>
+    <string name="cloud_score_survival">%1$d WAVES</string>
+    <string name="cloud_score_daily">%1$d DAYS</string>
+    <string name="cloud_local_summary">LOCAL BEST • ARCADE %1$d • SURVIVAL %2$dW • DAILY %3$dD</string>
+    <string name="settings_cloud_section">ACCOUNT &amp; CLOUD SYNC</string>
+    <string name="settings_cloud_open">OPEN CLOUD &amp; LEADERBOARDS</string>
+
+    <!-- Wave 4: Daily Toast & Pause Menu -->
+    <string name="daily_completed_toast">Daily Challenge cleared! Streak: %1$d days</string>
+    <string name="pause_edit_touch">EDIT TOUCH LAYOUT</string>
+    <string name="hud_daily_modifier_badge">DAILY: %1$s</string>
+
+    <!-- Wave 5: Customize Studio -->
+    <string name="nav_customize">STYLE</string>
+    <string name="customize_title">CUSTOMIZE STUDIO</string>
+    <string name="customize_subtitle">All palettes, flair, themes, audio, and Versus rules are unlocked &amp; cloud-synced.</string>
+    <string name="customize_tab_fighters">FIGHTERS</string>
+    <string name="customize_tab_theme">THEME</string>
+    <string name="customize_tab_profile">PROFILE</string>
+    <string name="customize_tab_audio">AUDIO</string>
+    <string name="customize_tab_rules">RULES</string>
+    <string name="customize_section_skin">FIGHTER SKIN PALETTE</string>
+    <string name="customize_section_vfx">AURA &amp; HIT-SPARK HUE</string>
+    <string name="customize_section_mood">STAGE LIGHTING MOOD</string>
+    <string name="customize_mirror_note">Mirror matches auto-shift P2 to a contrasting palette.</string>
+    <string name="customize_section_accent">UI ACCENT THEME</string>
+    <string name="customize_section_colorblind">COMBAT COLORBLIND PALETTE</string>
+    <string name="customize_preview_bars">LIVE HUD READABILITY PREVIEW</string>
+    <string name="customize_section_card_preview">LIVE PLAYER CARD</string>
+    <string name="customize_callsign_label">Public Callsign (no email)</string>
+    <string name="customize_callsign_error">Enter 1–24 safe characters without @.</string>
+    <string name="customize_callsign_save">APPLY CALLSIGN</string>
+    <string name="customize_section_title">PLAYER TITLE</string>
+    <string name="customize_section_badge">EMBLEM BADGE</string>
+    <string name="customize_section_border">CARD BORDER</string>
+    <string name="customize_section_music">SOUNDTRACK MOOD</string>
+    <string name="customize_section_sfx">HIT-SFX PUNCH PACK</string>
+    <string name="customize_sfx_test">TEST HIT SFX</string>
+    <string name="customize_section_announcer">ANNOUNCER VOICE</string>
+    <string name="customize_pitch_label">Pitch: %1$.2fx</string>
+    <string name="customize_speed_label">Speed: %1$.2fx</string>
+    <string name="customize_preview_voice">PREVIEW VOICE</string>
+    <string name="customize_section_rules">VERSUS &amp; TRAINING RULES</string>
+    <string name="customize_rules_rounds">ROUNDS TO WIN</string>
+    <string name="customize_rules_timer">ROUND TIMER</string>
+    <string name="customize_rules_timer_inf">∞</string>
+    <string name="customize_rules_meter">STARTING METER</string>
+    <string name="customize_rules_damage">DAMAGE SCALE</string>
+    <string name="customize_rules_mods">MATCH MODIFIERS</string>
+    <string name="customize_rules_reset">RESET STANDARD</string>
+    <string name="customize_rules_custom_badge">CUSTOM RULES</string>
+    <string name="settings_customize_section">CUSTOMIZE STUDIO</string>
+    <string name="settings_customize_open">OPEN CUSTOMIZE STUDIO</string>
+    <string name="settings_customize_desc">Skins, VFX hues, UI theme, colorblind bars, audio packs, player card, and Versus rules.</string>
+    <string name="customize_open_cloud">SYNC IN CLOUD HUB</string>
 </resources>

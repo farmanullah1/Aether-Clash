@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
@@ -155,6 +157,21 @@ fun ControlsGuideModal(
                         rows = listOf(
                             "Pause / Frame Data" to "Pause button or Escape — view character Frame Data sheet",
                             "Practice Lab" to "Training mode tracks input history, hitbox viewer & combo trials; press Tab to quick-reset"
+                        )
+                    )
+                    GuideSectionCard(
+                        title = stringResource(R.string.controls_section_p2_title),
+                        accent = CrimsonStrike,
+                        rows = listOf(
+                            stringResource(R.string.controls_p2_move) to stringResource(R.string.controls_p2_move_desc),
+                            stringResource(R.string.controls_p2_numpad) to stringResource(R.string.controls_p2_numpad_desc),
+                            stringResource(R.string.controls_p2_numpad_util) to stringResource(R.string.controls_p2_numpad_util_desc),
+                            stringResource(R.string.controls_p2_numpad_step) to stringResource(R.string.controls_p2_numpad_step_desc),
+                            stringResource(R.string.controls_p2_tkl) to stringResource(R.string.controls_p2_tkl_desc),
+                            stringResource(R.string.controls_gamepad_face) to stringResource(R.string.controls_gamepad_face_desc),
+                            stringResource(R.string.controls_gamepad_shoulders) to stringResource(R.string.controls_gamepad_shoulders_desc),
+                            stringResource(R.string.controls_gamepad_pause) to stringResource(R.string.controls_gamepad_pause_desc),
+                            stringResource(R.string.controls_training_record) to stringResource(R.string.controls_training_record_desc)
                         )
                     )
                 }

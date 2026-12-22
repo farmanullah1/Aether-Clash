@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,9 @@ import com.example.model.EnvironmentHazardType
 import com.example.model.FighterSpec
 import com.example.model.StageCatalog
 import com.example.model.StageSpec
+import com.example.ui.components.ScoutingModalCard
+import com.example.ui.components.computeAdaptiveGridColumns
+import com.example.ui.components.menuFocusableCard
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.ObsidianOutline
@@ -75,6 +79,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.badgeColor
 
 @Composable
 fun StageSelectScreen(
@@ -245,41 +250,52 @@ fun StageSelectScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 13 Stages Grid: Featured full-width Ruined Sector banner above symmetrical 4x3 classic grid
+            // 13 Stages Grid: Featured full-width Ruined Sector banner above adaptive classic grid (4 cols on wide landscape)
             val featuredStage = remember {
                 StageCatalog.stages.firstOrNull { it.id == BundledArtCatalog.FEATURED_STAGE_ID }
             }
             val classicStages = remember {
                 StageCatalog.stages.filter { it.id != BundledArtCatalog.FEATURED_STAGE_ID }
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                if (featuredStage != null) {
-                    item(key = featuredStage.id, span = { GridItemSpan(4) }) {
+                val stageColumns = computeAdaptiveGridColumns(
+                    availableWidthDp = maxWidth.value,
+                    minCellWidthDp = 175f,
+                    spacingDp = 10f
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(stageColumns),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (featuredStage != null) {
+                        item(key = featuredStage.id, span = { GridItemSpan(maxLineSpan) }) {
+                            StageSelectCard(
+                                stage = featuredStage,
+                                isSelected = featuredStage.id == selectedStage.id,
+                                savedBackdrop = customStageArt[featuredStage.id],
+                                cardHeight = 112.dp,
+                                isFeatured = true,
+                                onClick = { onSelectStage(featuredStage) }
+                            )
+                        }
+                    }
+                    items(classicStages, key = { it.id }) { stage ->
                         StageSelectCard(
-                            stage = featuredStage,
-                            isSelected = featuredStage.id == selectedStage.id,
-                            savedBackdrop = customStageArt[featuredStage.id],
-                            cardHeight = 112.dp,
-                            isFeatured = true,
-                            onClick = { onSelectStage(featuredStage) }
+                            stage = stage,
+                            isSelected = stage.id == selectedStage.id,
+                            savedBackdrop = customStageArt[stage.id],
+                            cardHeight = 96.dp,
+                            isFeatured = false,
+                            onClick = { onSelectStage(stage) }
                         )
                     }
-                }
-                items(classicStages, key = { it.id }) { stage ->
-                    StageSelectCard(
-                        stage = stage,
-                        isSelected = stage.id == selectedStage.id,
-                        savedBackdrop = customStageArt[stage.id],
-                        cardHeight = 96.dp,
-                        isFeatured = false,
-                        onClick = { onSelectStage(stage) }
-                    )
                 }
             }
         }
@@ -324,6 +340,7 @@ private fun StageSelectCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(cardHeight)
+            .menuFocusableCard(accent = borderColor, shape = RoundedCornerShape(12.dp))
             .testTag("stage_card_${stage.id}")
             .clickable(onClick = onClick)
     ) {
@@ -409,7 +426,7 @@ private fun StageSelectCard(
                                 Text(
                                     text = "NEW • FEATURED",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     ),
                                     color = SolarGold,
@@ -436,7 +453,7 @@ private fun StageSelectCard(
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
                                     text = stage.mechanic.hazardType.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = SolarGold
                                 )
                             }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,10 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ai.CoachMessage
 import com.example.ai.CoachUiState
 import com.example.model.ArcadeProgress
@@ -72,7 +77,10 @@ import com.example.model.FighterRecord
 import com.example.model.GameMode
 import com.example.model.MatchTelemetry
 import com.example.model.StageCatalog
+import com.example.model.SurvivalProgress
 import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.components.menuFocusableCard
+import com.example.ui.components.shouldStackPanes
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
@@ -83,6 +91,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.accentColor
 
 @Composable
 fun PostMatchScreen(
@@ -100,7 +109,13 @@ fun PostMatchScreen(
     onRematchOrNext: () -> Unit,
     onPracticeMatchup: () -> Unit = {},
     onCharacterSelect: () -> Unit,
-    onMainMenu: () -> Unit
+    onMainMenu: () -> Unit,
+    survivalProgress: SurvivalProgress = SurvivalProgress(),
+    survivalWave: Int = 1,
+    survivalLastClearedStreak: Int = 0,
+    survivalCarryHealthFraction: Float = 1f,
+    replaySaved: Boolean = false,
+    onSaveReplay: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onMainMenu)
 
@@ -111,6 +126,8 @@ fun PostMatchScreen(
     val p1 = FighterCatalog.byId(telemetry.p1FighterId)
     val p2 = FighterCatalog.byId(telemetry.p2FighterId)
     val p1Record = fighterRecords[p1.id]
+    val isSurvival = telemetry.gameMode == GameMode.SURVIVAL
+    val isSurvivalWin = isSurvival && telemetry.p1Won
     val isArcadeNext = telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won && arcadeStageIndex < 3
     val isArcadeChampion = telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won && arcadeStageIndex >= 3
     val accuracyPercent = remember(telemetry) { computeMatchAccuracyPercent(telemetry) }
@@ -123,30 +140,50 @@ fun PostMatchScreen(
     }
     var followUpText by remember { mutableStateOf("") }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid.copy(alpha = 0.94f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        // Left Column: Match Result + Arcade Trophy Banner + Telemetry + Actions
-        Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, if (telemetry.p1Won) SolarGold else CrimsonStrike),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .weight(0.44f)
-                .fillMaxHeight()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+        val stackPanes = shouldStackPanes(maxWidth.value)
+
+        val summaryCard: @Composable (Modifier, Boolean) -> Unit = { cardModifier, isStacked ->
+            Surface(
+                color = ObsidianSurface,
+                border = BorderStroke(
+                    1.5.dp,
+                    when {
+                        isSurvivalWin -> EmeraldGuard
+                        telemetry.p1Won -> SolarGold
+                        else -> CrimsonStrike
+                    }
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = cardModifier
             ) {
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = if (isStacked) {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                    },
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = if (isStacked) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                        }
+                    ) {
                     if (isArcadeChampion) {
                         Surface(
                             color = SolarGold.copy(alpha = 0.16f),
@@ -207,6 +244,46 @@ fun PostMatchScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
+                    } else if (isSurvival) {
+                        val accent = if (isSurvivalWin) EmeraldGuard else CrimsonStrike
+                        val clearedCount = if (isSurvivalWin) {
+                            maxOf(survivalLastClearedStreak, survivalWave)
+                        } else {
+                            survivalLastClearedStreak
+                        }
+                        val bestStreak = maxOf(survivalProgress.bestStreak, clearedCount)
+                        Surface(
+                            color = accent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.2.dp, accent),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .testTag("survival_summary_banner")
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(
+                                    text = if (isSurvivalWin) {
+                                        stringResource(R.string.post_survival_wave_cleared, clearedCount)
+                                    } else {
+                                        stringResource(R.string.post_survival_run_ended, clearedCount)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = accent
+                                )
+                                val detailText = if (isSurvivalWin) {
+                                    val nextPct = (survivalCarryHealthFraction * 100f).toInt().coerceIn(1, 100)
+                                    "${stringResource(R.string.post_survival_next_hp, nextPct)} • ${stringResource(R.string.post_survival_best, bestStreak)}"
+                                } else {
+                                    stringResource(R.string.post_survival_best, bestStreak)
+                                }
+                                Text(
+                                    text = detailText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
 
                     Row(
@@ -219,9 +296,20 @@ fun PostMatchScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = if (telemetry.p1Won) "VICTORY" else "DEFEAT",
+                                text = when {
+                                    telemetry.isP2Human && telemetry.p1Won -> stringResource(R.string.post_p1_wins)
+                                    telemetry.isP2Human -> stringResource(R.string.post_p2_wins)
+                                    isSurvivalWin -> stringResource(R.string.post_survival_headline_win)
+                                    isSurvival -> stringResource(R.string.post_survival_headline_loss)
+                                    telemetry.p1Won -> "VICTORY"
+                                    else -> "DEFEAT"
+                                },
                                 style = MaterialTheme.typography.displayMedium,
-                                color = if (telemetry.p1Won) SolarGold else CrimsonStrike
+                                color = when {
+                                    isSurvivalWin -> EmeraldGuard
+                                    telemetry.p1Won -> SolarGold
+                                    else -> CrimsonStrike
+                                }
                             )
                             Surface(
                                 color = gradeColor.copy(alpha = 0.2f),
@@ -237,7 +325,7 @@ fun PostMatchScreen(
                                 )
                             }
                         }
-                        if (p1Record != null) {
+                        if (p1Record != null && !telemetry.isP2Human) {
                             Surface(
                                 color = ObsidianElevated,
                                 border = BorderStroke(1.dp, ObsidianOutline),
@@ -289,7 +377,11 @@ fun PostMatchScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${stageSpec.name} • ${telemetry.totalMatchSeconds}s",
+                                    text = if (telemetry.isP2Human) {
+                                        "${stageSpec.name} • ${telemetry.totalMatchSeconds}s • ${stringResource(R.string.post_p2_local_subtitle)}"
+                                    } else {
+                                        "${stageSpec.name} • ${telemetry.totalMatchSeconds}s"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     maxLines = 1,
@@ -364,13 +456,18 @@ fun PostMatchScreen(
                     Button(
                         onClick = onRematchOrNext,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isArcadeNext) SolarGold else AetherCyan,
+                            containerColor = when {
+                                isArcadeNext -> SolarGold
+                                isSurvivalWin -> EmeraldGuard
+                                else -> AetherCyan
+                            },
                             contentColor = ObsidianVoid
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .menuFocusableCard(accent = Color.White, shape = RoundedCornerShape(10.dp))
                             .testTag("post_match_rematch_button")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
@@ -380,6 +477,8 @@ fun PostMatchScreen(
                                 isArcadeNext -> "NEXT ARCADE CHALLENGER"
                                 isArcadeChampion -> "NEW ARCADE RUN"
                                 telemetry.gameMode == GameMode.ARCADE && !telemetry.p1Won -> "RETRY ARCADE"
+                                isSurvivalWin -> stringResource(R.string.post_survival_next_cta)
+                                isSurvival -> stringResource(R.string.post_survival_retry_cta)
                                 else -> "REMATCH"
                             },
                             style = MaterialTheme.typography.labelLarge,
@@ -399,6 +498,7 @@ fun PostMatchScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .menuFocusableCard(accent = EmeraldGuard, shape = RoundedCornerShape(10.dp))
                                 .testTag("post_match_train_button")
                         ) {
                             Icon(Icons.Filled.FitnessCenter, contentDescription = "Drill matchup in training", modifier = Modifier.size(15.dp), tint = EmeraldGuard)
@@ -413,6 +513,7 @@ fun PostMatchScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(10.dp))
                                 .testTag("post_match_roster_button")
                         ) {
                             Icon(Icons.Filled.People, contentDescription = "Select fighters", modifier = Modifier.size(15.dp), tint = Color.White)
@@ -427,6 +528,7 @@ fun PostMatchScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(10.dp))
                                 .testTag("post_match_menu_button")
                         ) {
                             Icon(Icons.Filled.Home, contentDescription = "Return to main menu", modifier = Modifier.size(15.dp), tint = Color.White)
@@ -436,17 +538,16 @@ fun PostMatchScreen(
                     }
                 }
             }
+            }
         }
 
-        // Right Column: Gemini High-Thinking Post-Match AI Coach
-        Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .weight(0.56f)
-                .fillMaxHeight()
-        ) {
+        val coachCard: @Composable (Modifier) -> Unit = { cardModifier ->
+            Surface(
+                color = ObsidianSurface,
+                border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = cardModifier
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -486,6 +587,37 @@ fun PostMatchScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { onSaveReplay(matchGrade) },
+                            enabled = !replaySaved,
+                            border = BorderStroke(
+                                1.dp,
+                                if (replaySaved) EmeraldGuard.copy(alpha = 0.8f) else AetherCyan.copy(alpha = 0.85f)
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("post_save_replay_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VideoLibrary,
+                                contentDescription = stringResource(
+                                    if (replaySaved) R.string.replay_saved_badge else R.string.replay_save_cta
+                                ),
+                                tint = if (replaySaved) EmeraldGuard else AetherCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(
+                                    if (replaySaved) R.string.replay_saved_badge else R.string.replay_save_cta
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (replaySaved) EmeraldGuard else AetherCyan,
+                                maxLines = 1
+                            )
+                        }
                         OutlinedButton(
                             onClick = { onOpenPosterStudio(matchGrade, isArcadeChampion) },
                             border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.85f)),
@@ -635,10 +767,14 @@ fun PostMatchScreen(
 
                 // Contextual AI Coach quick-prompt pills (>= 48dp accessible touch targets)
                 val coachBusy = coachState is CoachUiState.Loading || coachState is CoachUiState.Streaming
+                val defenseLabel = stringResource(R.string.coach_prompt_defense)
+                val antiAirLabel = stringResource(R.string.coach_prompt_antiair)
                 val quickPrompts = listOf(
                     "Counter ${p2.signatureSpecialName}" to "How do I punish or sidestep ${p2.name}'s ${p2.signatureSpecialName} after taking ${telemetry.p2DamageDealt.toInt()} DMG?",
                     "Best EX route" to "What is the optimal EX Special combo or counter-hit route for ${p1.name} in this matchup?",
-                    "Fix my whiffs" to "I had ${telemetry.p1WhiffedAttacks} whiffed attacks and ${telemetry.p1PerfectBlocks} parries—what spacing drill should I run next?"
+                    "Fix my whiffs" to "I had ${telemetry.p1WhiffedAttacks} whiffed attacks and ${telemetry.p1PerfectBlocks} parries—what spacing drill should I run next?",
+                    defenseLabel to "I had ${telemetry.p1BlocksSucceeded} blocks and ${telemetry.p1PerfectBlocks} perfect parries—how do I tighten my guard and avoid guard breaks against ${p2.name}?",
+                    antiAirLabel to "When should I use Low Sweep (Down+J/K) versus Anti-Air Launcher (Up+L) against ${p2.name} in this matchup?"
                 )
                 Row(
                     modifier = Modifier
@@ -723,6 +859,40 @@ fun PostMatchScreen(
                         )
                     }
                 }
+            }
+            }
+        }
+
+        if (stackPanes) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                summaryCard(Modifier.fillMaxWidth(), true)
+                coachCard(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 380.dp, max = 520.dp)
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                summaryCard(
+                    Modifier
+                        .weight(0.44f)
+                        .fillMaxHeight(),
+                    false
+                )
+                coachCard(
+                    Modifier
+                        .weight(0.56f)
+                        .fillMaxHeight()
+                )
             }
         }
     }

@@ -2,12 +2,6 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -46,14 +42,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,28 +59,31 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ai.ArtGenUiState
 import com.example.ai.ArtMode
+import com.example.ai.ArtStatusBanner
 import com.example.ai.ArtStylePreset
 import com.example.ai.BundledArtCatalog
 import com.example.ai.FEATURED_ANDROID_CLASH_PROMPT
+import com.example.ai.PosterFilter
+import com.example.ai.PosterGalleryItem
 import com.example.model.FighterCatalog
 import com.example.model.FighterSpec
 import com.example.model.MatchTelemetry
@@ -113,7 +109,7 @@ fun ArtStudioModal(
     matchGrade: String?,
     isArcadeChampion: Boolean,
     uiState: ArtGenUiState,
-    statusBanner: String?,
+    statusBanner: ArtStatusBanner?,
     savedPortraits: Map<String, Bitmap>,
     savedStageArt: Map<String, Bitmap>,
     onInspectTarget: (ArtMode, String, String, Int?) -> Unit,
@@ -130,23 +126,32 @@ fun ArtStudioModal(
     initialStyle: ArtStylePreset = ArtStylePreset.ARCADE_KEY_ART,
     hasSavedKeyArt: Boolean = false,
     onGenerateKeyArt: (ArtStylePreset, String) -> Unit = { _, _ -> },
-    onShareArt: () -> Unit = {}
+    onShareArt: () -> Unit = {},
+    savedPosters: List<PosterGalleryItem> = emptyList(),
+    posterFilter: PosterFilter = PosterFilter.ALL,
+    totalPosterCount: Int = savedPosters.size,
+    onSelectPosterFilter: (PosterFilter) -> Unit = {},
+    onInspectPoster: (PosterGalleryItem) -> Unit = {},
+    onDeletePoster: (String) -> Unit = {}
 ) {
-    val availableModes = remember(telemetry) {
-        if (telemetry != null) {
+    val canOpenPosters = telemetry != null || totalPosterCount > 0 || savedPosters.isNotEmpty()
+    val availableModes = remember(canOpenPosters) {
+        if (canOpenPosters) {
             ArtMode.entries
         } else {
             listOf(ArtMode.KEY_ART, ArtMode.FIGHTER_PORTRAIT, ArtMode.ARENA_CONCEPT)
         }
     }
-    var selectedMode by remember(initialMode, telemetry) {
-        mutableStateOf(if (initialMode == ArtMode.VICTORY_POSTER && telemetry == null) ArtMode.KEY_ART else initialMode)
+    var selectedMode by remember(initialMode, canOpenPosters) {
+        mutableStateOf(
+            if (initialMode == ArtMode.VICTORY_POSTER && !canOpenPosters) ArtMode.KEY_ART else initialMode
+        )
     }
     var fighterIndex by remember(initialFighter.id) {
-        mutableStateOf(FighterCatalog.fighters.indexOfFirst { it.id == initialFighter.id }.coerceAtLeast(0))
+        mutableIntStateOf(FighterCatalog.fighters.indexOfFirst { it.id == initialFighter.id }.coerceAtLeast(0))
     }
     var stageIndex by remember(initialStage.id) {
-        mutableStateOf(StageCatalog.stages.indexOfFirst { it.id == initialStage.id }.coerceAtLeast(0))
+        mutableIntStateOf(StageCatalog.stages.indexOfFirst { it.id == initialStage.id }.coerceAtLeast(0))
     }
     var selectedStyle by remember(initialStyle) { mutableStateOf(initialStyle) }
     var promptInput by remember(initialPrompt) { mutableStateOf(initialPrompt) }
@@ -155,17 +160,20 @@ fun ArtStudioModal(
     val activeStage = StageCatalog.stages[stageIndex]
     val isLoading = uiState is ArtGenUiState.Loading
     val successState = uiState as? ArtGenUiState.Success
-    val hasSavedForTarget = when (selectedMode) {
-        ArtMode.KEY_ART -> hasSavedKeyArt
-        ArtMode.FIGHTER_PORTRAIT -> activeFighter.id in savedPortraits
-        ArtMode.ARENA_CONCEPT -> activeStage.id in savedStageArt
-        ArtMode.VICTORY_POSTER -> successState?.mode == ArtMode.VICTORY_POSTER && successState.isSaved
-    }
     val targetId = when (selectedMode) {
         ArtMode.KEY_ART -> "main"
         ArtMode.FIGHTER_PORTRAIT -> activeFighter.id
         ArtMode.ARENA_CONCEPT -> activeStage.id
         ArtMode.VICTORY_POSTER -> "last"
+    }
+    val activeSuccess = successState?.takeIf {
+        it.mode == selectedMode && (selectedMode == ArtMode.VICTORY_POSTER || it.targetId == targetId)
+    }
+    val hasSavedForTarget = when (selectedMode) {
+        ArtMode.KEY_ART -> hasSavedKeyArt
+        ArtMode.FIGHTER_PORTRAIT -> activeFighter.id in savedPortraits
+        ArtMode.ARENA_CONCEPT -> activeStage.id in savedStageArt
+        ArtMode.VICTORY_POSTER -> activeSuccess?.isSaved == true
     }
     val targetCaption = when (selectedMode) {
         ArtMode.KEY_ART -> "ANDROID CLASH • MENU & VS KEY ART"
@@ -213,7 +221,7 @@ fun ArtStudioModal(
 
     val triggerEdit = {
         val text = promptInput.trim()
-        if (text.isNotEmpty() && successState != null && !isLoading) {
+        if (text.isNotEmpty() && activeSuccess != null && !isLoading) {
             onEditArt(text)
             promptInput = ""
         }
@@ -308,29 +316,36 @@ fun ArtStudioModal(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Two-column landscape body
-                Row(
+                // Responsive body: two columns on landscape, stacked on narrow split-screen panes
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        .fillMaxWidth()
                 ) {
-                    // Left pane: Live canvas preview
-                    Column(
-                        modifier = Modifier
-                            .weight(0.50f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ObsidianVoid)
-                                .padding(8.dp),
-                            contentAlignment = Alignment.Center
+                    val stackPanes = shouldStackPanes(maxWidth.value)
+                    val previewPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, isStacked ->
+                        Column(
+                            modifier = paneModifier,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Box(
+                                modifier = if (isStacked) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 180.dp, max = 250.dp)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(ObsidianVoid)
+                                        .padding(8.dp)
+                                } else {
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(ObsidianVoid)
+                                        .padding(8.dp)
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
                             val displayMode = when (uiState) {
                                 is ArtGenUiState.Success -> uiState.mode
                                 is ArtGenUiState.Loading -> uiState.mode
@@ -385,7 +400,7 @@ fun ArtStudioModal(
                                         ) {
                                             Text(
                                                 text = uiState.modelLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                                 color = badgeTint,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -412,7 +427,7 @@ fun ArtStudioModal(
                                                     )
                                                     Text(
                                                         text = if (uiState.mode == ArtMode.VICTORY_POSTER) "SAVED" else "EQUIPPED",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                                         color = EmeraldGuard
                                                     )
                                                 }
@@ -436,11 +451,9 @@ fun ArtStudioModal(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val activeSuccess = successState?.takeIf {
-                                it.mode == selectedMode && it.targetId == targetId
-                            }
                             val isUneditedBundled = activeSuccess?.isBundledPreset == true && !activeSuccess.canUndo
-                            val canSave = activeSuccess != null && !isLoading && !isUneditedBundled
+                            val isAlreadySavedPoster = selectedMode == ArtMode.VICTORY_POSTER && activeSuccess?.isSaved == true
+                            val canSave = activeSuccess != null && !isLoading && !isUneditedBundled && !isAlreadySavedPoster
                             Button(
                                 onClick = onSaveArt,
                                 enabled = canSave,
@@ -520,16 +533,26 @@ fun ArtStudioModal(
                                 }
                             }
                         }
+                            if (selectedMode == ArtMode.VICTORY_POSTER) {
+                                PosterGalleryStrip(
+                                    posters = savedPosters,
+                                    selectedPosterId = activeSuccess?.targetId,
+                                    enabled = !isLoading,
+                                    onSelectPoster = onInspectPoster,
+                                    onDeletePoster = onDeletePoster,
+                                    activeFilter = posterFilter,
+                                    onSelectFilter = onSelectPosterFilter,
+                                    totalPosterCount = totalPosterCount
+                                )
+                            }
+                        }
                     }
 
-                    // Right pane: Controls, presets, prompt & conversational edit
-                    Column(
-                        modifier = Modifier
-                            .weight(0.50f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    val controlsPane: @Composable (Modifier) -> Unit = { paneModifier ->
+                        Column(
+                            modifier = paneModifier,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                         // Mode tabs
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -614,7 +637,7 @@ fun ArtStudioModal(
                                             ArtMode.VICTORY_POSTER -> telemetry?.let {
                                                 val s = StageCatalog.byId(it.stageId)
                                                 "${s.name} • ${it.p1RoundsWon}-${it.p2RoundsWon} • ${it.p1MaxCombo}x Max Combo"
-                                            }.orEmpty()
+                                            } ?: stringResource(R.string.poster_gallery_browse_hint)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary,
@@ -732,7 +755,7 @@ fun ArtStudioModal(
                                 Text(
                                     text = when {
                                         selectedMode == ArtMode.KEY_ART -> "Key art scene prompt or edit instruction"
-                                        successState != null -> "Creative twist or edit instruction"
+                                        activeSuccess != null -> "Creative twist or edit instruction"
                                         else -> "Optional creative twist"
                                     },
                                     style = MaterialTheme.typography.labelSmall
@@ -742,7 +765,7 @@ fun ArtStudioModal(
                                 Text(
                                     text = when {
                                         selectedMode == ArtMode.KEY_ART -> "Tap ANDROID CLASH PRESET or describe your 16:9 clash..."
-                                        successState != null -> "e.g. Add storm rain & glowing gold sparks"
+                                        activeSuccess != null -> "e.g. Add storm rain & glowing gold sparks"
                                         else -> "e.g. Dramatic sunset rim light"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
@@ -768,9 +791,10 @@ fun ArtStudioModal(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val canGenerate = !isLoading && (selectedMode != ArtMode.VICTORY_POSTER || telemetry != null)
                             Button(
                                 onClick = triggerGenerate,
-                                enabled = !isLoading,
+                                enabled = canGenerate,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = VioletPlasma,
                                     contentColor = Color.White
@@ -785,13 +809,13 @@ fun ArtStudioModal(
                                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = if (successState != null) "NEW GEN" else "GENERATE",
+                                    text = if (activeSuccess != null) "NEW GEN" else "GENERATE",
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (successState != null) {
+                            if (activeSuccess != null) {
                                 OutlinedButton(
                                     onClick = triggerEdit,
                                     enabled = !isLoading && promptInput.isNotBlank(),
@@ -817,7 +841,7 @@ fun ArtStudioModal(
                         }
 
                         // Quick conversational edit chips when an image is loaded
-                        if (successState != null) {
+                        if (activeSuccess != null) {
                             Text(
                                 text = "QUICK EDITS",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -881,9 +905,8 @@ fun ArtStudioModal(
                             }
                         }
 
-                        if (!statusBanner.isNullOrBlank()) {
-                            val isWarning = statusBanner.startsWith("Could not")
-                            val bannerColor = if (isWarning) CrimsonStrike else EmeraldGuard
+                        if (statusBanner != null && statusBanner.message.isNotBlank()) {
+                            val bannerColor = if (statusBanner.isWarning) CrimsonStrike else EmeraldGuard
                             Surface(
                                 color = bannerColor.copy(alpha = 0.14f),
                                 border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.65f)),
@@ -891,12 +914,43 @@ fun ArtStudioModal(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = statusBanner,
+                                    text = statusBanner.message,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = bannerColor,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
+                        }
+                        }
+                    }
+
+                    if (stackPanes) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            previewPane(Modifier.fillMaxWidth(), true)
+                            controlsPane(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            previewPane(
+                                Modifier
+                                    .weight(0.50f)
+                                    .fillMaxHeight(),
+                                false
+                            )
+                            controlsPane(
+                                Modifier
+                                    .weight(0.50f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                            )
                         }
                     }
                 }
@@ -905,176 +959,3 @@ fun ArtStudioModal(
     }
 }
 
-@Composable
-private fun ArtStudioIdlePlaceholder(
-    mode: ArtMode,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = ObsidianElevated.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, ObsidianOutline),
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                tint = VioletPlasma.copy(alpha = 0.85f),
-                modifier = Modifier.size(34.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = when (mode) {
-                    ArtMode.KEY_ART -> "Generate or remix 16:9 Android Clash key art for the splash, main menu, and VS banner."
-                    ArtMode.FIGHTER_PORTRAIT -> "Generate a custom 1:1 fighter portrait to equip on the roster."
-                    ArtMode.ARENA_CONCEPT -> "Generate 16:9 concept art to customize this arena's card."
-                    ArtMode.VICTORY_POSTER -> "Generate a 16:9 championship poster stamped with your exact match stats."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Tap Generate • Typically takes 30–60s",
-                style = MaterialTheme.typography.labelSmall,
-                color = AetherCyan,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun ArtStudioLoadingShimmer(
-    statusLabel: String,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val transition = rememberInfiniteTransition(label = "art_shimmer")
-    val shift by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "art_shimmer_shift"
-    )
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        ObsidianElevated,
-                        VioletPlasma.copy(alpha = 0.24f),
-                        AetherCyan.copy(alpha = 0.16f),
-                        ObsidianElevated
-                    ),
-                    start = Offset(shift, 0f),
-                    end = Offset(shift + 320f, 320f)
-                )
-            )
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CircularProgressIndicator(
-                color = VioletPlasma,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(34.dp)
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Synthesizing with Nano Banana 3 (may take 30–60s)...",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            OutlinedButton(
-                onClick = onCancel,
-                border = BorderStroke(1.dp, ObsidianOutline),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("art_studio_cancel_button")
-            ) {
-                Text("CANCEL", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ArtStudioErrorCard(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = CrimsonStrike.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, CrimsonStrike),
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ErrorOutline,
-                contentDescription = "Generation error",
-                tint = CrimsonStrike,
-                modifier = Modifier.size(30.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "GENERATION FAILED",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = CrimsonStrike
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onRetry,
-                border = BorderStroke(1.dp, CrimsonStrike),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("art_studio_retry_button")
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Retry generation", tint = CrimsonStrike, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("RETRY", style = MaterialTheme.typography.labelLarge, color = CrimsonStrike)
-            }
-        }
-    }
-}

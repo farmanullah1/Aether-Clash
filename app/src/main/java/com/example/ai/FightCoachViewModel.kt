@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.Difficulty
 import com.example.model.FighterCatalog
+import com.example.model.FighterRecord
 import com.example.model.FighterSpec
+import com.example.model.HeadToHeadRecord
 import com.example.model.MatchTelemetry
 import com.example.model.StageCatalog
 import com.example.model.StageSpec
@@ -13,9 +15,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -37,20 +36,6 @@ private const val FALLBACK_TIMEOUT_MS = 25_000L
 private const val MAX_FOLLOW_UP_PAIRS = 6
 private const val INITIAL_TELEMETRY_CONTENT_COUNT = 2
 private const val MAX_HISTORY_ITEMS = INITIAL_TELEMETRY_CONTENT_COUNT + (MAX_FOLLOW_UP_PAIRS * 2)
-
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded"
-)
 
 sealed interface CoachUiState {
     data object Idle : CoachUiState
@@ -149,9 +134,11 @@ class FightCoachViewModel : ViewModel() {
         p1: FighterSpec,
         p2: FighterSpec,
         stage: StageSpec,
-        difficulty: Difficulty
+        difficulty: Difficulty,
+        p1Record: FighterRecord? = null,
+        headToHead: HeadToHeadRecord? = null
     ) {
-        val scoutKey = "${p1.id}_${p2.id}_${stage.id}_${difficulty.name}"
+        val scoutKey = buildScoutKey(p1, p2, stage, difficulty, p1Record, headToHead)
         if (scoutKey == lastScoutKey &&
             (_scoutingState.value is ScoutingUiState.Success || _scoutingState.value is ScoutingUiState.Streaming)
         ) {
@@ -161,15 +148,10 @@ class FightCoachViewModel : ViewModel() {
         activeScoutJob?.cancel()
         activeScoutJob = viewModelScope.launch {
             _scoutingState.value = ScoutingUiState.Loading
-            val prompt = buildString {
-                appendLine("Pre-Match Scouting Briefing for Aether Clash:")
-                appendLine("- Player 1: ${p1.name} (${p1.style}, Special: ${p1.signatureSpecialName} - ${p1.signatureSpecialDesc}, Ultimate: ${p1.ultimateName}, Health ${p1.statHealth}/10, Power ${p1.statPower}/10, Speed ${p1.statSpeed}/10, Reach ${p1.statReach}/10)")
-                appendLine("- Opponent CPU (${difficulty.label}): ${p2.name} (${p2.style}, Special: ${p2.signatureSpecialName} - ${p2.signatureSpecialDesc}, Health ${p2.statHealth}/10, Power ${p2.statPower}/10, Speed ${p2.statSpeed}/10, Reach ${p2.statReach}/10)")
-                appendLine("- Arena: ${stage.name} (${stage.subtitle}) | Mechanic: ${stage.mechanic.description}")
-                appendLine("Give a tight 3-bullet tactical gameplan: 1) Key Neutral/Spacing Rule, 2) How to Counter ${p2.name}'s ${p2.signatureSpecialName}, 3) How to Leverage ${stage.name}'s conditions or frame traps (Low Sweep / Anti-Air Launcher).")
-            }
+            val prompt = buildScoutingPrompt(p1, p2, stage, difficulty, p1Record, headToHead)
             try {
                 val replyText = runWithFallback { model ->
+                    _scoutingState.value = ScoutingUiState.Loading
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
@@ -198,7 +180,7 @@ class FightCoachViewModel : ViewModel() {
     }
 
     fun analyzeMatch(telemetry: MatchTelemetry) {
-        val matchKey = "${telemetry.p1FighterId}_${telemetry.p2FighterId}_${telemetry.totalMatchSeconds}_${telemetry.p1DamageDealt}_${telemetry.p1WhiffedAttacks}"
+        val matchKey = buildCoachMatchKey(telemetry)
         if (matchKey == lastAnalyzedMatchKey && _uiState.value !is CoachUiState.Error) return
         lastAnalyzedMatchKey = matchKey
         lastTelemetrySnapshot = telemetry
@@ -212,7 +194,12 @@ class FightCoachViewModel : ViewModel() {
 
         val prompt = buildString {
             appendLine("Analyze this Aether Clash match and coach Player 1 (${p1.name}):")
-            appendLine("- Mode: ${telemetry.gameMode.label}, AI Difficulty: ${telemetry.difficulty.label}")
+            val modeDetail = if (telemetry.isP2Human) {
+                "Mode: ${telemetry.gameMode.label} (Local 2-Player Versus)"
+            } else {
+                "Mode: ${telemetry.gameMode.label}, AI Difficulty: ${telemetry.difficulty.label}"
+            }
+            appendLine("- $modeDetail")
             appendLine("- Arena: ${stage.name} (${stage.subtitle}) | Mechanic: ${stage.mechanic.description}")
             appendLine("- Player 1: ${p1.name} (${p1.style}, Special: ${p1.signatureSpecialName}, Reach ${p1.statReach}/10, Speed ${p1.statSpeed}/10)")
             appendLine("- Opponent: ${p2.name} (${p2.style}, Special: ${p2.signatureSpecialName}, Reach ${p2.statReach}/10, Speed ${p2.statSpeed}/10)")
@@ -271,6 +258,7 @@ class FightCoachViewModel : ViewModel() {
             try {
                 clampHistory()
                 val replyText = runWithFallback { model ->
+                    _uiState.value = CoachUiState.Loading
                     val chat = model.startChat(history = history.toList())
                     val buffer = StringBuilder()
                     chat.sendMessageStream(userPrompt).collect { chunk ->
@@ -318,19 +306,6 @@ class FightCoachViewModel : ViewModel() {
         }
     }
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
-        }
-        return false
-    }
-
     private suspend fun <T> runWithFallback(
         block: suspend (GenerativeModel) -> T
     ): T {
@@ -347,4 +322,47 @@ class FightCoachViewModel : ViewModel() {
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
+}
+
+internal fun buildCoachMatchKey(telemetry: MatchTelemetry): String =
+    "${telemetry.p1FighterId}_${telemetry.p2FighterId}_${telemetry.stageId}_${telemetry.p1Won}_${telemetry.totalMatchSeconds}_${telemetry.p1DamageDealt}_${telemetry.p1WhiffedAttacks}"
+
+internal fun buildScoutKey(
+    p1: FighterSpec,
+    p2: FighterSpec,
+    stage: StageSpec,
+    difficulty: Difficulty,
+    p1Record: FighterRecord? = null,
+    headToHead: HeadToHeadRecord? = null
+): String {
+    val recPart = p1Record?.let { "${it.wins}-${it.losses}-${it.highestCombo}" } ?: "0-0-0"
+    val h2hPart = headToHead?.let { "${it.wins}-${it.losses}" } ?: "0-0"
+    return "${p1.id}_${p2.id}_${stage.id}_${difficulty.name}_${recPart}_${h2hPart}"
+}
+
+internal fun buildScoutingPrompt(
+    p1: FighterSpec,
+    p2: FighterSpec,
+    stage: StageSpec,
+    difficulty: Difficulty,
+    p1Record: FighterRecord? = null,
+    headToHead: HeadToHeadRecord? = null
+): String = buildString {
+    appendLine("Pre-Match Scouting Briefing for Aether Clash:")
+    appendLine("- Player 1: ${p1.name} (${p1.style}, Special: ${p1.signatureSpecialName} - ${p1.signatureSpecialDesc}, Ultimate: ${p1.ultimateName}, Health ${p1.statHealth}/10, Power ${p1.statPower}/10, Speed ${p1.statSpeed}/10, Reach ${p1.statReach}/10)")
+    appendLine("- Opponent CPU (${difficulty.label}): ${p2.name} (${p2.style}, Special: ${p2.signatureSpecialName} - ${p2.signatureSpecialDesc}, Health ${p2.statHealth}/10, Power ${p2.statPower}/10, Speed ${p2.statSpeed}/10, Reach ${p2.statReach}/10)")
+    appendLine("- Arena: ${stage.name} (${stage.subtitle}) | Mechanic: ${stage.mechanic.description}")
+    val careerTotal = (p1Record?.wins ?: 0) + (p1Record?.losses ?: 0)
+    if (p1Record != null && careerTotal > 0) {
+        appendLine("- Player 1 Career Record with ${p1.name}: ${p1Record.wins}W-${p1Record.losses}L (Best Combo: ${p1Record.highestCombo} hits)")
+    }
+    if (headToHead != null && headToHead.totalMatches > 0) {
+        val trend = when {
+            headToHead.losses > headToHead.wins -> "Player 1 is trailing — emphasize matchup adaptation and safer defense."
+            headToHead.wins > headToHead.losses -> "Player 1 leads — highlight how to close out cleanly against ${p2.name}."
+            else -> "Series is tied — spotlight the decisive edge."
+        }
+        appendLine("- Head-to-Head History (${p1.name} vs ${p2.name}): ${headToHead.wins}W-${headToHead.losses}L. $trend")
+    }
+    appendLine("Give a tight 3-bullet tactical gameplan: 1) Key Neutral/Spacing Rule, 2) How to Counter ${p2.name}'s ${p2.signatureSpecialName}, 3) How to Leverage ${stage.name}'s conditions or frame traps (Low Sweep / Anti-Air Launcher).")
 }

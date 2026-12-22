@@ -6,12 +6,26 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.BundledArtCatalog
 import com.example.audio.CombatAudioEngine
 import com.example.audio.SfxType
+import com.example.data.MatchReplayRepository
 import com.example.data.PlayerPrefsRepository
 import com.example.engine.CombatEngine
+import com.example.engine.MatchReplayMetadata
+import com.example.engine.MatchReplayRecorder
+import com.example.engine.MatchReplayTape
+import com.example.engine.SurvivalDifficultyScaler
 import com.example.model.ActionType
 import com.example.model.ArcadeProgress
+import com.example.model.BindableAction
+import com.example.model.BindingProfile
+import com.example.model.CloudProfileSnapshot
 import com.example.model.CombatSnapshot
 import com.example.model.CombatVfxEvent
+import com.example.model.CustomMatchRuleset
+import com.example.model.CustomTouchLayout
+import com.example.model.DailyChallengeCatalog
+import com.example.model.DailyChallengeProgress
+import com.example.model.DailyChallengeSpec
+import com.example.model.DailyModifier
 import com.example.model.Difficulty
 import com.example.model.FighterCatalog
 import com.example.model.FighterRecord
@@ -19,14 +33,18 @@ import com.example.model.FighterSpec
 import com.example.model.GameMode
 import com.example.model.GameSettings
 import com.example.model.GraphicsQuality
+import com.example.model.HeadToHeadRecord
 import com.example.model.HitSparkEvent
 import com.example.model.MatchPhase
 import com.example.model.MatchTelemetry
-import com.example.model.PlayerInputState
+import com.example.model.PlayerCustomization
 import com.example.model.ScreenRoute
 import com.example.model.StageCatalog
 import com.example.model.StageSpec
+import com.example.model.SurvivalProgress
+import com.example.model.TouchLayoutPreset
 import com.example.model.TrainingDummyPreset
+import com.example.model.TrainingRecorderMode
 import com.example.model.VisualStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,11 +61,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val audioEngine = CombatAudioEngine(application)
     private val prefsRepo = PlayerPrefsRepository(application)
+    private val replayRepo = MatchReplayRepository(application)
+    private val replayRecorder = MatchReplayRecorder()
+    private var lastFinishedReplayTape: MatchReplayTape? = null
+    private var matchStartHpFraction: Float = 1f
+    private var matchStartMeter: Float = 0f
+    private var activeDailyModifier: DailyModifier? = null
+    private var isDailySurvivalRun: Boolean = false
+    private var activeReplayTape: MatchReplayTape? = null
+    private var replayCursorFrame: Int = 0
 
     private val _sparkEvents = MutableSharedFlow<HitSparkEvent>(extraBufferCapacity = 32)
     val sparkEvents: SharedFlow<HitSparkEvent> = _sparkEvents.asSharedFlow()
@@ -74,14 +103,56 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _settings = MutableStateFlow(GameSettings())
     val settings: StateFlow<GameSettings> = _settings.asStateFlow()
 
+    private val _customization = MutableStateFlow(PlayerCustomization())
+    val customization: StateFlow<PlayerCustomization> = _customization.asStateFlow()
+
     val fighterRecords: StateFlow<Map<String, FighterRecord>> = prefsRepo.fighterRecordsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val headToHeadRecords: StateFlow<Map<String, HeadToHeadRecord>> = prefsRepo.headToHeadRecordsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val arcadeProgress: StateFlow<ArcadeProgress> = prefsRepo.arcadeProgressFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, ArcadeProgress())
 
+    val survivalProgress: StateFlow<SurvivalProgress> = prefsRepo.survivalProgressFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SurvivalProgress())
+
     val clearedComboTrials: StateFlow<Set<String>> = prefsRepo.clearedComboTrialsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val dailyProgress: StateFlow<DailyChallengeProgress> = prefsRepo.dailyProgressFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DailyChallengeProgress())
+
+    private val _dailyChallenge = MutableStateFlow(DailyChallengeCatalog.specForEpochMillis(System.currentTimeMillis()))
+    val dailyChallenge: StateFlow<DailyChallengeSpec> = _dailyChallenge.asStateFlow()
+
+    private val _dailyToastStreak = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val dailyToastStreak: SharedFlow<Int> = _dailyToastStreak.asSharedFlow()
+
+    private val _savedReplays = MutableStateFlow<List<MatchReplayMetadata>>(emptyList())
+    val savedReplays: StateFlow<List<MatchReplayMetadata>> = _savedReplays.asStateFlow()
+
+    private val _lastMatchReplaySaved = MutableStateFlow(false)
+    val lastMatchReplaySaved: StateFlow<Boolean> = _lastMatchReplaySaved.asStateFlow()
+
+    private val _replayPaused = MutableStateFlow(false)
+    val replayPaused: StateFlow<Boolean> = _replayPaused.asStateFlow()
+
+    private val _replaySpeed = MutableStateFlow(1f)
+    val replaySpeed: StateFlow<Float> = _replaySpeed.asStateFlow()
+
+    private val _replayFrameIndex = MutableStateFlow(0)
+    val replayFrameIndex: StateFlow<Int> = _replayFrameIndex.asStateFlow()
+
+    private val _replayTotalFrames = MutableStateFlow(0)
+    val replayTotalFrames: StateFlow<Int> = _replayTotalFrames.asStateFlow()
+
+    private val _replayRoundCount = MutableStateFlow(1)
+    val replayRoundCount: StateFlow<Int> = _replayRoundCount.asStateFlow()
+
+    private val _showTouchEditor = MutableStateFlow(false)
+    val showTouchEditor: StateFlow<Boolean> = _showTouchEditor.asStateFlow()
 
     private val _selectedP1 = MutableStateFlow(FighterCatalog.byId(BundledArtCatalog.FEATURED_P1_ID))
     val selectedP1: StateFlow<FighterSpec> = _selectedP1.asStateFlow()
@@ -92,6 +163,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedStage = MutableStateFlow(StageCatalog.byId(BundledArtCatalog.FEATURED_STAGE_ID))
     val selectedStage: StateFlow<StageSpec> = _selectedStage.asStateFlow()
 
+    private val _isP2Human = MutableStateFlow(false)
+    val isP2Human: StateFlow<Boolean> = _isP2Human.asStateFlow()
+
     private val _arcadeStageIndex = MutableStateFlow(0)
     val arcadeStageIndex: StateFlow<Int> = _arcadeStageIndex.asStateFlow()
 
@@ -100,6 +174,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _lastCompletedArcadeStreak = MutableStateFlow(0)
     val lastCompletedArcadeStreak: StateFlow<Int> = _lastCompletedArcadeStreak.asStateFlow()
+
+    private val _survivalWave = MutableStateFlow(1)
+    val survivalWave: StateFlow<Int> = _survivalWave.asStateFlow()
+
+    private val _survivalLastClearedStreak = MutableStateFlow(0)
+    val survivalLastClearedStreak: StateFlow<Int> = _survivalLastClearedStreak.asStateFlow()
+
+    private val _survivalCarryHealthFraction = MutableStateFlow(1f)
+    val survivalCarryHealthFraction: StateFlow<Float> = _survivalCarryHealthFraction.asStateFlow()
+
+    private val _activeSurvivalDifficulty = MutableStateFlow(Difficulty.NORMAL)
+    val activeSurvivalDifficulty: StateFlow<Difficulty> = _activeSurvivalDifficulty.asStateFlow()
+
+    private val _survivalTierEscalated = MutableStateFlow(false)
+    val survivalTierEscalated: StateFlow<Boolean> = _survivalTierEscalated.asStateFlow()
 
     private val _trainingDummyPreset = MutableStateFlow(TrainingDummyPreset.STAND)
     val trainingDummyPreset: StateFlow<TrainingDummyPreset> = _trainingDummyPreset.asStateFlow()
@@ -116,38 +205,86 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _turntablePreviewFrame = MutableStateFlow(0)
     val turntablePreviewFrame: StateFlow<Int> = _turntablePreviewFrame.asStateFlow()
 
-    // Live input state modified by touch controls & hardware keyboard
-    @Volatile private var liveMoveX: Float = 0f
-    @Volatile private var liveUpHeld: Boolean = false
-    @Volatile private var liveCrouchHeld: Boolean = false
-    @Volatile private var liveBlockHeld: Boolean = false
-    @Volatile private var pendingJump = false
-    @Volatile private var pendingDodge = false
-    @Volatile private var pendingSidestepDir = 0f
-    @Volatile private var pendingLight = false
-    @Volatile private var pendingHeavy = false
-    @Volatile private var pendingSpecial = false
-    @Volatile private var pendingExSpecial = false
-    @Volatile private var pendingGrab = false
-    @Volatile private var pendingBurst = false
-    @Volatile private var pendingUltimate = false
+    // Live input latches for P1 (touch/keyboard/gamepad 1) and P2 (split keyboard/gamepad 2)
+    private val p1Latch = LiveInputLatch()
+    private val p2Latch = LiveInputLatch()
+
+    // Active rolled Arcade ladder (shared between VS banner preview, match start, and persistence)
+    private var activeArcadeFighterId: String = ""
+    private var activeArcadeOpponents: List<String> = emptyList()
+    private var activeArcadeStages: List<String> = emptyList()
+
+    // Endless Survival wave queue & carry-over state
+    private val survivalOpponentBag = ArrayDeque<String>()
+    private val survivalStageBag = ArrayDeque<String>()
+    private val survivalSeenOpponents = mutableListOf<String>()
+    private val survivalSeenStages = mutableListOf<String>()
+    private var survivalLastOpponentId: String? = null
+    private var survivalLastStageId: String? = null
+    private var survivalPendingP1Health: Float? = null
+    private var survivalPendingP1Meter: Float = 0f
+    private var survivalPendingMatchup: Pair<FighterSpec, StageSpec>? = null
+    private var survivalPendingForP1Id: String = ""
+    private var survivalPendingWasReset: Boolean = false
 
     private var simJob: Job? = null
     private var previewJob: Job? = null
     private var previewCycleIdx = 0
     private var lastRecordedTelemetry: MatchTelemetry? = null
     private val pendingClearedTrials = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var hasPendingSettingsSave = false
+    internal val settingsSaveCount = AtomicInteger(0)
+    private val inFlightSettingsWrites = AtomicInteger(0)
+    private var settingsSaveJob: Job? = null
 
     init {
         viewModelScope.launch {
             prefsRepo.settingsFlow.collect { loaded ->
-                _settings.value = loaded
-                audioEngine.sfxVolume = loaded.sfxVolume
-                audioEngine.musicVolume = loaded.musicVolume
-                audioEngine.announcerEnabled = loaded.announcerEnabled
-                engine.setDifficulty(loaded.difficulty)
-                engine.setStageHazardsEnabled(loaded.stageHazardsEnabled)
-                engine.setTrainingShowHitboxes(loaded.trainingShowHitboxes)
+                if (inFlightSettingsWrites.get() > 0) return@collect
+                val current = _settings.value
+                val effective = if (hasPendingSettingsSave) {
+                    loaded.copy(
+                        sfxVolume = current.sfxVolume,
+                        musicVolume = current.musicVolume,
+                        hudScale = current.hudScale,
+                        hudOpacity = current.hudOpacity,
+                        touchEdgeInsetDp = current.touchEdgeInsetDp
+                    )
+                } else {
+                    loaded
+                }
+                _settings.value = effective
+                audioEngine.sfxVolume = effective.sfxVolume
+                audioEngine.musicVolume = effective.musicVolume
+                audioEngine.announcerEnabled = effective.announcerEnabled
+                engine.setDifficulty(effective.difficulty)
+                engine.setStageHazardsEnabled(effective.stageHazardsEnabled)
+                engine.setTrainingShowHitboxes(effective.trainingShowHitboxes)
+            }
+        }
+        viewModelScope.launch {
+            prefsRepo.customizationFlow.collect { loaded ->
+                _customization.value = loaded
+                audioEngine.updateAudioCustomization(
+                    mood = loaded.musicMood,
+                    pack = loaded.sfxPack,
+                    pitch = loaded.announcerPitch,
+                    speed = loaded.announcerSpeed
+                )
+            }
+        }
+    }
+
+    private fun writeSettingsAsync(snapshot: GameSettings) {
+        hasPendingSettingsSave = false
+        settingsSaveCount.incrementAndGet()
+        inFlightSettingsWrites.incrementAndGet()
+        settingsSaveJob?.cancel()
+        settingsSaveJob = viewModelScope.launch {
+            try {
+                prefsRepo.saveSettings(snapshot)
+            } finally {
+                inFlightSettingsWrites.decrementAndGet()
             }
         }
     }
@@ -155,25 +292,148 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun updateAndSaveSettings(transform: (GameSettings) -> GameSettings) {
         val next = transform(_settings.value)
         _settings.value = next
-        viewModelScope.launch {
-            prefsRepo.saveSettings(next)
-        }
+        writeSettingsAsync(next)
+    }
+
+    fun persistSettings() {
+        if (!hasPendingSettingsSave) return
+        writeSettingsAsync(_settings.value)
     }
 
     fun playUiClick() {
         audioEngine.playSfx(SfxType.UI_CLICK)
     }
 
+    private fun clearActiveArcadeLadder() {
+        activeArcadeFighterId = ""
+        activeArcadeOpponents = emptyList()
+        activeArcadeStages = emptyList()
+    }
+
+    private fun resetSurvivalRunState() {
+        _survivalWave.value = 1
+        _survivalCarryHealthFraction.value = 1f
+        _survivalTierEscalated.value = false
+        survivalOpponentBag.clear()
+        survivalStageBag.clear()
+        survivalSeenOpponents.clear()
+        survivalSeenStages.clear()
+        survivalLastOpponentId = null
+        survivalLastStageId = null
+        survivalPendingP1Health = null
+        survivalPendingP1Meter = 0f
+        survivalPendingMatchup = null
+        survivalPendingForP1Id = ""
+        survivalPendingWasReset = false
+    }
+
+    fun prepareNewArcadeRun(
+        p1Fighter: FighterSpec,
+        random: Random = Random.Default
+    ): Pair<FighterSpec, StageSpec> {
+        val (opponents, stages) = buildArcadeLadder(p1Fighter.id, random)
+        activeArcadeFighterId = p1Fighter.id
+        activeArcadeOpponents = opponents
+        activeArcadeStages = stages
+        return FighterCatalog.byId(opponents.first()) to StageCatalog.byId(stages.first())
+    }
+
     fun previewArcadeMatchup(p1Fighter: FighterSpec, stageIdx: Int): Pair<FighterSpec, StageSpec> {
-        val clampedIdx = stageIdx.coerceIn(0, ARCADE_STAGE_INDICES.lastIndex)
+        val clampedIdx = stageIdx.coerceIn(0, ARCADE_LADDER_SIZE - 1)
+        val persisted = arcadeProgress.value
+        val activeValid = activeArcadeFighterId == p1Fighter.id &&
+            isValidArcadeLadder(p1Fighter.id, activeArcadeOpponents, activeArcadeStages)
+        val persistedValid = persisted.stageIndex > 0 &&
+            persisted.fighterId == p1Fighter.id &&
+            isValidArcadeLadder(p1Fighter.id, persisted.opponentIds, persisted.stageIds)
+        val opponents = when {
+            activeValid -> activeArcadeOpponents
+            persistedValid -> persisted.opponentIds
+            else -> null
+        }
+        val stages = when {
+            activeValid -> activeArcadeStages
+            persistedValid -> persisted.stageIds
+            else -> null
+        }
+        if (opponents != null && stages != null) {
+            return FighterCatalog.byId(opponents[clampedIdx]) to StageCatalog.byId(stages[clampedIdx])
+        }
+        // Deterministic legacy fallback for saved ArcadeProgress created before ladder persistence
         val challenger = if (clampedIdx == ARCADE_STAGE_INDICES.lastIndex) {
             val bossId = if (p1Fighter.id == "drax") "nyx" else "drax"
             FighterCatalog.byId(bossId)
         } else {
-            val opponents = FighterCatalog.fighters.filter { it.id != p1Fighter.id && it.id != "drax" }
-            opponents[clampedIdx % opponents.size]
+            val pool = FighterCatalog.fighters.filter { it.id != p1Fighter.id && it.id != "drax" }
+            pool[clampedIdx % pool.size]
         }
         return challenger to StageCatalog.stages[ARCADE_STAGE_INDICES[clampedIdx]]
+    }
+
+    fun prepareNextSurvivalMatchup(
+        p1Fighter: FighterSpec,
+        resetRun: Boolean,
+        random: Random = Random.Default
+    ): Pair<FighterSpec, StageSpec> {
+        if (
+            survivalPendingMatchup != null &&
+            survivalPendingForP1Id == p1Fighter.id &&
+            survivalPendingWasReset == resetRun
+        ) {
+            return survivalPendingMatchup!!
+        }
+        if (resetRun) {
+            resetSurvivalRunState()
+        }
+        if (survivalOpponentBag.isEmpty()) {
+            survivalSeenOpponents.clear()
+            val shuffled = FighterCatalog.fighters
+                .map { it.id }
+                .filter { it != p1Fighter.id }
+                .shuffled(random)
+            survivalOpponentBag.addAll(shuffled)
+            if (survivalOpponentBag.size > 1 && survivalOpponentBag.first() == survivalLastOpponentId) {
+                survivalOpponentBag.addLast(survivalOpponentBag.removeFirst())
+            }
+        }
+        if (survivalStageBag.isEmpty()) {
+            survivalSeenStages.clear()
+            val shuffledStages = StageCatalog.stages
+                .map { it.id }
+                .shuffled(random)
+            survivalStageBag.addAll(shuffledStages)
+            if (survivalStageBag.size > 1 && survivalStageBag.first() == survivalLastStageId) {
+                survivalStageBag.addLast(survivalStageBag.removeFirst())
+            }
+        }
+        val nextOpponent = FighterCatalog.byId(survivalOpponentBag.removeFirst())
+        val nextStage = StageCatalog.byId(survivalStageBag.removeFirst())
+        val pair = nextOpponent to nextStage
+        survivalPendingMatchup = pair
+        survivalPendingForP1Id = p1Fighter.id
+        survivalPendingWasReset = resetRun
+        return pair
+    }
+
+    private fun consumeSurvivalMatchup(p1Fighter: FighterSpec, resetRun: Boolean) {
+        val (opp, stage) = if (
+            survivalPendingMatchup != null &&
+            survivalPendingForP1Id == p1Fighter.id &&
+            survivalPendingWasReset == resetRun
+        ) {
+            survivalPendingMatchup!!
+        } else {
+            prepareNextSurvivalMatchup(p1Fighter, resetRun)
+        }
+        survivalPendingMatchup = null
+        survivalPendingForP1Id = ""
+        survivalPendingWasReset = false
+        survivalLastOpponentId = opp.id
+        survivalLastStageId = stage.id
+        if (opp.id !in survivalSeenOpponents) survivalSeenOpponents.add(opp.id)
+        if (stage.id !in survivalSeenStages) survivalSeenStages.add(stage.id)
+        _selectedP2.value = opp
+        _selectedStage.value = stage
     }
 
     private fun assignArcadeMatchup(stageIdx: Int) {
@@ -182,36 +442,105 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _selectedStage.value = stage
     }
 
+    fun setP2Human(enabled: Boolean) {
+        playUiClick()
+        _isP2Human.value = enabled && _gameMode.value == GameMode.VERSUS
+    }
+
     fun prepareFeaturedClash() {
         playUiClick()
         _gameMode.value = GameMode.VERSUS
+        _isP2Human.value = false
         _selectedP1.value = FighterCatalog.byId(BundledArtCatalog.FEATURED_P1_ID)
         _selectedP2.value = FighterCatalog.byId(BundledArtCatalog.FEATURED_P2_ID)
         _selectedStage.value = StageCatalog.byId(BundledArtCatalog.FEATURED_STAGE_ID)
         _arcadeStageIndex.value = 0
         _lastCompletedArcadeScore.value = 0
         _lastCompletedArcadeStreak.value = 0
+        clearActiveArcadeLadder()
     }
 
     fun openMode(mode: GameMode) {
         playUiClick()
         _gameMode.value = mode
+        _isP2Human.value = false
         _arcadeStageIndex.value = 0
         _lastCompletedArcadeScore.value = 0
         _lastCompletedArcadeStreak.value = 0
+        clearActiveArcadeLadder()
+        if (mode == GameMode.SURVIVAL) {
+            resetSurvivalRunState()
+            _survivalLastClearedStreak.value = 0
+        }
         _route.value = ScreenRoute.CHARACTER_SELECT
     }
 
     fun continueArcadeRun() {
         playUiClick()
         val cur = arcadeProgress.value
-        val resumeIndex = cur.stageIndex.coerceIn(1, ARCADE_STAGE_INDICES.lastIndex)
+        val resumeIndex = cur.stageIndex.coerceIn(1, ARCADE_LADDER_SIZE - 1)
         if (cur.fighterId.isNotBlank()) {
             _selectedP1.value = FighterCatalog.byId(cur.fighterId)
         }
+        val p1Id = _selectedP1.value.id
+        if (isValidArcadeLadder(p1Id, cur.opponentIds, cur.stageIds)) {
+            activeArcadeFighterId = p1Id
+            activeArcadeOpponents = cur.opponentIds
+            activeArcadeStages = cur.stageIds
+        } else {
+            clearActiveArcadeLadder()
+        }
         _gameMode.value = GameMode.ARCADE
+        _isP2Human.value = false
         _arcadeStageIndex.value = resumeIndex
         assignArcadeMatchup(resumeIndex)
+        startMatch()
+    }
+
+    fun continueSurvivalRun() {
+        val cur = survivalProgress.value
+        if (!cur.hasActiveRun) return
+        playUiClick()
+        val p1 = FighterCatalog.byId(cur.activeFighterId)
+        val preservedPending = survivalPendingMatchup?.takeIf {
+            survivalPendingForP1Id == p1.id && !survivalPendingWasReset
+        }
+        resetSurvivalRunState()
+        _selectedP1.value = p1
+        _gameMode.value = GameMode.SURVIVAL
+        _isP2Human.value = false
+        val nextWave = cur.activeWave.coerceAtLeast(2)
+        _survivalWave.value = nextWave
+        _survivalLastClearedStreak.value = (nextWave - 1).coerceAtLeast(0)
+        val validFighterIds = FighterCatalog.fighters.map { it.id }.filter { it != p1.id }
+        val seenOpps = cur.seenOpponentIds.filter { it in validFighterIds }
+        survivalSeenOpponents.addAll(seenOpps)
+        val remainingOpps = validFighterIds
+            .filter { it !in seenOpps && it != preservedPending?.first?.id }
+            .shuffled()
+        survivalOpponentBag.addAll(remainingOpps)
+        survivalLastOpponentId = seenOpps.lastOrNull()
+
+        val validStageIds = StageCatalog.stages.map { it.id }
+        val seenStages = cur.seenStageIds.filter { it in validStageIds }
+        survivalSeenStages.addAll(seenStages)
+        val remainingStages = validStageIds
+            .filter { it !in seenStages && it != preservedPending?.second?.id }
+            .shuffled()
+        survivalStageBag.addAll(remainingStages)
+        survivalLastStageId = seenStages.lastOrNull()
+
+        if (preservedPending != null) {
+            survivalPendingMatchup = preservedPending
+            survivalPendingForP1Id = p1.id
+            survivalPendingWasReset = false
+        }
+
+        val hpFrac = cur.activeHealthFraction.coerceIn(0.05f, 1f)
+        survivalPendingP1Health = (hpFrac * p1.maxHealth).coerceIn(1f, p1.maxHealth)
+        survivalPendingP1Meter = cur.activeMeter.coerceIn(0f, 100f)
+        _survivalCarryHealthFraction.value = hpFrac
+        consumeSurvivalMatchup(p1, resetRun = false)
         startMatch()
     }
 
@@ -228,11 +557,290 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeSettings() {
+        if (hasPendingSettingsSave) {
+            persistSettings()
+        }
         playUiClick()
         val target = _settingsReturnRoute.value
         _route.value = target
         if (target == ScreenRoute.COMBAT && simJob == null && _combatSnapshot.value != null) {
             startCombatLoop()
+        }
+    }
+
+    fun openReplayTheater() {
+        playUiClick()
+        cancelTurntablePreview()
+        stopCombatLoop()
+        refreshSavedReplays()
+        _route.value = ScreenRoute.REPLAY_THEATER
+    }
+
+    fun refreshSavedReplays() {
+        viewModelScope.launch {
+            _savedReplays.value = replayRepo.listReplays()
+        }
+    }
+
+    fun openCloudHub() {
+        playUiClick()
+        cancelTurntablePreview()
+        stopCombatLoop()
+        _route.value = ScreenRoute.CLOUD_HUB
+    }
+
+    fun openCustomizeStudio() {
+        playUiClick()
+        cancelTurntablePreview()
+        stopCombatLoop()
+        _route.value = ScreenRoute.CUSTOMIZE_STUDIO
+    }
+
+    fun updateCustomization(transform: (PlayerCustomization) -> PlayerCustomization) {
+        val updated = transform(_customization.value).copy(
+            updatedAtMillis = System.currentTimeMillis()
+        ).sanitized()
+        _customization.value = updated
+        audioEngine.updateAudioCustomization(
+            mood = updated.musicMood,
+            pack = updated.sfxPack,
+            pitch = updated.announcerPitch,
+            speed = updated.announcerSpeed
+        )
+        viewModelScope.launch {
+            prefsRepo.saveCustomization(updated)
+        }
+    }
+
+    fun previewAnnouncerVoice() {
+        val c = _customization.value
+        audioEngine.updateAudioCustomization(c.musicMood, c.sfxPack, c.announcerPitch, c.announcerSpeed)
+        audioEngine.previewAnnouncerVoice()
+    }
+
+    fun playCustomizationSampleSfx() {
+        audioEngine.playSfx(SfxType.HIT_HEAVY)
+    }
+
+    fun openTouchEditor() {
+        playUiClick()
+        _showTouchEditor.value = true
+    }
+
+    fun closeTouchEditor() {
+        _showTouchEditor.value = false
+    }
+
+    fun saveCustomTouchLayout(layout: CustomTouchLayout) {
+        playUiClick()
+        updateAndSaveSettings { it.copy(customTouchLayout = layout) }
+        _showTouchEditor.value = false
+    }
+
+    fun buildLocalCloudSnapshot(): CloudProfileSnapshot {
+        val daily = dailyProgress.value
+        val survival = survivalProgress.value
+        val cust = _customization.value.sanitized()
+        return CloudProfileSnapshot(
+            displayName = cust.playerCallsign,
+            arcadeBestScore = arcadeProgress.value.bestScore,
+            survivalBestStreak = survival.bestStreak,
+            survivalBestFighterId = survival.bestFighterId,
+            survivalPerFighterBest = survival.perFighterBest,
+            clearedComboTrials = clearedComboTrials.value,
+            fighterRecords = fighterRecords.value,
+            dailyCurrentStreak = daily.currentStreak,
+            dailyBestStreak = daily.bestStreak,
+            dailyLastCompletedDateKey = daily.lastCompletedDateKey,
+            customization = cust
+        )
+    }
+
+    suspend fun applyMergedCloudSnapshot(merged: CloudProfileSnapshot) {
+        prefsRepo.applyMergedCloudSnapshot(merged)
+    }
+
+    fun startDailyComboTrial() {
+        val spec = DailyChallengeCatalog.specForEpochMillis(System.currentTimeMillis())
+        _dailyChallenge.value = spec
+        activeDailyModifier = null
+        isDailySurvivalRun = false
+        _gameMode.value = GameMode.TRAINING
+        _selectedP1.value = FighterCatalog.byId(spec.fighterId)
+        _selectedP2.value = FighterCatalog.fighters.first { it.id != spec.fighterId }
+        _selectedStage.value = StageCatalog.byId(spec.stageId)
+        _isP2Human.value = false
+        startMatch()
+    }
+
+    fun startDailySurvivalWave() {
+        val spec = DailyChallengeCatalog.specForEpochMillis(System.currentTimeMillis())
+        _dailyChallenge.value = spec
+        activeDailyModifier = spec.modifier
+        isDailySurvivalRun = true
+        _gameMode.value = GameMode.SURVIVAL
+        val fighter = FighterCatalog.byId(spec.fighterId)
+        _selectedP1.value = fighter
+        _selectedStage.value = StageCatalog.byId(spec.stageId)
+        _isP2Human.value = false
+        consumeSurvivalMatchup(fighter, resetRun = true)
+        startMatch()
+    }
+
+    fun saveLastMatchReplay(grade: String) {
+        val tape = lastFinishedReplayTape ?: return
+        if (_lastMatchReplaySaved.value) return
+        val tagged = tape.copy(metadata = tape.metadata.copy(grade = grade))
+        viewModelScope.launch {
+            replayRepo.saveReplay(tagged).onSuccess {
+                _lastMatchReplaySaved.value = true
+                refreshSavedReplays()
+            }
+        }
+    }
+
+    fun deleteReplay(replayId: String) {
+        playUiClick()
+        viewModelScope.launch {
+            replayRepo.deleteReplay(replayId)
+            refreshSavedReplays()
+        }
+    }
+
+    fun startReplayPlayback(replayId: String) {
+        playUiClick()
+        viewModelScope.launch {
+            val tape = replayRepo.loadReplay(replayId) ?: return@launch
+            activeReplayTape = tape
+            replayCursorFrame = 0
+            _replayPaused.value = false
+            _replaySpeed.value = 1f
+            _replayFrameIndex.value = 0
+            _replayTotalFrames.value = tape.metadata.totalFrames
+            _replayRoundCount.value = tape.metadata.roundStartFrames.size.coerceAtLeast(1)
+
+            val p1 = FighterCatalog.byId(tape.metadata.p1FighterId)
+            val p2 = FighterCatalog.byId(tape.metadata.p2FighterId)
+            val st = StageCatalog.byId(tape.metadata.stageId)
+            _selectedP1.value = p1
+            _selectedP2.value = p2
+            _selectedStage.value = st
+            _gameMode.value = tape.metadata.mode
+            val startHp = if (tape.metadata.mode == GameMode.SURVIVAL) {
+                (tape.metadata.p1StartHealthFraction * p1.maxHealth).coerceIn(1f, p1.maxHealth)
+            } else {
+                null
+            }
+            val replayRules = CustomMatchRuleset.decodeCompact(tape.metadata.customRulesetCompact)
+            _combatSnapshot.value = engine.startMatch(
+                p1Fighter = p1,
+                p2Fighter = p2,
+                stageSpec = st,
+                gameMode = tape.metadata.mode,
+                aiDifficulty = tape.metadata.difficulty,
+                hazardsEnabled = tape.metadata.stageHazardsEnabled,
+                dummyPreset = TrainingDummyPreset.STAND,
+                showHitboxes = _settings.value.trainingShowHitboxes,
+                isP2Human = true,
+                roundsToWin = if (tape.metadata.mode == GameMode.SURVIVAL) 1 else replayRules.roundsToWin,
+                p1StartingHealth = startHp,
+                p1StartingMeter = tape.metadata.p1StartMeter,
+                isReplayMode = true,
+                customRuleset = replayRules
+            )
+            _route.value = ScreenRoute.COMBAT
+            startReplayLoop()
+        }
+    }
+
+    fun toggleReplayPause() {
+        _replayPaused.value = !_replayPaused.value
+    }
+
+    fun setReplaySpeed(speed: Float) {
+        _replaySpeed.value = speed.coerceIn(0.5f, 2f)
+    }
+
+    fun stepReplayFrame() {
+        if (!_replayPaused.value || activeReplayTape == null) return
+        advanceReplayOneFrame()
+    }
+
+    fun jumpReplayRound(roundIdx: Int) {
+        val tape = activeReplayTape ?: return
+        val targetFrame = tape.metadata.roundStartFrames.getOrElse(roundIdx) { 0 }.coerceAtLeast(0)
+        val p1 = FighterCatalog.byId(tape.metadata.p1FighterId)
+        val p2 = FighterCatalog.byId(tape.metadata.p2FighterId)
+        val st = StageCatalog.byId(tape.metadata.stageId)
+        val startHp = if (tape.metadata.mode == GameMode.SURVIVAL) {
+            (tape.metadata.p1StartHealthFraction * p1.maxHealth).coerceIn(1f, p1.maxHealth)
+        } else {
+            null
+        }
+        val replayRules = CustomMatchRuleset.decodeCompact(tape.metadata.customRulesetCompact)
+        engine.startMatch(
+            p1Fighter = p1,
+            p2Fighter = p2,
+            stageSpec = st,
+            gameMode = tape.metadata.mode,
+            aiDifficulty = tape.metadata.difficulty,
+            hazardsEnabled = tape.metadata.stageHazardsEnabled,
+            dummyPreset = TrainingDummyPreset.STAND,
+            showHitboxes = _settings.value.trainingShowHitboxes,
+            isP2Human = true,
+            roundsToWin = if (tape.metadata.mode == GameMode.SURVIVAL) 1 else replayRules.roundsToWin,
+            p1StartingHealth = startHp,
+            p1StartingMeter = tape.metadata.p1StartMeter,
+            isReplayMode = true,
+            customRuleset = replayRules
+        )
+        replayCursorFrame = 0
+        for (i in 0 until targetFrame.coerceAtMost(tape.metadata.totalFrames)) {
+            val rf = tape.frameAt(i)
+            engine.step(rf.toP1Input(), rf.toP2Input())
+            replayCursorFrame++
+        }
+        _replayFrameIndex.value = replayCursorFrame
+        _combatSnapshot.value = engine.step(MatchReplayTape.EMPTY_FRAME.toP1Input(), MatchReplayTape.EMPTY_FRAME.toP2Input())
+    }
+
+    fun exitReplayPlayback() {
+        stopCombatLoop()
+        activeReplayTape = null
+        _replayPaused.value = false
+        _route.value = ScreenRoute.REPLAY_THEATER
+        refreshSavedReplays()
+    }
+
+    private fun advanceReplayOneFrame(): Boolean {
+        val tape = activeReplayTape ?: return false
+        if (replayCursorFrame >= tape.metadata.totalFrames) {
+            _replayPaused.value = true
+            return false
+        }
+        val rf = tape.frameAt(replayCursorFrame)
+        val snap = engine.step(rf.toP1Input(), rf.toP2Input())
+        replayCursorFrame++
+        _replayFrameIndex.value = replayCursorFrame
+        _combatSnapshot.value = snap
+        return snap.phase != MatchPhase.MATCH_OVER
+    }
+
+    private fun startReplayLoop() {
+        simJob?.cancel()
+        simJob = viewModelScope.launch(Dispatchers.Default) {
+            var accum = 0f
+            while (isActive && activeReplayTape != null) {
+                if (!_replayPaused.value) {
+                    accum += _replaySpeed.value
+                    while (accum >= 1f && !_replayPaused.value) {
+                        val running = advanceReplayOneFrame()
+                        accum -= 1f
+                        if (!running) break
+                    }
+                }
+                delay(16L)
+            }
         }
     }
 
@@ -249,7 +857,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         playUiClick()
         cancelTurntablePreview()
         _selectedP1.value = fighter
-        if (_selectedP2.value.id == fighter.id && _gameMode.value == GameMode.ARCADE) {
+        if (activeArcadeFighterId != fighter.id) {
+            clearActiveArcadeLadder()
+        }
+        if (survivalPendingForP1Id != fighter.id) {
+            survivalPendingMatchup = null
+            survivalPendingForP1Id = ""
+        }
+        val isSingleFighter = _gameMode.value == GameMode.ARCADE || _gameMode.value == GameMode.SURVIVAL
+        if (_selectedP2.value.id == fighter.id && isSingleFighter) {
             _selectedP2.value = FighterCatalog.fighters.first { it.id != fighter.id }
         }
     }
@@ -274,7 +890,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun swapFighters() {
-        if (_gameMode.value == GameMode.ARCADE) return
+        if (_gameMode.value == GameMode.ARCADE || _gameMode.value == GameMode.SURVIVAL) return
         playUiClick()
         cancelTurntablePreview()
         val prevP1 = _selectedP1.value
@@ -327,8 +943,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         engine.setDifficulty(defaults.difficulty)
         engine.setStageHazardsEnabled(defaults.stageHazardsEnabled)
         engine.setTrainingShowHitboxes(defaults.trainingShowHitboxes)
+        writeSettingsAsync(defaults)
+    }
+
+    fun resetSavedProgress(
+        clearRecords: Boolean,
+        clearArcadeAndSurvival: Boolean,
+        clearTrials: Boolean
+    ) {
+        if (!clearRecords && !clearArcadeAndSurvival && !clearTrials) return
+        playUiClick()
+        if (clearTrials) {
+            pendingClearedTrials.clear()
+        }
+        if (clearArcadeAndSurvival) {
+            _arcadeStageIndex.value = 0
+            _lastCompletedArcadeScore.value = 0
+            _lastCompletedArcadeStreak.value = 0
+            clearActiveArcadeLadder()
+            resetSurvivalRunState()
+            _survivalLastClearedStreak.value = 0
+        }
         viewModelScope.launch {
-            prefsRepo.saveSettings(defaults)
+            prefsRepo.clearProgress(
+                clearRecords = clearRecords,
+                clearArcadeAndSurvival = clearArcadeAndSurvival,
+                clearTrials = clearTrials
+            )
         }
     }
 
@@ -348,13 +989,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSfxVolume(vol: Float) {
-        audioEngine.sfxVolume = vol
-        updateAndSaveSettings { it.copy(sfxVolume = vol) }
+        val clamped = vol.coerceIn(0f, 1f)
+        audioEngine.sfxVolume = clamped
+        val current = _settings.value
+        if (current.sfxVolume != clamped) {
+            hasPendingSettingsSave = true
+            _settings.value = current.copy(sfxVolume = clamped)
+        }
     }
 
     fun updateMusicVolume(vol: Float) {
-        audioEngine.musicVolume = vol
-        updateAndSaveSettings { it.copy(musicVolume = vol) }
+        val clamped = vol.coerceIn(0f, 1f)
+        audioEngine.musicVolume = clamped
+        val current = _settings.value
+        if (current.musicVolume != clamped) {
+            hasPendingSettingsSave = true
+            _settings.value = current.copy(musicVolume = clamped)
+        }
     }
 
     fun toggleAnnouncer(enabled: Boolean) {
@@ -374,11 +1025,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateHudScale(scale: Float) {
-        updateAndSaveSettings { it.copy(hudScale = scale.coerceIn(0.8f, 1.2f)) }
+        val clamped = scale.coerceIn(0.8f, 1.2f)
+        val current = _settings.value
+        if (current.hudScale != clamped) {
+            hasPendingSettingsSave = true
+            _settings.value = current.copy(hudScale = clamped)
+        }
     }
 
     fun updateHudOpacity(opacity: Float) {
-        updateAndSaveSettings { it.copy(hudOpacity = opacity.coerceIn(0.5f, 1.0f)) }
+        val clamped = opacity.coerceIn(0.5f, 1.0f)
+        val current = _settings.value
+        if (current.hudOpacity != clamped) {
+            hasPendingSettingsSave = true
+            _settings.value = current.copy(hudOpacity = clamped)
+        }
     }
 
     fun toggleStageHazards(enabled: Boolean) {
@@ -393,11 +1054,77 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         updateAndSaveSettings { it.copy(trainingShowHitboxes = enabled) }
     }
 
+    fun toggleSurvivalDifficultyRamp(enabled: Boolean) {
+        playUiClick()
+        updateAndSaveSettings { it.copy(survivalDifficultyRamp = enabled) }
+    }
+
+    fun updateTouchLayoutPreset(preset: TouchLayoutPreset) {
+        playUiClick()
+        updateAndSaveSettings { it.copy(touchLayoutPreset = preset) }
+    }
+
+    fun updateTouchEdgeInset(dp: Float) {
+        val clamped = dp.coerceIn(0f, 56f)
+        val current = _settings.value
+        if (current.touchEdgeInsetDp != clamped) {
+            hasPendingSettingsSave = true
+            _settings.value = current.copy(touchEdgeInsetDp = clamped)
+        }
+    }
+
+    fun updateControlBinding(
+        profile: BindingProfile,
+        action: BindableAction,
+        newCode: Int
+    ): BindableAction? {
+        playUiClick()
+        val (updated, swapped) = _settings.value.controlBindings.rebindWithSwap(profile, action, newCode)
+        updateAndSaveSettings { it.copy(controlBindings = updated) }
+        return swapped
+    }
+
+    fun resetControlBindings(profile: BindingProfile) {
+        playUiClick()
+        updateAndSaveSettings { it.copy(controlBindings = it.controlBindings.resetProfile(profile)) }
+    }
+
     fun setTrainingDummyPreset(preset: TrainingDummyPreset) {
         playUiClick()
         _trainingDummyPreset.value = preset
         engine.setTrainingDummyPreset(preset)
-        _combatSnapshot.value = _combatSnapshot.value?.copy(trainingDummyPreset = preset)
+        _combatSnapshot.value = _combatSnapshot.value?.copy(
+            trainingDummyPreset = preset,
+            trainingRecorderMode = TrainingRecorderMode.IDLE
+        )
+    }
+
+    fun toggleTrainingRecord() {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        resetLiveInputs()
+        _combatSnapshot.value = engine.toggleTrainingRecord()
+    }
+
+    fun toggleTrainingPlayback() {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        p2Latch.reset()
+        _combatSnapshot.value = engine.toggleTrainingPlayback()
+    }
+
+    fun selectTrainingSlot(slot: Int) {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        resetLiveInputs()
+        _combatSnapshot.value = engine.selectTrainingSlot(slot)
+    }
+
+    fun toggleTrainingRandomPlayback() {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        p2Latch.reset()
+        _combatSnapshot.value = engine.toggleTrainingRandomPlayback()
     }
 
     fun cycleComboTrial() {
@@ -413,23 +1140,48 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun proceedFromCharacterSelect() {
         playUiClick()
-        if (_gameMode.value == GameMode.ARCADE) {
-            _arcadeStageIndex.value = 0
-            viewModelScope.launch {
-                val cur = prefsRepo.arcadeProgressFlow.first()
-                prefsRepo.saveArcadeProgress(
-                    cur.copy(stageIndex = 0, winStreak = 0, score = 0, fighterId = "")
-                )
+        when (_gameMode.value) {
+            GameMode.ARCADE -> {
+                _isP2Human.value = false
+                _arcadeStageIndex.value = 0
+                val p1 = _selectedP1.value
+                if (activeArcadeFighterId != p1.id || !isValidArcadeLadder(p1.id, activeArcadeOpponents, activeArcadeStages)) {
+                    prepareNewArcadeRun(p1)
+                }
+                val opponents = activeArcadeOpponents
+                val stages = activeArcadeStages
+                viewModelScope.launch {
+                    val cur = prefsRepo.arcadeProgressFlow.first()
+                    prefsRepo.saveArcadeProgress(
+                        cur.copy(
+                            stageIndex = 0,
+                            winStreak = 0,
+                            score = 0,
+                            fighterId = "",
+                            opponentIds = opponents,
+                            stageIds = stages
+                        )
+                    )
+                }
+                assignArcadeMatchup(0)
+                startMatch()
             }
-            assignArcadeMatchup(0)
-            startMatch()
-        } else {
-            _route.value = ScreenRoute.STAGE_SELECT
+            GameMode.SURVIVAL -> {
+                _isP2Human.value = false
+                _survivalLastClearedStreak.value = 0
+                viewModelScope.launch { prefsRepo.clearSurvivalActiveRun() }
+                consumeSurvivalMatchup(_selectedP1.value, resetRun = true)
+                startMatch()
+            }
+            GameMode.VERSUS, GameMode.TRAINING -> {
+                _route.value = ScreenRoute.STAGE_SELECT
+            }
         }
     }
 
     fun practiceMatchup() {
         _gameMode.value = GameMode.TRAINING
+        _isP2Human.value = false
         startMatch()
     }
 
@@ -439,20 +1191,73 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastRecordedTelemetry = null
         _lastCompletedArcadeScore.value = 0
         _lastCompletedArcadeStreak.value = 0
+        val mode = _gameMode.value
+        val isSurvival = mode == GameMode.SURVIVAL
+        val p2Human = _isP2Human.value && mode == GameMode.VERSUS
+        if (!p2Human && _isP2Human.value) {
+            _isP2Human.value = false
+        }
+        val effectiveDifficulty = if (isSurvival) {
+            val prevDiff = if (_survivalWave.value > 1) {
+                SurvivalDifficultyScaler.resolve(
+                    _settings.value.difficulty,
+                    _survivalWave.value - 1,
+                    _settings.value.survivalDifficultyRamp
+                )
+            } else {
+                _settings.value.difficulty
+            }
+            val currDiff = SurvivalDifficultyScaler.resolve(
+                _settings.value.difficulty,
+                _survivalWave.value,
+                _settings.value.survivalDifficultyRamp
+            )
+            _survivalTierEscalated.value = _survivalWave.value > 1 && currDiff != prevDiff
+            currDiff
+        } else {
+            _survivalTierEscalated.value = false
+            _settings.value.difficulty
+        }
+        _activeSurvivalDifficulty.value = effectiveDifficulty
+        activeReplayTape = null
+        _lastMatchReplaySaved.value = false
+        lastFinishedReplayTape = null
+        replayRecorder.reset()
+        matchStartHpFraction = if (isSurvival && survivalPendingP1Health != null) {
+            (survivalPendingP1Health!! / _selectedP1.value.maxHealth).coerceIn(0.05f, 1f)
+        } else {
+            1f
+        }
+        matchStartMeter = if (isSurvival) survivalPendingP1Meter else 0f
+        if (!isSurvival) {
+            activeDailyModifier = null
+            isDailySurvivalRun = false
+        }
+        val activeRuleset = if (mode == GameMode.VERSUS || mode == GameMode.TRAINING) {
+            _customization.value.matchRuleset
+        } else {
+            CustomMatchRuleset.STANDARD
+        }
         val initialSnap = engine.startMatch(
             p1Fighter = _selectedP1.value,
             p2Fighter = _selectedP2.value,
             stageSpec = _selectedStage.value,
-            gameMode = _gameMode.value,
-            aiDifficulty = _settings.value.difficulty,
+            gameMode = mode,
+            aiDifficulty = effectiveDifficulty,
             hazardsEnabled = _settings.value.stageHazardsEnabled,
             dummyPreset = _trainingDummyPreset.value,
-            showHitboxes = _settings.value.trainingShowHitboxes
+            showHitboxes = _settings.value.trainingShowHitboxes,
+            isP2Human = p2Human,
+            roundsToWin = if (isSurvival) 1 else activeRuleset.roundsToWin,
+            p1StartingHealth = if (isSurvival) survivalPendingP1Health else null,
+            p1StartingMeter = if (isSurvival) survivalPendingP1Meter else 0f,
+            dailyModifier = activeDailyModifier,
+            customRuleset = activeRuleset
         )
         _combatSnapshot.value = initialSnap
         _lastTelemetry.value = null
         _route.value = ScreenRoute.COMBAT
-        audioEngine.musicIntensity = if (_gameMode.value == GameMode.TRAINING) 0.28f else 0.38f
+        audioEngine.musicIntensity = if (mode == GameMode.TRAINING) 0.28f else 0.38f
         audioEngine.startCombatMusic()
         startCombatLoop()
     }
@@ -460,23 +1265,52 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun advanceArcadeOrRematch() {
         playUiClick()
         val tel = _lastTelemetry.value
-        if (_gameMode.value == GameMode.ARCADE) {
-            if (tel?.p1Won == true) {
-                if (_arcadeStageIndex.value < 3) {
-                    _arcadeStageIndex.value += 1
+        when (_gameMode.value) {
+            GameMode.ARCADE -> {
+                if (tel?.p1Won == true) {
+                    if (_arcadeStageIndex.value < ARCADE_LADDER_SIZE - 1) {
+                        _arcadeStageIndex.value += 1
+                    } else {
+                        _arcadeStageIndex.value = 0
+                        val p1 = _selectedP1.value
+                        if (activeArcadeFighterId != p1.id || !isValidArcadeLadder(p1.id, activeArcadeOpponents, activeArcadeStages)) {
+                            prepareNewArcadeRun(p1)
+                        }
+                        val opponents = activeArcadeOpponents
+                        val stages = activeArcadeStages
+                        viewModelScope.launch {
+                            val cur = prefsRepo.arcadeProgressFlow.first()
+                            prefsRepo.saveArcadeProgress(
+                                cur.copy(
+                                    stageIndex = 0,
+                                    winStreak = 0,
+                                    score = 0,
+                                    fighterId = "",
+                                    opponentIds = opponents,
+                                    stageIds = stages
+                                )
+                            )
+                        }
+                    }
                 } else {
                     _arcadeStageIndex.value = 0
-                    viewModelScope.launch {
-                        val cur = prefsRepo.arcadeProgressFlow.first()
-                        prefsRepo.saveArcadeProgress(
-                            cur.copy(stageIndex = 0, winStreak = 0, score = 0, fighterId = "")
-                        )
+                    val p1 = _selectedP1.value
+                    if (activeArcadeFighterId != p1.id || !isValidArcadeLadder(p1.id, activeArcadeOpponents, activeArcadeStages)) {
+                        prepareNewArcadeRun(p1)
                     }
                 }
-            } else {
-                _arcadeStageIndex.value = 0
+                assignArcadeMatchup(_arcadeStageIndex.value)
             }
-            assignArcadeMatchup(_arcadeStageIndex.value)
+            GameMode.SURVIVAL -> {
+                val won = tel?.p1Won == true
+                if (won) {
+                    _survivalWave.value += 1
+                } else {
+                    _survivalLastClearedStreak.value = 0
+                }
+                consumeSurvivalMatchup(_selectedP1.value, resetRun = !won)
+            }
+            GameMode.VERSUS, GameMode.TRAINING -> Unit
         }
         startMatch()
     }
@@ -495,73 +1329,41 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         resetLiveInputs()
     }
 
-    fun setJoystickAxis(moveX: Float, crouch: Boolean, up: Boolean = liveUpHeld) {
-        liveMoveX = moveX.coerceIn(-1f, 1f)
-        liveCrouchHeld = crouch
-        liveUpHeld = up
-    }
+    fun setJoystickAxis(moveX: Float, crouch: Boolean, up: Boolean = p1Latch.currentUpHeld()) =
+        p1Latch.setAxis(moveX, crouch, up)
 
-    fun setUpHeld(held: Boolean) {
-        liveUpHeld = held
-    }
+    fun setUpHeld(held: Boolean) = p1Latch.setUpHeld(held)
+    fun triggerJump() = p1Latch.triggerJump()
+    fun triggerDodge() = p1Latch.triggerDodge()
+    fun triggerSidestep(dir: Float) = p1Latch.triggerSidestep(dir)
+    fun setBlockHeld(held: Boolean) = p1Latch.setBlockHeld(held)
+    fun triggerLight() = p1Latch.triggerLight()
+    fun triggerHeavy() = p1Latch.triggerHeavy()
+    fun triggerSpecial() = p1Latch.triggerSpecial()
+    fun triggerExSpecial() = p1Latch.triggerExSpecial()
+    fun triggerGrab() = p1Latch.triggerGrab()
+    fun triggerBurst() = p1Latch.triggerBurst()
+    fun triggerUltimate() = p1Latch.triggerUltimate()
 
-    fun triggerJump() { pendingJump = true }
-    fun triggerDodge() { pendingDodge = true }
-    fun triggerSidestep(dir: Float) { pendingSidestepDir = if (dir >= 0f) 1f else -1f }
-    fun setBlockHeld(held: Boolean) { liveBlockHeld = held }
-    fun triggerLight() { pendingLight = true }
-    fun triggerHeavy() { pendingHeavy = true }
-    fun triggerSpecial() { pendingSpecial = true }
-    fun triggerExSpecial() { pendingExSpecial = true }
-    fun triggerGrab() { pendingGrab = true }
-    fun triggerBurst() { pendingBurst = true }
-    fun triggerUltimate() { pendingUltimate = true }
+    fun setP2JoystickAxis(moveX: Float, crouch: Boolean, up: Boolean = p2Latch.currentUpHeld()) =
+        p2Latch.setAxis(moveX, crouch, up)
+
+    fun setP2UpHeld(held: Boolean) = p2Latch.setUpHeld(held)
+    fun triggerP2Jump() = p2Latch.triggerJump()
+    fun triggerP2Dodge() = p2Latch.triggerDodge()
+    fun triggerP2Sidestep(dir: Float) = p2Latch.triggerSidestep(dir)
+    fun setP2BlockHeld(held: Boolean) = p2Latch.setBlockHeld(held)
+    fun triggerP2Light() = p2Latch.triggerLight()
+    fun triggerP2Heavy() = p2Latch.triggerHeavy()
+    fun triggerP2Special() = p2Latch.triggerSpecial()
+    fun triggerP2ExSpecial() = p2Latch.triggerExSpecial()
+    fun triggerP2Grab() = p2Latch.triggerGrab()
+    fun triggerP2Burst() = p2Latch.triggerBurst()
+    fun triggerP2Ultimate() = p2Latch.triggerUltimate()
 
     private fun resetLiveInputs() {
-        liveMoveX = 0f
-        liveUpHeld = false
-        liveCrouchHeld = false
-        liveBlockHeld = false
-        pendingJump = false
-        pendingDodge = false
-        pendingSidestepDir = 0f
-        pendingLight = false
-        pendingHeavy = false
-        pendingSpecial = false
-        pendingExSpecial = false
-        pendingGrab = false
-        pendingBurst = false
-        pendingUltimate = false
-    }
-
-    private fun consumeInput(): PlayerInputState {
-        val inp = PlayerInputState(
-            moveX = liveMoveX,
-            jumpPressed = pendingJump,
-            upHeld = liveUpHeld,
-            crouchHeld = liveCrouchHeld,
-            dodgeTrigger = pendingDodge,
-            sidestepDir = pendingSidestepDir,
-            blockHeld = liveBlockHeld,
-            lightPressed = pendingLight,
-            heavyPressed = pendingHeavy,
-            specialPressed = pendingSpecial,
-            exSpecialPressed = pendingExSpecial,
-            grabPressed = pendingGrab,
-            burstPressed = pendingBurst,
-            ultimatePressed = pendingUltimate
-        )
-        pendingJump = false
-        pendingDodge = false
-        pendingSidestepDir = 0f
-        pendingLight = false
-        pendingHeavy = false
-        pendingSpecial = false
-        pendingExSpecial = false
-        pendingGrab = false
-        pendingBurst = false
-        pendingUltimate = false
-        return inp
+        p1Latch.reset()
+        p2Latch.reset()
     }
 
     private fun persistMatchOutcome(tel: MatchTelemetry) {
@@ -574,42 +1376,98 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal suspend fun commitMatchOutcome(tel: MatchTelemetry, currentStageIndex: Int = _arcadeStageIndex.value) {
-        prefsRepo.recordMatchResult(
-            fighterId = tel.p1FighterId,
-            won = tel.p1Won,
-            maxCombo = tel.p1MaxCombo
-        )
-        if (tel.gameMode == GameMode.ARCADE) {
-            val cur = prefsRepo.arcadeProgressFlow.first()
-            val nextProgress = if (tel.p1Won) {
-                val newStreak = cur.winStreak + 1
-                val stagePoints = 1000 + (newStreak * 250) + tel.timeBonus
-                val newScore = cur.score + stagePoints
-                val cleared = cur.championCleared || currentStageIndex >= 3
-                val finishedLadder = currentStageIndex >= 3
-                if (finishedLadder) {
-                    _lastCompletedArcadeScore.value = newScore
-                    _lastCompletedArcadeStreak.value = newStreak
+        if (tel.gameMode == GameMode.TRAINING) return
+        if (!tel.isP2Human) {
+            prefsRepo.recordMatchResult(
+                fighterId = tel.p1FighterId,
+                won = tel.p1Won,
+                maxCombo = tel.p1MaxCombo,
+                opponentId = tel.p2FighterId
+            )
+        }
+        when (tel.gameMode) {
+            GameMode.ARCADE -> {
+                val cur = prefsRepo.arcadeProgressFlow.first()
+                val nextProgress = if (tel.p1Won) {
+                    val newStreak = cur.winStreak + 1
+                    val stagePoints = 1000 + (newStreak * 250) + tel.timeBonus
+                    val newScore = cur.score + stagePoints
+                    val finishedLadder = currentStageIndex >= ARCADE_LADDER_SIZE - 1
+                    val cleared = cur.championCleared || finishedLadder
+                    val hasActiveLadder = activeArcadeFighterId == tel.p1FighterId &&
+                        isValidArcadeLadder(tel.p1FighterId, activeArcadeOpponents, activeArcadeStages)
+                    val savedOpponents = if (finishedLadder) emptyList() else if (hasActiveLadder) activeArcadeOpponents else cur.opponentIds
+                    val savedStages = if (finishedLadder) emptyList() else if (hasActiveLadder) activeArcadeStages else cur.stageIds
+                    if (finishedLadder) {
+                        _lastCompletedArcadeScore.value = newScore
+                        _lastCompletedArcadeStreak.value = newStreak
+                        clearActiveArcadeLadder()
+                    }
+                    ArcadeProgress(
+                        stageIndex = if (finishedLadder) 0 else (currentStageIndex + 1),
+                        winStreak = if (finishedLadder) 0 else newStreak,
+                        score = if (finishedLadder) 0 else newScore,
+                        bestScore = maxOf(cur.bestScore, newScore),
+                        championCleared = cleared,
+                        fighterId = if (finishedLadder) "" else tel.p1FighterId,
+                        opponentIds = savedOpponents,
+                        stageIds = savedStages
+                    )
+                } else {
+                    _lastCompletedArcadeScore.value = 0
+                    _lastCompletedArcadeStreak.value = 0
+                    clearActiveArcadeLadder()
+                    cur.copy(
+                        stageIndex = 0,
+                        winStreak = 0,
+                        score = 0,
+                        fighterId = "",
+                        opponentIds = emptyList(),
+                        stageIds = emptyList()
+                    )
                 }
-                ArcadeProgress(
-                    stageIndex = if (finishedLadder) 0 else (currentStageIndex + 1),
-                    winStreak = if (finishedLadder) 0 else newStreak,
-                    score = if (finishedLadder) 0 else newScore,
-                    bestScore = maxOf(cur.bestScore, newScore),
-                    championCleared = cleared,
-                    fighterId = if (finishedLadder) "" else tel.p1FighterId
-                )
-            } else {
-                _lastCompletedArcadeScore.value = 0
-                _lastCompletedArcadeStreak.value = 0
-                cur.copy(
-                    stageIndex = 0,
-                    winStreak = 0,
-                    score = 0,
-                    fighterId = ""
-                )
+                prefsRepo.saveArcadeProgress(nextProgress)
             }
-            prefsRepo.saveArcadeProgress(nextProgress)
+            GameMode.SURVIVAL -> {
+                if (tel.p1Won) {
+                    val clearedStreak = _survivalWave.value.coerceAtLeast(1)
+                    _survivalLastClearedStreak.value = clearedStreak
+                    val maxHp = FighterCatalog.byId(tel.p1FighterId).maxHealth
+                    val healBonus = if (activeDailyModifier == DailyModifier.NO_HEALING) 0f else maxHp * SURVIVAL_HEAL_FRACTION
+                    val carryHp = (tel.p1RemainingHealth + healBonus).coerceIn(1f, maxHp)
+                    val carryMeter = (tel.p1RemainingMeter * SURVIVAL_METER_CARRY_FRACTION).coerceIn(0f, 100f)
+                    val carryFraction = (carryHp / maxHp).coerceIn(0f, 1f)
+                    survivalPendingP1Health = carryHp
+                    survivalPendingP1Meter = carryMeter
+                    _survivalCarryHealthFraction.value = carryFraction
+                    prefsRepo.saveSurvivalBest(clearedStreak, tel.p1FighterId)
+                    prefsRepo.saveSurvivalActiveRun(
+                        fighterId = tel.p1FighterId,
+                        nextWave = clearedStreak + 1,
+                        healthFraction = carryFraction,
+                        meter = carryMeter,
+                        seenOpponentIds = survivalSeenOpponents.toList(),
+                        seenStageIds = survivalSeenStages.toList()
+                    )
+                    val daily = _dailyChallenge.value
+                    if (isDailySurvivalRun && clearedStreak >= daily.targetSurvivalWave) {
+                        val now = System.currentTimeMillis()
+                        val today = DailyChallengeCatalog.utcDateKeyFromEpochMillis(now)
+                        val yesterday = DailyChallengeCatalog.previousUtcDateKey(now)
+                        val curDaily = prefsRepo.dailyProgressFlow.first()
+                        if (!curDaily.isSurvivalClearedFor(today)) {
+                            val nextDaily = curDaily.recordCompletion(today, yesterday, isComboTask = false)
+                            prefsRepo.saveDailyProgress(nextDaily)
+                            _dailyToastStreak.tryEmit(nextDaily.currentStreak)
+                        }
+                    }
+                } else {
+                    _survivalLastClearedStreak.value = (_survivalWave.value - 1).coerceAtLeast(0)
+                    resetSurvivalRunState()
+                    prefsRepo.clearSurvivalActiveRun()
+                }
+            }
+            GameMode.VERSUS, GameMode.TRAINING -> Unit
         }
     }
 
@@ -628,7 +1486,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
                 var stepsThisCycle = 0
                 while (accumulatorNs >= FIXED_STEP_NS && stepsThisCycle < MAX_CATCHUP_STEPS) {
-                    val snap = engine.step(consumeInput())
+                    val p2Human = _isP2Human.value && _gameMode.value == GameMode.VERSUS
+                    val consumedP1 = p1Latch.consume()
+                    val consumedP2 = if (p2Human) p2Latch.consume() else null
+                    val snap = engine.step(
+                        p1Input = consumedP1,
+                        p2Input = consumedP2
+                    )
+                    if (_gameMode.value != GameMode.TRAINING) {
+                        replayRecorder.recordFrame(snap.roundNumber, consumedP1, engine.lastEffectiveP2Input)
+                    }
                     _combatSnapshot.value = snap
 
                     snap.comboTrial?.let { trial ->
@@ -640,6 +1507,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         ) {
                             viewModelScope.launch {
                                 prefsRepo.markComboTrialCleared(trialId)
+                                val now = System.currentTimeMillis()
+                                val today = DailyChallengeCatalog.utcDateKeyFromEpochMillis(now)
+                                val yesterday = DailyChallengeCatalog.previousUtcDateKey(now)
+                                val daily = _dailyChallenge.value
+                                if (trialId == daily.comboTrialId) {
+                                    val curDaily = prefsRepo.dailyProgressFlow.first()
+                                    if (!curDaily.isComboClearedFor(today)) {
+                                        val nextDaily = curDaily.recordCompletion(today, yesterday, isComboTask = true)
+                                        prefsRepo.saveDailyProgress(nextDaily)
+                                        _dailyToastStreak.tryEmit(nextDaily.currentStreak)
+                                    }
+                                }
                             }
                         }
                     }
@@ -656,6 +1535,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     if (snap.phase == MatchPhase.MATCH_OVER) {
                         val firstOutcomeRecorded = lastRecordedTelemetry == null && snap.lastTelemetry != null
                         snap.lastTelemetry?.let {
+                            if (firstOutcomeRecorded && replayRecorder.recordedFrameCount > 0) {
+                                lastFinishedReplayTape = replayRecorder.buildTape(
+                                    id = "replay_${System.currentTimeMillis()}_${it.p1FighterId}_vs_${it.p2FighterId}",
+                                    timestampMillis = System.currentTimeMillis(),
+                                    p1FighterId = it.p1FighterId,
+                                    p2FighterId = it.p2FighterId,
+                                    stageId = it.stageId,
+                                    mode = it.gameMode,
+                                    difficulty = it.difficulty,
+                                    isP2Human = it.isP2Human,
+                                    stageHazardsEnabled = _settings.value.stageHazardsEnabled,
+                                    p1StartHealthFraction = matchStartHpFraction,
+                                    p1StartMeter = matchStartMeter,
+                                    p1Won = it.p1Won,
+                                    p1RoundsWon = it.p1RoundsWon,
+                                    p2RoundsWon = it.p2RoundsWon,
+                                    grade = "B",
+                                    customRulesetCompact = if (it.gameMode == GameMode.VERSUS || it.gameMode == GameMode.TRAINING) {
+                                        _customization.value.matchRuleset.encodeCompact()
+                                    } else ""
+                                )
+                            }
                             persistMatchOutcome(it)
                             if (firstOutcomeRecorded) {
                                 audioEngine.playSfx(if (it.p1Won) SfxType.VICTORY_STING else SfxType.DEFEAT_STING)
@@ -697,6 +1598,48 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         private const val FIXED_STEP_NS = 16_666_667L
         private const val MAX_FRAME_DELTA_NS = 50_000_000L
         private const val MAX_CATCHUP_STEPS = 3
+        const val ARCADE_LADDER_SIZE = 4
+        const val SURVIVAL_HEAL_FRACTION = 0.30f
+        const val SURVIVAL_METER_CARRY_FRACTION = 0.25f
         val ARCADE_STAGE_INDICES = listOf(0, 3, 6, 11)
+        internal val ARCADE_BOSS_POOL = listOf("titan", "drax", "nyx")
+
+        internal fun isValidArcadeLadder(
+            p1Id: String,
+            opponentIds: List<String>,
+            stageIds: List<String>
+        ): Boolean {
+            if (opponentIds.size != ARCADE_LADDER_SIZE || stageIds.size != ARCADE_LADDER_SIZE) return false
+            if (opponentIds.toSet().size != ARCADE_LADDER_SIZE || stageIds.toSet().size != ARCADE_LADDER_SIZE) return false
+            if (p1Id in opponentIds) return false
+            val validFighters = FighterCatalog.fighters.map { it.id }.toSet()
+            val validStages = StageCatalog.stages.map { it.id }.toSet()
+            return opponentIds.all { it in validFighters } && stageIds.all { it in validStages }
+        }
+
+        internal fun buildArcadeLadder(
+            p1Id: String,
+            random: Random = Random.Default
+        ): Pair<List<String>, List<String>> {
+            val bossCandidates = ARCADE_BOSS_POOL.filter { it != p1Id }
+            val bossId = bossCandidates.random(random)
+            val challengers = FighterCatalog.fighters
+                .map { it.id }
+                .filter { it != p1Id && it != bossId }
+                .shuffled(random)
+                .take(ARCADE_LADDER_SIZE - 1)
+            val opponents = challengers + bossId
+
+            val featuredStageId = BundledArtCatalog.FEATURED_STAGE_ID
+            val otherStages = StageCatalog.stages
+                .map { it.id }
+                .filter { it != featuredStageId }
+                .shuffled(random)
+                .take(ARCADE_LADDER_SIZE - 1)
+            val stages = otherStages.toMutableList()
+            val featuredSlot = if (random.nextBoolean()) ARCADE_LADDER_SIZE - 1 else ARCADE_LADDER_SIZE - 2
+            stages.add(featuredSlot, featuredStageId)
+            return opponents to stages
+        }
     }
 }

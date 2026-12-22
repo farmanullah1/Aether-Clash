@@ -39,13 +39,26 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
 
         if (decisionCooldown > 0) {
             decisionCooldown--
-            return cachedInput
+            return cachedInput.copy(
+                jumpPressed = false,
+                dodgeTrigger = false,
+                lightPressed = false,
+                heavyPressed = false,
+                specialPressed = false,
+                exSpecialPressed = false,
+                grabPressed = false,
+                burstPressed = false,
+                ultimatePressed = false,
+                sidestepDir = 0f
+            )
         }
 
         val dist = abs(p1.x - p2.x)
         val zDist = abs(p1.z - p2.z)
         val towardP1 = sign(p1.x - p2.x)
         val r = rng.nextFloat()
+        val profile = AiFighterProfile.forStyle(p2.fighter.specialStyle)
+        val effectiveBlockChance = (difficulty.blockChance + profile.blockPatienceDelta).coerceIn(0.08f, 0.85f)
 
         // Defensive Aether Burst combo-breaker on Hard when caught in a combo
         if (difficulty == Difficulty.HARD &&
@@ -82,18 +95,18 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
         }
 
         if (((p1.action.isAttack && dist < 2.25f && zDist < 0.9f) || incomingProjectile) && p2.guardMeter > 25f) {
-            if (r < difficulty.blockChance) {
+            if (r < effectiveBlockChance) {
                 decisionCooldown = 10
                 cachedInput = PlayerInputState(
                     blockHeld = true,
                     crouchHeld = p1.action == ActionType.LOW_SWEEP
                 )
                 return cachedInput
-            } else if (r < difficulty.blockChance + 0.14f && p2.stamina >= 14f && difficulty != Difficulty.EASY) {
+            } else if (r < effectiveBlockChance + 0.14f && p2.stamina >= 14f && difficulty != Difficulty.EASY) {
                 decisionCooldown = 10
                 cachedInput = PlayerInputState(sidestepDir = if (rng.nextBoolean()) 1f else -1f)
                 return cachedInput
-            } else if (r < difficulty.blockChance + 0.24f && p2.stamina > 20f) {
+            } else if (r < effectiveBlockChance + 0.24f && p2.stamina > 20f) {
                 decisionCooldown = 8
                 cachedInput = PlayerInputState(dodgeTrigger = true, moveX = -towardP1)
                 return cachedInput
@@ -130,42 +143,43 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
             Difficulty.HARD -> 5
         }
 
+        val engageReach = maxOf(p2.fighter.attackReach, profile.preferredCloseRange)
         cachedInput = when {
             p2.isUltimateReady && dist < 2.4f && r < difficulty.reactionRate -> {
                 PlayerInputState(ultimatePressed = true)
             }
-            !p1.isGrounded && dist < 2.1f && p2.stamina >= 25f && r < difficulty.reactionRate -> {
+            !p1.isGrounded && dist < 2.15f && p2.stamina >= 25f && r < (difficulty.reactionRate + profile.antiAirBias).coerceAtMost(0.96f) -> {
                 PlayerInputState(specialPressed = true, upHeld = true)
             }
-            dist > 3.2f -> {
-                if (p2.isExReady && p2.stamina >= 20f && difficulty == Difficulty.HARD && r < 0.22f) {
+            dist > profile.preferredZoneRange -> {
+                if (p2.isExReady && p2.stamina >= 20f && difficulty == Difficulty.HARD && r < profile.exBias) {
                     PlayerInputState(exSpecialPressed = true)
-                } else if (p2.stamina > 45f && r < 0.22f * difficulty.reactionRate) {
+                } else if (p2.stamina > 45f && r < profile.specialPokeBias * difficulty.reactionRate) {
                     PlayerInputState(specialPressed = true)
                 } else {
                     PlayerInputState(moveX = towardP1 * if (difficulty == Difficulty.HARD) 0.95f else 0.72f)
                 }
             }
-            dist > p2.fighter.attackReach -> {
+            dist > engageReach -> {
                 PlayerInputState(moveX = towardP1 * 0.78f)
             }
-            p1.action == ActionType.BLOCK && r < 0.42f * difficulty.reactionRate -> {
-                if (rng.nextBoolean()) {
+            p1.action == ActionType.BLOCK && r < (0.34f + profile.grabBias * 0.3f) * difficulty.reactionRate -> {
+                if (rng.nextFloat() < profile.grabBias) {
                     PlayerInputState(grabPressed = true)
                 } else {
                     PlayerInputState(crouchHeld = true, lightPressed = true)
                 }
             }
-            p2.isExReady && p2.stamina >= ActionType.EX_SPECIAL.staminaCost && difficulty != Difficulty.EASY && r < 0.20f -> {
+            p2.isExReady && p2.stamina >= ActionType.EX_SPECIAL.staminaCost && difficulty != Difficulty.EASY && r < profile.exBias -> {
                 PlayerInputState(exSpecialPressed = true)
             }
-            r < 0.48f * difficulty.reactionRate -> {
+            r < profile.rushLightBias * difficulty.reactionRate -> {
                 PlayerInputState(lightPressed = true)
             }
-            r < 0.72f * difficulty.reactionRate -> {
+            r < (profile.rushLightBias + 0.24f).coerceAtMost(0.86f) * difficulty.reactionRate -> {
                 PlayerInputState(heavyPressed = true)
             }
-            r < 0.85f * difficulty.reactionRate && p2.stamina >= 35f -> {
+            r < (profile.rushLightBias + 0.38f).coerceAtMost(0.95f) * difficulty.reactionRate && p2.stamina >= 35f -> {
                 PlayerInputState(specialPressed = true)
             }
             else -> {

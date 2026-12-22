@@ -11,7 +11,7 @@ import android.os.Process
 import android.util.Log
 
 private const val TAG = "GlTextureThread"
-private const val INITIAL_STARTUP_YIELD_MS = 16L
+private const val INITIAL_STARTUP_YIELD_MS = 120L
 private const val WARMUP_STAGE_YIELD_MS = 12L
 private const val TARGET_FRAME_MS = 16L
 
@@ -35,7 +35,7 @@ internal class GlTextureThread(
     private var exited = false
     private var shouldExit = false
     private var paused = false
-    private var renderActive = true
+    private var renderActive = false
 
     private var surfaceTexture: SurfaceTexture? = null
     private var surfaceWidth = 0

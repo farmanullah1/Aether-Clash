@@ -22,9 +22,7 @@ import com.google.firebase.ai.type.ImageConfig
 import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.ImageSize
 import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
-import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
@@ -34,13 +32,19 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -53,30 +57,20 @@ private const val MAX_UNDO_DEPTH = 2
 private const val PORTRAIT_THUMB_MAX_PX = 256
 private const val STAGE_THUMB_MAX_PX = 512
 private const val KEY_ART_THUMB_MAX_PX = 1024
+private const val POSTER_THUMB_MAX_PX = 320
+internal const val MAX_SAVED_POSTERS = 12
 private const val BUNDLED_INSPECT_MAX_PX = 1280
 private const val ART_DIR_NAME = "ai_art"
 private const val PORTRAIT_PREFIX = "portrait_"
 private const val STAGE_PREFIX = "stage_"
+private const val POSTER_PREFIX = "poster_"
 private const val POSTER_FILE_NAME = "poster_last.png"
 private const val KEY_ART_FILE_NAME = "key_art_main.png"
 
 internal const val FEATURED_ANDROID_CLASH_PROMPT =
     "A hyper-realistic, Unreal Engine 5 cinematic render of two humanoid combat androids locked in a fierce mid-air clash. One android is sleek and white with gold accents, emitting a glowing blue energy blade from its forearm. The other is a brutal, dark-chrome war machine with exposed hydraulic pistons and a glowing red visor, throwing a heavy punch. They collide in a ruined, neon-lit cyberpunk cityscape at night, with sparks flying and glass shattering. Dramatic volumetric lighting, ray-traced reflections on wet pavement, motion blur, 8K resolution, intricate mechanical details, photorealistic textures, intense atmosphere, dynamic action pose."
 
-private val ART_TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val ART_NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403|404)\\b")
 private val ART_SAFE_ID_REGEX = Regex("[^a-z0-9_]")
-private val ART_TRANSIENT_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded"
-)
 private val ART_BILLING_HINTS = listOf(
     "quota",
     "billing",
@@ -147,6 +141,37 @@ sealed interface ArtGenUiState {
     ) : ArtGenUiState
 }
 
+data class ArtStatusBanner(
+    val message: String,
+    val isWarning: Boolean = false
+)
+
+enum class PosterFilter(val label: String) {
+    ALL("ALL"),
+    S_RANK("S-RANK"),
+    ARCADE("ARCADE"),
+    SURVIVAL("SURVIVAL"),
+    VERSUS("VERSUS")
+}
+
+data class PosterMetadata(
+    val matchupLabel: String,
+    val p1Id: String,
+    val p2Id: String,
+    val mode: String,
+    val grade: String,
+    val savedAtMs: Long
+)
+
+data class PosterGalleryItem(
+    val id: String,
+    val fileName: String,
+    val savedAtMs: Long,
+    val label: String,
+    val thumbnail: Bitmap,
+    val metadata: PosterMetadata? = null
+)
+
 private data class GeneratedArtResult(
     val bitmap: Bitmap,
     val modelUsed: String
@@ -194,11 +219,24 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
     private val _customKeyArt = MutableStateFlow<Bitmap?>(null)
     val customKeyArt: StateFlow<Bitmap?> = _customKeyArt.asStateFlow()
 
-    private val _statusBanner = MutableStateFlow<String?>(null)
-    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+    private val _savedPosters = MutableStateFlow<List<PosterGalleryItem>>(emptyList())
+    val savedPosters: StateFlow<List<PosterGalleryItem>> = _savedPosters.asStateFlow()
+
+    private val _posterFilter = MutableStateFlow(PosterFilter.ALL)
+    val posterFilter: StateFlow<PosterFilter> = _posterFilter.asStateFlow()
+
+    val filteredPosters: StateFlow<List<PosterGalleryItem>> =
+        combine(_savedPosters, _posterFilter) { posters, filter ->
+            filterPosters(posters, filter)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _statusBanner = MutableStateFlow<ArtStatusBanner?>(null)
+    val statusBanner: StateFlow<ArtStatusBanner?> = _statusBanner.asStateFlow()
 
     private val undoStack = ArrayDeque<ArtGenUiState.Success>()
     private val inspectSeq = AtomicLong(0L)
+    private val lastPosterTimestampMs = AtomicLong(0L)
+    private var pendingPosterMetadata: PosterMetadata? = null
     private var activeJob: Job? = null
     private var shareJob: Job? = null
 
@@ -220,10 +258,87 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
                 decodeSampledBitmap(file, STAGE_THUMB_MAX_PX)?.let { stages[stage.id] = it }
             }
             val keyArt = decodeSampledBitmap(File(artDir, KEY_ART_FILE_NAME), KEY_ART_THUMB_MAX_PX)
+            val posters = loadPosterGallerySync()
             _fighterPortraits.value = portraits
             _stageArt.value = stages
             _customKeyArt.value = keyArt
+            _savedPosters.value = posters
         }
+    }
+
+    private fun listPosterFilesSorted(): List<File> {
+        if (!artDir.isDirectory) return emptyList()
+        return artDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && isPosterGalleryFile(it.name) }
+            ?.sortedWith(
+                compareByDescending<File> { parsePosterTimestampMs(it.name, it.lastModified()) }
+                    .thenByDescending { it.name }
+            )
+            ?: emptyList()
+    }
+
+    private fun loadPosterGallerySync(): List<PosterGalleryItem> {
+        val formatter = SimpleDateFormat("MMM d", Locale.US)
+        return listPosterFilesSorted().mapNotNull { file ->
+            val thumb = decodeSampledBitmap(file, POSTER_THUMB_MAX_PX) ?: return@mapNotNull null
+            val ts = parsePosterTimestampMs(file.name, file.lastModified())
+            val id = posterIdForFile(file.name)
+            val label = if (file.name == POSTER_FILE_NAME) {
+                "SAVED"
+            } else {
+                formatter.format(Date(ts)).uppercase(Locale.US)
+            }
+            val metadata = readPosterMetadataSync(artDir, file.name)
+            PosterGalleryItem(
+                id = id,
+                fileName = file.name,
+                savedAtMs = ts,
+                label = label,
+                thumbnail = thumb,
+                metadata = metadata
+            )
+        }
+    }
+
+    private fun prunePosterGallerySync() {
+        val sorted = listPosterFilesSorted()
+        if (sorted.size > MAX_SAVED_POSTERS) {
+            sorted.drop(MAX_SAVED_POSTERS).forEach { stale ->
+                runCatching { stale.delete() }
+                runCatching { File(artDir, posterMetadataFileName(stale.name)).delete() }
+            }
+        }
+    }
+
+    fun setPosterFilter(filter: PosterFilter) {
+        _posterFilter.value = filter
+    }
+
+    private fun resolveArtFile(mode: ArtMode, targetId: String): File {
+        if (mode != ArtMode.VICTORY_POSTER) {
+            return File(artDir, artFileName(mode, targetId))
+        }
+        if (targetId == "last") {
+            return listPosterFilesSorted().firstOrNull() ?: File(artDir, POSTER_FILE_NAME)
+        }
+        val clean = targetId.lowercase(Locale.US).replace(ART_SAFE_ID_REGEX, "")
+        val prefixed = if (clean.startsWith(POSTER_PREFIX)) clean else "$POSTER_PREFIX$clean"
+        return File(artDir, "$prefixed.png")
+    }
+
+    fun inspectPoster(item: PosterGalleryItem) {
+        val meta = item.metadata
+        val caption = if (meta != null) {
+            "${meta.matchupLabel} • GRADE ${meta.grade}"
+        } else {
+            "SAVED POSTER • ${item.label}"
+        }
+        inspectSavedArt(
+            mode = ArtMode.VICTORY_POSTER,
+            targetId = item.id,
+            caption = caption,
+            bundledDrawableRes = null
+        )
     }
 
     fun inspectSavedArt(
@@ -237,38 +352,48 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
         if (current is ArtGenUiState.Success && current.mode == mode && current.targetId == targetId) {
             return
         }
+        if (
+            mode == ArtMode.VICTORY_POSTER &&
+            targetId == "last" &&
+            current is ArtGenUiState.Success &&
+            current.mode == ArtMode.VICTORY_POSTER &&
+            (!current.isSaved || _savedPosters.value.any { it.id == current.targetId })
+        ) {
+            return
+        }
         _statusBanner.value = null
         undoStack.clear()
         val token = inspectSeq.incrementAndGet()
         val resources = getApplication<Application>().resources
         viewModelScope.launch {
             val resolved = withContext(Dispatchers.IO) {
-                val file = File(artDir, artFileName(mode, targetId))
+                val file = resolveArtFile(mode, targetId)
                 val saved = if (file.isFile && file.length() > 0L) {
                     decodeSampledBitmap(file, BUNDLED_INSPECT_MAX_PX)
                         ?: runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
                 } else {
                     null
                 }
+                val resolvedId = if (mode == ArtMode.VICTORY_POSTER) posterIdForFile(file.name) else targetId
                 when {
-                    saved != null -> Triple(saved, "SAVED ART", true)
+                    saved != null -> Triple(saved, "SAVED ART" to resolvedId, true)
                     bundledDrawableRes != null -> decodeSampledResource(
                         resources = resources,
                         resId = bundledDrawableRes,
                         maxDimensionPx = BUNDLED_INSPECT_MAX_PX
-                    )?.let { Triple(it, "BUNDLED PRESET", false) }
+                    )?.let { Triple(it, "BUNDLED PRESET" to targetId, false) }
                     else -> null
                 }
             }
             if (activeJob?.isActive == true || inspectSeq.get() != token) return@launch
             _uiState.value = if (resolved != null) {
-                val (loaded, label, isSaved) = resolved
+                val (loaded, labelAndId, isSaved) = resolved
                 ArtGenUiState.Success(
                     bitmap = loaded,
                     mode = mode,
-                    targetId = targetId,
+                    targetId = labelAndId.second,
                     caption = caption,
-                    modelLabel = label,
+                    modelLabel = labelAndId.first,
                     isSaved = isSaved,
                     canUndo = false,
                     isBundledPreset = !isSaved
@@ -342,6 +467,14 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
         val p1 = FighterCatalog.byId(telemetry.p1FighterId)
         val p2 = FighterCatalog.byId(telemetry.p2FighterId)
         val stage = StageCatalog.byId(telemetry.stageId)
+        pendingPosterMetadata = PosterMetadata(
+            matchupLabel = "${p1.name.uppercase(Locale.US)} VS ${p2.name.uppercase(Locale.US)}",
+            p1Id = p1.id,
+            p2Id = p2.id,
+            mode = telemetry.gameMode.name,
+            grade = matchGrade.uppercase(Locale.US),
+            savedAtMs = System.currentTimeMillis()
+        )
         val prompt = buildVictoryPosterPrompt(
             telemetry = telemetry,
             p1 = p1,
@@ -391,61 +524,134 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
     fun undoLastEdit() {
         if (activeJob?.isActive == true) return
         val previous = undoStack.removeLastOrNull() ?: return
-        _statusBanner.value = "Reverted to previous version."
+        _statusBanner.value = ArtStatusBanner("Reverted to previous version.")
         _uiState.value = previous.copy(canUndo = undoStack.isNotEmpty())
     }
 
-    fun saveCurrentArtToRoster() {
+    fun saveCurrentArtToRoster(metadata: PosterMetadata? = null) {
         val current = _uiState.value as? ArtGenUiState.Success ?: return
+        if (current.mode == ArtMode.VICTORY_POSTER && current.isSaved) {
+            _statusBanner.value = ArtStatusBanner("Poster already saved in gallery.")
+            return
+        }
+        val effectivePosterMeta = metadata ?: pendingPosterMetadata
         viewModelScope.launch {
-            val savedThumb = withContext(Dispatchers.IO) {
+            val savedResult = withContext(Dispatchers.IO) {
                 runCatching {
                     if (!artDir.exists()) artDir.mkdirs()
-                    val file = File(artDir, artFileName(current.mode, current.targetId))
-                    FileOutputStream(file).use { out ->
-                        current.bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
-                    }
-                    when (current.mode) {
-                        ArtMode.KEY_ART -> decodeSampledBitmap(file, KEY_ART_THUMB_MAX_PX)
-                        ArtMode.FIGHTER_PORTRAIT -> decodeSampledBitmap(file, PORTRAIT_THUMB_MAX_PX)
-                        ArtMode.ARENA_CONCEPT -> decodeSampledBitmap(file, STAGE_THUMB_MAX_PX)
-                        ArtMode.VICTORY_POSTER -> null
+                    if (current.mode == ArtMode.VICTORY_POSTER) {
+                        val now = System.currentTimeMillis()
+                        val ts = lastPosterTimestampMs.updateAndGet { prev -> if (now > prev) now else prev + 1L }
+                        val fileName = posterGalleryFileName(ts)
+                        val file = File(artDir, fileName)
+                        FileOutputStream(file).use { out ->
+                            current.bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                        }
+                        if (effectivePosterMeta != null) {
+                            writePosterMetadataSync(artDir, fileName, effectivePosterMeta.copy(savedAtMs = ts))
+                        }
+                        prunePosterGallerySync()
+                        val gallery = loadPosterGallerySync()
+                        Triple<Bitmap?, String, List<PosterGalleryItem>?>(null, posterIdForFile(fileName), gallery)
+                    } else {
+                        val file = File(artDir, artFileName(current.mode, current.targetId))
+                        FileOutputStream(file).use { out ->
+                            current.bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                        }
+                        val thumb = when (current.mode) {
+                            ArtMode.KEY_ART -> decodeSampledBitmap(file, KEY_ART_THUMB_MAX_PX)
+                            ArtMode.FIGHTER_PORTRAIT -> decodeSampledBitmap(file, PORTRAIT_THUMB_MAX_PX)
+                            ArtMode.ARENA_CONCEPT -> decodeSampledBitmap(file, STAGE_THUMB_MAX_PX)
+                            ArtMode.VICTORY_POSTER -> null
+                        }
+                        Triple<Bitmap?, String, List<PosterGalleryItem>?>(thumb, current.targetId, null)
                     }
                 }
             }
-            if (savedThumb.isSuccess) {
+            if (savedResult.isSuccess) {
+                val (thumb, savedTargetId, updatedGallery) = savedResult.getOrThrow()
                 when (current.mode) {
                     ArtMode.KEY_ART -> {
-                        _customKeyArt.value = savedThumb.getOrNull() ?: current.bitmap
-                        _statusBanner.value = "Equipped on splash, main menu, and VS banner."
+                        _customKeyArt.value = thumb ?: current.bitmap
+                        _statusBanner.value = ArtStatusBanner("Equipped on splash, main menu, and VS banner.")
                     }
                     ArtMode.FIGHTER_PORTRAIT -> {
                         val updated = _fighterPortraits.value.toMutableMap()
-                        updated[current.targetId] = savedThumb.getOrNull() ?: current.bitmap
+                        updated[current.targetId] = thumb ?: current.bitmap
                         _fighterPortraits.value = updated
-                        _statusBanner.value = "Equipped on fighter roster, showcase, and HUD."
+                        _statusBanner.value = ArtStatusBanner("Equipped on fighter roster, showcase, and HUD.")
                     }
                     ArtMode.ARENA_CONCEPT -> {
                         val updated = _stageArt.value.toMutableMap()
-                        updated[current.targetId] = savedThumb.getOrNull() ?: current.bitmap
+                        updated[current.targetId] = thumb ?: current.bitmap
                         _stageArt.value = updated
-                        _statusBanner.value = "Equipped on arena select card."
+                        _statusBanner.value = ArtStatusBanner("Equipped on arena select card.")
                     }
                     ArtMode.VICTORY_POSTER -> {
-                        _statusBanner.value = "Saved match poster locally."
+                        val gallery = updatedGallery.orEmpty()
+                        _savedPosters.value = gallery
+                        _statusBanner.value = ArtStatusBanner("Saved to poster gallery (${gallery.size}/$MAX_SAVED_POSTERS).")
                     }
                 }
                 val latest = _uiState.value
                 if (latest is ArtGenUiState.Success && latest.bitmap === current.bitmap) {
                     _uiState.value = latest.copy(
+                        targetId = savedTargetId,
                         isSaved = true,
                         isBundledPreset = false,
                         modelLabel = if (latest.isBundledPreset) "SAVED ART" else latest.modelLabel
                     )
                 }
             } else {
-                Log.e(TAG, "Failed saving generated artwork", savedThumb.exceptionOrNull())
-                _statusBanner.value = "Could not save artwork to device storage."
+                Log.e(TAG, "Failed saving generated artwork", savedResult.exceptionOrNull())
+                _statusBanner.value = ArtStatusBanner("Could not save artwork to device storage.", isWarning = true)
+            }
+        }
+    }
+
+    fun deletePoster(posterId: String) {
+        val token = inspectSeq.incrementAndGet()
+        val wasViewing = (_uiState.value as? ArtGenUiState.Success)?.let {
+            it.mode == ArtMode.VICTORY_POSTER && it.targetId == posterId
+        } == true
+        viewModelScope.launch {
+            val (gallery, nextPosterBitmap) = withContext(Dispatchers.IO) {
+                val targetFile = if (posterId == "last") {
+                    File(artDir, POSTER_FILE_NAME)
+                } else {
+                    resolveArtFile(ArtMode.VICTORY_POSTER, posterId)
+                }
+                runCatching { targetFile.delete() }
+                runCatching { File(artDir, posterMetadataFileName(targetFile.name)).delete() }
+                val refreshed = loadPosterGallerySync()
+                val replacement = if (wasViewing) {
+                    refreshed.firstOrNull()?.let { next ->
+                        decodeSampledBitmap(File(artDir, next.fileName), BUNDLED_INSPECT_MAX_PX)
+                            ?: next.thumbnail
+                    }
+                } else {
+                    null
+                }
+                refreshed to replacement
+            }
+            _savedPosters.value = gallery
+            _statusBanner.value = ArtStatusBanner("Deleted saved poster.")
+            if (wasViewing && inspectSeq.get() == token && activeJob?.isActive != true) {
+                val nextItem = gallery.firstOrNull()
+                _uiState.value = if (nextItem != null && nextPosterBitmap != null) {
+                    ArtGenUiState.Success(
+                        bitmap = nextPosterBitmap,
+                        mode = ArtMode.VICTORY_POSTER,
+                        targetId = nextItem.id,
+                        caption = "SAVED POSTER • ${nextItem.label}",
+                        modelLabel = "SAVED ART",
+                        isSaved = true,
+                        canUndo = false,
+                        isBundledPreset = false
+                    )
+                } else {
+                    ArtGenUiState.Idle
+                }
             }
         }
     }
@@ -455,6 +661,10 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
         targetId: String,
         @DrawableRes bundledDrawableRes: Int? = null
     ) {
+        if (mode == ArtMode.VICTORY_POSTER) {
+            deletePoster(targetId)
+            return
+        }
         val token = inspectSeq.incrementAndGet()
         val resources = getApplication<Application>().resources
         viewModelScope.launch {
@@ -469,23 +679,23 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
             when (mode) {
                 ArtMode.KEY_ART -> {
                     _customKeyArt.value = null
-                    _statusBanner.value = "Reverted to default Android Clash key art."
+                    _statusBanner.value = ArtStatusBanner("Reverted to default Android Clash key art.")
                 }
                 ArtMode.FIGHTER_PORTRAIT -> {
                     _fighterPortraits.value = _fighterPortraits.value - targetId
-                    _statusBanner.value = if (targetId in BundledArtCatalog.FEATURED_FIGHTER_IDS) {
-                        "Reverted to default fighter portrait."
-                    } else {
-                        "Reverted to default fighter emblem."
-                    }
+                    _statusBanner.value = ArtStatusBanner(
+                        if (BundledArtCatalog.fighterPortraitRes(targetId) != null) {
+                            "Reverted to default fighter portrait."
+                        } else {
+                            "Reverted to default fighter emblem."
+                        }
+                    )
                 }
                 ArtMode.ARENA_CONCEPT -> {
                     _stageArt.value = _stageArt.value - targetId
-                    _statusBanner.value = "Reverted to default arena backdrop."
+                    _statusBanner.value = ArtStatusBanner("Reverted to default arena backdrop.")
                 }
-                ArtMode.VICTORY_POSTER -> {
-                    _statusBanner.value = "Cleared saved match poster."
-                }
+                ArtMode.VICTORY_POSTER -> Unit
             }
             val current = _uiState.value
             if (current is ArtGenUiState.Success && current.mode == mode && current.targetId == targetId) {
@@ -510,7 +720,7 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
         if (job?.isActive == true) {
             job.cancel()
             activeJob = null
-            _statusBanner.value = "Generation canceled."
+            _statusBanner.value = ArtStatusBanner("Generation canceled.", isWarning = true)
             _uiState.value = ArtGenUiState.Idle
         }
     }
@@ -530,23 +740,17 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
             if (uri != null) {
                 onReady(uri, current.caption)
             } else {
-                _statusBanner.value = "Could not prepare artwork for sharing."
+                _statusBanner.value = ArtStatusBanner("Could not prepare artwork for sharing.", isWarning = true)
             }
         }
     }
 
-    fun showStatusMessage(message: String) {
-        _statusBanner.value = message
+    fun showStatusMessage(message: String, isWarning: Boolean = false) {
+        _statusBanner.value = ArtStatusBanner(message = message, isWarning = isWarning)
     }
 
     fun clearStatusBanner() {
         _statusBanner.value = null
-    }
-
-    fun clearError() {
-        if (_uiState.value is ArtGenUiState.Error) {
-            _uiState.value = ArtGenUiState.Idle
-        }
     }
 
     private fun runGeneration(
@@ -666,19 +870,24 @@ class ArtStudioViewModel(application: Application) : AndroidViewModel(applicatio
     }
 }
 
+internal fun computeInSampleSize(width: Int, height: Int, maxDimensionPx: Int): Int {
+    if (width <= 0 || height <= 0 || maxDimensionPx <= 0) return 1
+    var sampleSize = 1
+    while (width / sampleSize > maxDimensionPx || height / sampleSize > maxDimensionPx) {
+        sampleSize *= 2
+    }
+    return sampleSize
+}
+
 private fun decodeSampledBitmap(file: File, maxDimensionPx: Int): Bitmap? {
     if (!file.isFile || file.length() <= 0L) return null
     return runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sampleSize = 1
-        while (bounds.outWidth / sampleSize > maxDimensionPx * 2 ||
-            bounds.outHeight / sampleSize > maxDimensionPx * 2
-        ) {
-            sampleSize *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
         }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         BitmapFactory.decodeFile(file.absolutePath, opts)
     }.getOrNull()
 }
@@ -689,17 +898,15 @@ private fun decodeSampledResource(
     maxDimensionPx: Int
 ): Bitmap? {
     return runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(resources, resId, bounds)
-        var sampleSize = 1
-        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-            while (bounds.outWidth / sampleSize > maxDimensionPx * 2 ||
-                bounds.outHeight / sampleSize > maxDimensionPx * 2
-            ) {
-                sampleSize *= 2
-            }
+        val bounds = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+            inScaled = false
         }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeResource(resources, resId, bounds)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
+            inScaled = false
+        }
         BitmapFactory.decodeResource(resources, resId, opts)
     }.getOrNull()
 }
@@ -714,6 +921,79 @@ internal fun artFileName(mode: ArtMode, rawId: String): String {
     }
 }
 
+internal fun posterGalleryFileName(timestampMs: Long): String = "$POSTER_PREFIX$timestampMs.png"
+
+internal fun isPosterGalleryFile(fileName: String): Boolean =
+    fileName == POSTER_FILE_NAME || (fileName.startsWith(POSTER_PREFIX) && fileName.endsWith(".png"))
+
+internal fun parsePosterTimestampMs(fileName: String, fallbackLastModified: Long): Long {
+    if (fileName == POSTER_FILE_NAME) return fallbackLastModified
+    val digits = fileName.removePrefix(POSTER_PREFIX).removeSuffix(".png")
+    return digits.toLongOrNull() ?: fallbackLastModified
+}
+
+internal fun posterIdForFile(fileName: String): String =
+    if (fileName == POSTER_FILE_NAME) "last" else fileName.removeSuffix(".png")
+
+internal fun posterMetadataFileName(pngFileName: String): String =
+    pngFileName.removeSuffix(".png") + ".json"
+
+internal fun serializePosterMetadata(meta: PosterMetadata): String {
+    return JSONObject().apply {
+        put("matchupLabel", meta.matchupLabel)
+        put("p1Id", meta.p1Id)
+        put("p2Id", meta.p2Id)
+        put("mode", meta.mode)
+        put("grade", meta.grade)
+        put("savedAtMs", meta.savedAtMs)
+    }.toString()
+}
+
+internal fun parsePosterMetadata(raw: String): PosterMetadata? {
+    if (raw.isBlank()) return null
+    return runCatching {
+        val obj = JSONObject(raw)
+        val matchupLabel = obj.optString("matchupLabel").trim()
+        val mode = obj.optString("mode").trim()
+        val grade = obj.optString("grade").trim()
+        if (matchupLabel.isEmpty() || mode.isEmpty() || grade.isEmpty()) return null
+        PosterMetadata(
+            matchupLabel = matchupLabel,
+            p1Id = obj.optString("p1Id").trim(),
+            p2Id = obj.optString("p2Id").trim(),
+            mode = mode,
+            grade = grade,
+            savedAtMs = obj.optLong("savedAtMs", 0L)
+        )
+    }.getOrNull()
+}
+
+internal fun writePosterMetadataSync(dir: File, pngFileName: String, meta: PosterMetadata) {
+    if (!dir.exists()) dir.mkdirs()
+    val sidecar = File(dir, posterMetadataFileName(pngFileName))
+    sidecar.writeText(serializePosterMetadata(meta))
+}
+
+internal fun readPosterMetadataSync(dir: File, pngFileName: String): PosterMetadata? {
+    val sidecar = File(dir, posterMetadataFileName(pngFileName))
+    if (!sidecar.isFile || sidecar.length() <= 0L) return null
+    return runCatching { parsePosterMetadata(sidecar.readText()) }.getOrNull()
+}
+
+internal fun filterPosters(items: List<PosterGalleryItem>, filter: PosterFilter): List<PosterGalleryItem> {
+    if (filter == PosterFilter.ALL) return items
+    return items.filter { item ->
+        val meta = item.metadata ?: return@filter false
+        when (filter) {
+            PosterFilter.ALL -> true
+            PosterFilter.S_RANK -> meta.grade.equals("S", ignoreCase = true)
+            PosterFilter.ARCADE -> meta.mode.equals("ARCADE", ignoreCase = true)
+            PosterFilter.SURVIVAL -> meta.mode.equals("SURVIVAL", ignoreCase = true)
+            PosterFilter.VERSUS -> meta.mode.equals("VERSUS", ignoreCase = true)
+        }
+    }
+}
+
 internal fun rgbToHex(rgb: FloatArray): String {
     if (rgb.size < 3) return "#FFFFFF"
     val r = (rgb[0].coerceIn(0f, 1f) * 255f).roundToInt()
@@ -722,22 +1002,7 @@ internal fun rgbToHex(rgb: FloatArray): String {
     return String.format(Locale.US, "#%02X%02X%02X", r, g, b)
 }
 
-internal fun isTransientServerMessage(rawMessage: String?): Boolean {
-    val message = rawMessage.orEmpty().lowercase(Locale.US)
-    if ("app check" in message || ART_NON_TRANSIENT_HTTP_REGEX.containsMatchIn(message)) {
-        return false
-    }
-    return ART_TRANSIENT_HTTP_REGEX.containsMatchIn(message) ||
-        ART_TRANSIENT_PHRASES.any { it in message }
-}
-
-internal fun isTransientArtFailure(e: Exception): Boolean {
-    if (e is RequestTimeoutException || e is QuotaExceededException) return true
-    if (e is ServerException) {
-        return isTransientServerMessage(e.message)
-    }
-    return false
-}
+internal fun isTransientArtFailure(e: Exception): Boolean = isTransientAiFailure(e)
 
 internal fun buildFighterPortraitPrompt(
     fighter: FighterSpec,

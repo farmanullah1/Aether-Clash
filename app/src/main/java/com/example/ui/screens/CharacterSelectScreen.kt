@@ -2,14 +2,14 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,29 +31,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -66,20 +58,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ai.BundledArtCatalog
 import com.example.ai.ScoutingUiState
 import com.example.model.ActionType
@@ -87,11 +76,16 @@ import com.example.model.ComboTrialsCatalog
 import com.example.model.Difficulty
 import com.example.model.FighterCatalog
 import com.example.model.FighterRecord
-import com.example.model.FighterSilhouette
 import com.example.model.FighterSpec
 import com.example.model.GameMode
 import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.components.FighterSlotChip
 import com.example.ui.components.FrameDataSideSheet
+import com.example.ui.components.RosterFighterCard
+import com.example.ui.components.ScoutingModalCard
+import com.example.ui.components.StatMeter
+import com.example.ui.components.computeAdaptiveGridColumns
+import com.example.ui.components.menuFocusableCard
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
@@ -102,6 +96,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.accentColor
 
 @Composable
 fun CharacterSelectScreen(
@@ -109,7 +104,9 @@ fun CharacterSelectScreen(
     p1: FighterSpec,
     p2: FighterSpec,
     difficulty: Difficulty,
+    isP2Human: Boolean = false,
     records: Map<String, FighterRecord> = emptyMap(),
+    survivalPerFighterBest: Map<String, Int> = emptyMap(),
     clearedTrials: Set<String> = emptySet(),
     customPortraits: Map<String, Bitmap> = emptyMap(),
     previewAction: ActionType = ActionType.IDLE,
@@ -117,6 +114,7 @@ fun CharacterSelectScreen(
     onSelectP1: (FighterSpec) -> Unit,
     onSelectP2: (FighterSpec) -> Unit,
     onSwapFighters: () -> Unit = {},
+    onToggleP2Human: (Boolean) -> Unit = {},
     onChangeDifficulty: (Difficulty) -> Unit,
     onTurntableFocus: (FighterSpec) -> Unit,
     onRequestScouting: () -> Unit = {},
@@ -139,7 +137,14 @@ fun CharacterSelectScreen(
             onDismissScouting()
         }
     }
-    val isSelectingP2 = selectingP2 && gameMode != GameMode.ARCADE
+    val isSingleFighterMode = gameMode == GameMode.ARCADE || gameMode == GameMode.SURVIVAL
+    val effectiveP2Human = isP2Human && gameMode == GameMode.VERSUS
+    val isSelectingP2 = selectingP2 && !isSingleFighterMode
+    val p2RoleLabel = if (effectiveP2Human) {
+        stringResource(R.string.cs_slot_p2_human)
+    } else {
+        stringResource(R.string.cs_slot_cpu)
+    }
     val activeFighter = if (isSelectingP2) p2 else p1
     val activeRecord = records[activeFighter.id] ?: FighterRecord()
     val fighterTrials = ComboTrialsCatalog.trialsFor(activeFighter)
@@ -185,7 +190,7 @@ fun CharacterSelectScreen(
                     color = Color.White
                 )
                 Text(
-                    text = if (isSelectingP2) "Choosing Opponent (CPU)" else "Choosing Player 1",
+                    text = if (isSelectingP2) "Choosing Opponent ($p2RoleLabel)" else "Choosing Player 1",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSelectingP2) CrimsonStrike else AetherCyan
                 )
@@ -254,7 +259,7 @@ fun CharacterSelectScreen(
                         ) {
                             Text(
                                 text = if (clearedForFighter >= fighterTrials.size) "TRIALS 3/3 MASTERED" else "TRIALS $clearedForFighter/${fighterTrials.size}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = if (clearedForFighter >= fighterTrials.size) EmeraldGuard else SolarGold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -398,6 +403,7 @@ fun CharacterSelectScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 val panelMinHeight = maxHeight
+                val panelWidth = maxWidth
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -405,55 +411,55 @@ fun CharacterSelectScreen(
                         .heightIn(min = panelMinHeight),
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
                 ) {
-                // P1 vs P2 Toggle (row 1) + Difficulty (row 2) to avoid phone-landscape overflow
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // P1 vs P2 Toggle (row 1) + Versus opponent mode / Difficulty (row 2)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FighterSlotChip(
-                            label = "P1: ${p1.name}",
-                            selected = !isSelectingP2,
-                            accent = AetherCyan,
-                            tag = "slot_p1_chip",
-                            onClick = {
-                                selectingP2 = false
-                                onTurntableFocus(p1)
-                            }
-                        )
-                        if (gameMode != GameMode.ARCADE) {
-                            IconButton(
-                                onClick = {
-                                    onSwapFighters()
-                                    onTurntableFocus(if (isSelectingP2) p1 else p2)
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("char_select_swap_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SwapHoriz,
-                                    contentDescription = "Swap P1 and CPU fighters",
-                                    tint = AetherCyan
-                                )
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             FighterSlotChip(
-                                label = "CPU: ${p2.name}",
-                                selected = isSelectingP2,
-                                accent = CrimsonStrike,
-                                tag = "slot_p2_chip",
+                                label = "P1: ${p1.name}",
+                                selected = !isSelectingP2,
+                                accent = AetherCyan,
+                                tag = "slot_p1_chip",
                                 onClick = {
-                                    selectingP2 = true
-                                    onTurntableFocus(p2)
+                                    selectingP2 = false
+                                    onTurntableFocus(p1)
                                 }
                             )
-                        }
+                            if (!isSingleFighterMode) {
+                                IconButton(
+                                    onClick = {
+                                        onSwapFighters()
+                                        onTurntableFocus(if (isSelectingP2) p1 else p2)
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("char_select_swap_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SwapHoriz,
+                                        contentDescription = "Swap P1 and $p2RoleLabel fighters",
+                                        tint = AetherCyan
+                                    )
+                                }
+                                FighterSlotChip(
+                                    label = "$p2RoleLabel: ${p2.name}",
+                                    selected = isSelectingP2,
+                                    accent = CrimsonStrike,
+                                    tag = "slot_p2_chip",
+                                    onClick = {
+                                        selectingP2 = true
+                                        onTurntableFocus(p2)
+                                    }
+                                )
+                            }
                         Surface(
                             color = ObsidianElevated,
                             border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.65f)),
@@ -519,55 +525,133 @@ fun CharacterSelectScreen(
                         }
                     }
 
-                    if (gameMode != GameMode.TRAINING) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "AI",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextSecondary
-                            )
-                            Difficulty.entries.forEach { diff ->
-                                val selected = difficulty == diff
+                        if (gameMode == GameMode.VERSUS) {
+                            val cpuCd = stringResource(R.string.cs_opponent_toggle_cpu_cd)
+                            val p2Cd = stringResource(R.string.cs_opponent_toggle_p2_cd)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
-                                    color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianOutline),
-                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (!effectiveP2Human) AetherCyan.copy(alpha = 0.22f) else ObsidianElevated,
+                                    border = BorderStroke(1.dp, if (!effectiveP2Human) AetherCyan else ObsidianOutline),
+                                    shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("diff_${diff.name.lowercase()}")
-                                        .clickable { onChangeDifficulty(diff) }
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .menuFocusableCard(accent = AetherCyan, shape = MaterialTheme.shapes.small)
+                                        .semantics { contentDescription = cpuCd }
+                                        .testTag("versus_mode_cpu_button")
+                                        .clickable { onToggleP2Human(false) }
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 8.dp)
-                                    ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                                         Text(
-                                            text = diff.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) SolarGold else TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            text = stringResource(R.string.cs_opponent_cpu),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (!effectiveP2Human) AetherCyan else TextSecondary,
+                                            maxLines = 1
                                         )
+                                    }
+                                }
+                                Surface(
+                                    color = if (effectiveP2Human) CrimsonStrike.copy(alpha = 0.22f) else ObsidianElevated,
+                                    border = BorderStroke(1.dp, if (effectiveP2Human) CrimsonStrike else ObsidianOutline),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .menuFocusableCard(accent = CrimsonStrike, shape = MaterialTheme.shapes.small)
+                                        .semantics { contentDescription = p2Cd }
+                                        .testTag("versus_mode_p2_button")
+                                        .clickable { onToggleP2Human(true) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.cs_opponent_p2),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (effectiveP2Human) CrimsonStrike else TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (effectiveP2Human) {
+                                Surface(
+                                    color = CrimsonStrike.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.55f)),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("versus_p2_hint_chip")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.cs_p2_hint),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (gameMode != GameMode.TRAINING && !effectiveP2Human) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "AI",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextSecondary
+                                )
+                                Difficulty.entries.forEach { diff ->
+                                    val selected = difficulty == diff
+                                    Surface(
+                                        color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
+                                        border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianOutline),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(6.dp))
+                                            .testTag("diff_${diff.name.lowercase()}")
+                                            .clickable { onChangeDifficulty(diff) }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = diff.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selected) SolarGold else TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // 10-Fighter Roster: Featured 2-card Android Clash row above symmetrical 4x2 classic grid
+                // 10-Fighter Roster: Featured 2-card Android Clash row above adaptive classic grid (4 cols on wide landscape)
                 val featuredFighters = remember {
                     FighterCatalog.fighters.filter { it.id in BundledArtCatalog.FEATURED_FIGHTER_IDS }
                 }
                 val classicFighters = remember {
                     FighterCatalog.fighters.filter { it.id !in BundledArtCatalog.FEATURED_FIGHTER_IDS }
                 }
+                val rosterColumns = computeAdaptiveGridColumns(
+                    availableWidthDp = panelWidth.value,
+                    minCellWidthDp = 98f,
+                    spacingDp = 8f
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (featuredFighters.isNotEmpty()) {
                         Row(
@@ -578,7 +662,7 @@ fun CharacterSelectScreen(
                                 RosterFighterCard(
                                     fighter = f,
                                     isP1 = p1.id == f.id,
-                                    isP2 = gameMode != GameMode.ARCADE && p2.id == f.id,
+                                    isP2 = !isSingleFighterMode && p2.id == f.id,
                                     isActive = activeFighter.id == f.id,
                                     isFeatured = true,
                                     record = records[f.id],
@@ -588,12 +672,14 @@ fun CharacterSelectScreen(
                                         if (isSelectingP2) onSelectP2(f) else onSelectP1(f)
                                         onTurntableFocus(f)
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    p2BadgeLabel = p2RoleLabel,
+                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0
                                 )
                             }
                         }
                     }
-                    val rows = classicFighters.chunked(4)
+                    val rows = classicFighters.chunked(rosterColumns)
                     rows.forEach { rowFighters ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -603,7 +689,7 @@ fun CharacterSelectScreen(
                                 RosterFighterCard(
                                     fighter = f,
                                     isP1 = p1.id == f.id,
-                                    isP2 = gameMode != GameMode.ARCADE && p2.id == f.id,
+                                    isP2 = !isSingleFighterMode && p2.id == f.id,
                                     isActive = activeFighter.id == f.id,
                                     isFeatured = false,
                                     record = records[f.id],
@@ -613,8 +699,13 @@ fun CharacterSelectScreen(
                                         if (isSelectingP2) onSelectP2(f) else onSelectP1(f)
                                         onTurntableFocus(f)
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    p2BadgeLabel = p2RoleLabel,
+                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0
                                 )
+                            }
+                            repeat(rosterColumns - rowFighters.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -636,28 +727,28 @@ fun CharacterSelectScreen(
                 }
 
                 if (gameMode == GameMode.ARCADE) {
-                    val gauntlet = remember(p1.id) {
-                        val opponents = FighterCatalog.fighters.filter { it.id != p1.id && it.id != "drax" }
-                        val boss = FighterCatalog.byId(if (p1.id == "drax") "nyx" else "drax")
-                        listOf(opponents[0], opponents[1 % opponents.size], opponents[2 % opponents.size], boss)
+                    val bossLabel = remember(p1.id) {
+                        val bosses = listOf("TITAN", "DRAX", "NYX").filter { it.lowercase() != p1.id }
+                        "BOSS: ${bosses.joinToString("/")}"
                     }
+                    val slots = listOf("1. RANDOM", "2. RANDOM", "3. RANDOM", bossLabel)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        gauntlet.forEachIndexed { idx, foe ->
-                            val isBoss = idx == gauntlet.lastIndex
+                        slots.forEachIndexed { idx, label ->
+                            val isBoss = idx == slots.lastIndex
                             Surface(
                                 color = if (isBoss) SolarGold.copy(alpha = 0.16f) else ObsidianElevated,
                                 border = BorderStroke(1.dp, if (isBoss) SolarGold.copy(alpha = 0.7f) else ObsidianOutline),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(if (isBoss) 1.35f else 1f)
                             ) {
                                 Text(
-                                    text = if (isBoss) "BOSS: ${foe.name}" else "${idx + 1}. ${foe.name}",
+                                    text = label,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = if (isBoss) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = if (isBoss) SolarGold else TextSecondary,
@@ -674,10 +765,10 @@ fun CharacterSelectScreen(
                 Button(
                     onClick = onProceed,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AetherCyan,
+                        containerColor = if (gameMode == GameMode.SURVIVAL) EmeraldGuard else AetherCyan,
                         contentColor = ObsidianVoid
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -686,7 +777,11 @@ fun CharacterSelectScreen(
                     Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (gameMode == GameMode.ARCADE) "START ARCADE GAUNTLET" else "SELECT ARENA",
+                        text = when (gameMode) {
+                            GameMode.ARCADE -> "START ARCADE GAUNTLET"
+                            GameMode.SURVIVAL -> stringResource(R.string.mode_survival_start)
+                            GameMode.VERSUS, GameMode.TRAINING -> "SELECT ARENA"
+                        },
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -723,421 +818,3 @@ fun CharacterSelectScreen(
     }
 }
 
-@Composable
-private fun RosterFighterCard(
-    fighter: FighterSpec,
-    isP1: Boolean,
-    isP2: Boolean,
-    isActive: Boolean,
-    isFeatured: Boolean,
-    record: FighterRecord?,
-    clearedTrials: Set<String>,
-    customPortraits: Map<String, Bitmap>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val borderColor = when {
-        isP1 && isP2 -> SolarGold
-        isP1 -> AetherCyan
-        isP2 -> CrimsonStrike
-        isFeatured -> SolarGold.copy(alpha = 0.52f)
-        else -> ObsidianOutline
-    }
-    Surface(
-        color = if (isActive) fighter.accentColor.copy(alpha = 0.22f) else ObsidianElevated,
-        border = BorderStroke(if (isP1 || isP2) 2.dp else 1.dp, borderColor),
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier
-            .height(if (isFeatured) 64.dp else 56.dp)
-            .testTag("fighter_card_${fighter.id}")
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            fighter.accentColor.copy(alpha = if (isFeatured) 0.24f else 0.16f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (isFeatured) 10.dp else 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FighterPortraitVisual(
-                    fighter = fighter,
-                    customPortraits = customPortraits,
-                    size = if (isFeatured) 42.dp else 30.dp,
-                    borderWidth = if (isFeatured) 1.5.dp else 1.dp
-                )
-                Spacer(modifier = Modifier.width(if (isFeatured) 8.dp else 6.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = fighter.name,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = if (isFeatured) FontWeight.Bold else FontWeight.SemiBold
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (isFeatured) {
-                            Surface(
-                                color = SolarGold.copy(alpha = 0.20f),
-                                border = BorderStroke(0.75.dp, SolarGold),
-                                shape = RoundedCornerShape(4.dp)
-                            ) {
-                                Text(
-                                    text = "NEW",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = SolarGold,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                        val fTrials = ComboTrialsCatalog.trialsFor(fighter)
-                        if (fTrials.all { it.id in clearedTrials }) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = "All trials mastered",
-                                tint = SolarGold,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (isFeatured) "${fighter.style} • ${fighter.signatureSpecialName}" else fighter.style,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = fighter.accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (record != null && (record.wins > 0 || record.losses > 0)) {
-                        Text(
-                            text = "${record.wins}W-${record.losses}L",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = TextSecondary,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-            if (isP1 || isP2) {
-                val tagText = when {
-                    isP1 && isP2 -> "1/2"
-                    isP1 -> "P1"
-                    else -> "CPU"
-                }
-                Surface(
-                    color = borderColor,
-                    shape = RoundedCornerShape(bottomStart = 6.dp),
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
-                    Text(
-                        text = tagText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
-                        color = if (isP1) ObsidianVoid else Color.White,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun FighterPortraitEmblem(
-    fighter: FighterSpec,
-    modifier: Modifier = Modifier
-) {
-    val primary = Color(fighter.primaryOutfitRgb[0], fighter.primaryOutfitRgb[1], fighter.primaryOutfitRgb[2])
-    val energy = Color(fighter.energyRgb[0], fighter.energyRgb[1], fighter.energyRgb[2])
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val c = Offset(w * 0.5f, h * 0.5f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(energy.copy(alpha = 0.45f), primary.copy(alpha = 0.9f)),
-                center = c,
-                radius = w * 0.5f
-            ),
-            radius = w * 0.46f,
-            center = c
-        )
-        drawCircle(
-            color = fighter.accentColor,
-            radius = w * 0.46f,
-            center = c,
-            style = Stroke(width = w * 0.08f)
-        )
-        when (fighter.silhouette) {
-            FighterSilhouette.KARATE_GI -> {
-                // Lightning bolt motif
-                val p = Path().apply {
-                    moveTo(w * 0.56f, h * 0.22f)
-                    lineTo(w * 0.36f, h * 0.52f)
-                    lineTo(w * 0.52f, h * 0.52f)
-                    lineTo(w * 0.42f, h * 0.78f)
-                    lineTo(w * 0.66f, h * 0.46f)
-                    lineTo(w * 0.50f, h * 0.46f)
-                    close()
-                }
-                drawPath(p, color = energy)
-            }
-            FighterSilhouette.MUAY_THAI -> {
-                // Crossed knee/elbow chevron
-                drawLine(fighter.accentColor, Offset(w * 0.28f, h * 0.30f), Offset(w * 0.72f, h * 0.70f), strokeWidth = w * 0.10f)
-                drawLine(energy, Offset(w * 0.72f, h * 0.30f), Offset(w * 0.28f, h * 0.70f), strokeWidth = w * 0.10f)
-            }
-            FighterSilhouette.ARMORED_WRESTLER -> {
-                // Heavy octagon armor crest
-                drawRect(fighter.accentColor, topLeft = Offset(w * 0.26f, h * 0.28f), size = Size(w * 0.48f, h * 0.44f), style = Stroke(w * 0.10f))
-                drawCircle(energy, radius = w * 0.12f, center = c)
-            }
-            FighterSilhouette.CYBER_NINJA -> {
-                // Dual shuriken blades
-                val p = Path().apply {
-                    moveTo(w * 0.50f, h * 0.20f)
-                    lineTo(w * 0.62f, h * 0.50f)
-                    lineTo(w * 0.50f, h * 0.80f)
-                    lineTo(w * 0.38f, h * 0.50f)
-                    close()
-                }
-                drawPath(p, color = energy)
-            }
-            FighterSilhouette.BARE_BOXER -> {
-                // Championship glove fist block
-                drawRoundRect(fighter.accentColor, topLeft = Offset(w * 0.28f, h * 0.30f), size = Size(w * 0.44f, h * 0.40f))
-            }
-            FighterSilhouette.TAEKWONDO_DOBOK -> {
-                // Crescent kick arc
-                drawArc(energy, startAngle = -35f, sweepAngle = 210f, useCenter = false, style = Stroke(w * 0.11f))
-            }
-            FighterSilhouette.TRIBAL_MMA -> {
-                // Triple claw slashes
-                drawLine(energy, Offset(w * 0.28f, h * 0.68f), Offset(w * 0.46f, h * 0.26f), strokeWidth = w * 0.08f)
-                drawLine(energy, Offset(w * 0.44f, h * 0.72f), Offset(w * 0.60f, h * 0.26f), strokeWidth = w * 0.08f)
-                drawLine(energy, Offset(w * 0.58f, h * 0.72f), Offset(w * 0.74f, h * 0.30f), strokeWidth = w * 0.08f)
-            }
-            FighterSilhouette.MECH_BRAWLER -> {
-                // Cyber visor bar
-                drawRect(energy, topLeft = Offset(w * 0.22f, h * 0.42f), size = Size(w * 0.56f, h * 0.16f))
-            }
-            FighterSilhouette.BLADE_ANDROID -> {
-                // Sleek diagonal energy blade & gold diamond emitter
-                drawLine(energy, Offset(w * 0.26f, h * 0.72f), Offset(w * 0.76f, h * 0.22f), strokeWidth = w * 0.11f)
-                drawLine(Color.White, Offset(w * 0.30f, h * 0.68f), Offset(w * 0.74f, h * 0.24f), strokeWidth = w * 0.04f)
-                drawCircle(SolarGold, radius = w * 0.09f, center = Offset(w * 0.32f, h * 0.66f))
-            }
-            FighterSilhouette.WAR_MACHINE -> {
-                // Heavy glowing red visor slit flanked by hydraulic ticks
-                drawRect(energy, topLeft = Offset(w * 0.20f, h * 0.43f), size = Size(w * 0.60f, h * 0.14f))
-                drawLine(Color(0xFFC2CCD9), Offset(w * 0.24f, h * 0.28f), Offset(w * 0.24f, h * 0.72f), strokeWidth = w * 0.07f)
-                drawLine(Color(0xFFC2CCD9), Offset(w * 0.76f, h * 0.28f), Offset(w * 0.76f, h * 0.72f), strokeWidth = w * 0.07f)
-            }
-        }
-    }
-}
-
-@Composable
-fun ScoutingModalCard(
-    title: String,
-    scoutingState: ScoutingUiState,
-    onRetry: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.72f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, AetherCyan),
-            shape = RoundedCornerShape(14.dp),
-            modifier = modifier
-                .fillMaxWidth(0.68f)
-                .fillMaxHeight(0.72f)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = AetherCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("scout_close_button")
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close scouting briefing", tint = Color.White)
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(ObsidianElevated, RoundedCornerShape(10.dp))
-                        .padding(12.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    when (scoutingState) {
-                        is ScoutingUiState.Idle, is ScoutingUiState.Loading -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CircularProgressIndicator(color = AetherCyan, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text(
-                                    text = "Scouting matchup frame data & arena physics...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-                        is ScoutingUiState.Streaming -> {
-                            Text(
-                                text = scoutingState.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
-                        }
-                        is ScoutingUiState.Success -> {
-                            Text(
-                                text = scoutingState.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
-                        }
-                        is ScoutingUiState.Error -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = scoutingState.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = CrimsonStrike
-                                )
-                                OutlinedButton(
-                                    onClick = onRetry,
-                                    border = BorderStroke(1.dp, CrimsonStrike)
-                                ) {
-                                    Text("RETRY SCOUT", style = MaterialTheme.typography.labelSmall, color = CrimsonStrike)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FighterSlotChip(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = if (selected) accent.copy(alpha = 0.22f) else ObsidianElevated,
-        border = BorderStroke(1.dp, if (selected) accent else ObsidianOutline),
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .minimumInteractiveComponentSize()
-            .testTag(tag)
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) accent else TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatMeter(label: String, value: Int, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            modifier = Modifier.width(54.dp)
-        )
-        LinearProgressIndicator(
-            progress = { (value / 10f).coerceIn(0f, 1f) },
-            color = color,
-            trackColor = ObsidianElevated,
-            modifier = Modifier
-                .weight(1f)
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp))
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "$value",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White
-        )
-    }
-}

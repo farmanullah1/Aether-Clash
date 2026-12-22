@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hexagonal arena crest centered inside the 66dp adaptive-icon safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,26L78,40L78,68L54,82L30,68L30,40Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="miter" />
+    <!-- Central Aether clash lightning-blade bolt -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,33L40,56L52,56L48,75L68,52L56,52Z" />
+</vector>

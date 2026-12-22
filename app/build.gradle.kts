@@ -1,9 +1,18 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Base64
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
@@ -43,7 +52,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -108,15 +118,11 @@ dependencies {
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
-
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.firebase.firestore)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
@@ -132,13 +138,60 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
-  androidTestImplementation(platform(libs.androidx.compose.bom))
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  androidTestImplementation(libs.androidx.espresso.core)
-  androidTestImplementation(libs.androidx.junit)
-  androidTestImplementation(libs.androidx.runner)
+  // androidTestImplementation(platform(libs.androidx.compose.bom))
+  // androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  // androidTestImplementation(libs.androidx.espresso.core)
+  // androidTestImplementation(libs.androidx.junit)
+  // androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+@DisableCachingByDefault(because = "Decodes root debug.keystore locally only when absent")
+abstract class DecodeDebugKeystoreTask : DefaultTask() {
+  @get:Optional
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val encodedKeystore: RegularFileProperty
+
+  @get:OutputFile
+  abstract val decodedKeystore: RegularFileProperty
+
+  @TaskAction
+  fun decode() {
+    val output = decodedKeystore.get().asFile
+    if (output.exists()) return
+    val input = encodedKeystore.orNull?.asFile ?: return
+    if (!input.isFile) return
+    val bytes = Base64.getMimeDecoder().decode(input.readBytes())
+    output.parentFile?.mkdirs()
+    output.writeBytes(bytes)
+  }
+}
+
+val decodeDebugKeystore = tasks.register<DecodeDebugKeystoreTask>("decodeDebugKeystore") {
+  group = "build setup"
+  description = "Decodes root debug.keystore.base64 into debug.keystore when absent."
+  encodedKeystore.set(layout.projectDirectory.file("../debug.keystore.base64"))
+  decodedKeystore.set(layout.projectDirectory.file("../debug.keystore"))
+  onlyIf("debug.keystore is absent and debug.keystore.base64 exists") { task ->
+    val decodeTask = task as DecodeDebugKeystoreTask
+    val outputMissing = !decodeTask.decodedKeystore.get().asFile.exists()
+    val inputPresent = decodeTask.encodedKeystore.orNull?.asFile?.isFile == true
+    outputMissing && inputPresent
+  }
+}
+
+tasks.matching {
+  it.name in setOf(
+    "preDebugBuild",
+    "validateSigningDebug",
+    "packageDebug",
+    "validateSigningDebugAndroidTest",
+    "packageDebugAndroidTest"
+  )
+}.configureEach {
+  dependsOn(decodeDebugKeystore)
 }

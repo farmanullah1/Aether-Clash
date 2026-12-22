@@ -3,6 +3,7 @@ package com.example.gl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import com.example.model.AmbientParticleType
+import com.example.model.ColorblindPaletteId
 import com.example.model.CombatBox
 import com.example.model.CombatBoxKind
 import com.example.model.StageSpec
@@ -27,6 +28,9 @@ class ArenaRenderer3D(
     private val modelMat = FloatArray(16)
     private val mvpMat = FloatArray(16)
     private val normalMat = FloatArray(9)
+
+    @Volatile
+    var colorblindPalette: ColorblindPaletteId = ColorblindPaletteId.STANDARD
 
     // Object pool for ambient stage particles + hit sparks & dust puffs
     private val maxAmbient = 140
@@ -781,16 +785,20 @@ class ArenaRenderer3D(
             Matrix.multiplyMM(mvpMat, 0, vp, 0, modelMat, 0)
             GLES30.glUniformMatrix4fv(debugBoxShader.uMvpLoc, 1, false, mvpMat, 0)
 
+            val palette = colorblindPalette
             val r: Float
             val g: Float
             val bl: Float
-            when (b.kind) {
-                CombatBoxKind.HURTBOX -> { r = 0.12f; g = 0.94f; bl = 0.46f }
-                CombatBoxKind.HITBOX -> { r = 1.0f; g = 0.18f; bl = 0.24f }
-                CombatBoxKind.STARTUP -> { r = 1.0f; g = 0.78f; bl = 0.14f }
-                CombatBoxKind.INVULNERABLE -> { r = 0.20f; g = 0.88f; bl = 1.0f }
-                CombatBoxKind.THROW -> { r = 0.96f; g = 0.30f; bl = 1.0f }
+            val hex = when (b.kind) {
+                CombatBoxKind.HURTBOX -> palette.hurtboxHex
+                CombatBoxKind.HITBOX -> palette.hitboxHex
+                CombatBoxKind.STARTUP -> palette.startupHex
+                CombatBoxKind.INVULNERABLE -> 0xFF38BDF8L
+                CombatBoxKind.THROW -> 0xFFF472B6L
             }
+            r = ((hex shr 16) and 0xFF) / 255f
+            g = ((hex shr 8) and 0xFF) / 255f
+            bl = (hex and 0xFF) / 255f
 
             GLES30.glUniform4f(debugBoxShader.uColorLoc, r, g, bl, 0.18f)
             meshes.box.draw()

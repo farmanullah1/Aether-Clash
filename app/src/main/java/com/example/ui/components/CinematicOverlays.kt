@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,19 +65,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ai.BundledArtCatalog
+import com.example.model.Difficulty
 import com.example.model.FighterSpec
 import com.example.model.GameMode
 import com.example.model.StageSpec
-import com.example.ui.screens.FighterPortraitEmblem
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.accentColor
+import com.example.ui.theme.badgeColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -304,6 +309,10 @@ fun VsClashBannerOverlay(
     arcadeStageIndex: Int,
     customKeyArt: Bitmap?,
     customPortraits: Map<String, Bitmap>,
+    survivalWave: Int = 1,
+    isP2Human: Boolean = false,
+    survivalDifficulty: Difficulty = Difficulty.NORMAL,
+    survivalTierEscalated: Boolean = false,
     onFinished: () -> Unit
 ) {
     var completed by remember { mutableStateOf(false) }
@@ -444,16 +453,23 @@ fun VsClashBannerOverlay(
                         )
                     }
                 }
-                val modeText = if (gameMode == GameMode.ARCADE) {
-                    val stageNum = (arcadeStageIndex + 1).coerceIn(1, 4)
-                    if (stageNum == 4) "ARCADE • FINAL BOSS (4/4)" else "ARCADE • STAGE $stageNum/4"
-                } else {
-                    gameMode.label.uppercase()
+                val modeText = when (gameMode) {
+                    GameMode.ARCADE -> {
+                        val stageNum = (arcadeStageIndex + 1).coerceIn(1, 4)
+                        if (stageNum == 4) "ARCADE • FINAL BOSS (4/4)" else "ARCADE • STAGE $stageNum/4"
+                    }
+                    GameMode.SURVIVAL -> stringResource(
+                        R.string.vs_banner_survival_tier,
+                        survivalWave,
+                        survivalDifficulty.label.uppercase()
+                    )
+                    else -> gameMode.label.uppercase()
                 }
+                val isSurvival = gameMode == GameMode.SURVIVAL
                 Surface(
                     color = ObsidianSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, ObsidianOutline),
-                    shape = RoundedCornerShape(6.dp)
+                    border = BorderStroke(1.dp, if (isSurvival) EmeraldGuard else ObsidianOutline),
+                    shape = MaterialTheme.shapes.small
                 ) {
                     Text(
                         text = modeText,
@@ -461,9 +477,31 @@ fun VsClashBannerOverlay(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = Color.White,
+                        color = if (isSurvival) EmeraldGuard else Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                }
+                if (isSurvival && survivalTierEscalated) {
+                    Surface(
+                        color = SolarGold.copy(alpha = 0.24f),
+                        border = BorderStroke(1.dp, SolarGold),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("vs_banner_tier_up_badge")
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.vs_banner_survival_tier_up,
+                                survivalDifficulty.label.uppercase()
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.2.sp
+                            ),
+                            color = SolarGold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -531,7 +569,11 @@ fun VsClashBannerOverlay(
 
                 VsFighterBannerCard(
                     fighter = p2,
-                    slotLabel = if (gameMode == GameMode.TRAINING) "DUMMY" else "CPU",
+                    slotLabel = when {
+                        gameMode == GameMode.TRAINING -> "DUMMY"
+                        isP2Human -> "PLAYER 2"
+                        else -> "CPU"
+                    },
                     accent = CrimsonStrike,
                     alignEnd = true,
                     customPortraits = customPortraits,

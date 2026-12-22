@@ -1,11 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?><!--
+   Cloud backup and device transfer rules for devices running API 31+.
+   SharedPreferences are omitted because Android backup XML does not support '*' wildcards
+   for excluding dynamic com.google.firebase.appcheck.debug.store.* files.
+   All player settings and progress live in DataStore.
+-->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="sharedpref" path="." />
         <include domain="file" path="datastore/" />
     </cloud-backup>
     <device-transfer>
-        <include domain="sharedpref" path="." />
         <include domain="file" path="datastore/" />
     </device-transfer>
 </data-extraction-rules>

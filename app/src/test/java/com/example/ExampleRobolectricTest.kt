@@ -18,6 +18,7 @@ import com.example.data.PlayerPrefsRepository
 import com.example.gl.CombatGLSurfaceView
 import com.example.model.ArcadeProgress
 import com.example.model.Difficulty
+import com.example.model.FighterCatalog
 import com.example.model.GameMode
 import com.example.model.GameSettings
 import com.example.model.GraphicsQuality
@@ -474,11 +475,20 @@ class ExampleRobolectricTest {
     assertEquals(0, vm.arcadeStageIndex.value)
 
     assertNotNull(BundledArtCatalog.bundledArtRes(ArtMode.KEY_ART, "main"))
-    assertNotNull(BundledArtCatalog.bundledArtRes(ArtMode.FIGHTER_PORTRAIT, "seraph"))
-    assertNotNull(BundledArtCatalog.bundledArtRes(ArtMode.FIGHTER_PORTRAIT, "titan"))
-    assertNotNull(BundledArtCatalog.bundledArtRes(ArtMode.ARENA_CONCEPT, "ruined_sector"))
-    assertNull(BundledArtCatalog.bundledArtRes(ArtMode.FIGHTER_PORTRAIT, "kaelen"))
-    assertNull(BundledArtCatalog.bundledArtRes(ArtMode.ARENA_CONCEPT, "neon_rooftop"))
+    FighterCatalog.fighters.forEach { fighter ->
+      assertNotNull(
+        "Expected bundled portrait for ${fighter.id}",
+        BundledArtCatalog.bundledArtRes(ArtMode.FIGHTER_PORTRAIT, fighter.id)
+      )
+    }
+    StageCatalog.stages.forEach { stage ->
+      assertNotNull(
+        "Expected bundled backdrop for ${stage.id}",
+        BundledArtCatalog.bundledArtRes(ArtMode.ARENA_CONCEPT, stage.id)
+      )
+    }
+    assertNull(BundledArtCatalog.bundledArtRes(ArtMode.FIGHTER_PORTRAIT, "unknown_fighter"))
+    assertNull(BundledArtCatalog.bundledArtRes(ArtMode.ARENA_CONCEPT, "unknown_stage"))
     assertNull(BundledArtCatalog.bundledArtRes(ArtMode.VICTORY_POSTER, "last"))
   }
 

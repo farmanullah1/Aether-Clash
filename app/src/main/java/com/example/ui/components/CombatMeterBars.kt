@@ -59,6 +59,7 @@ import com.example.model.MatchPhase
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
+import com.example.ui.theme.LocalCombatColors
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
@@ -100,9 +101,11 @@ fun FighterStatusBar(
     ultScale: Float,
     frameTick: Long,
     modifier: Modifier = Modifier,
-    customPortraits: Map<String, Bitmap> = emptyMap()
+    customPortraits: Map<String, Bitmap> = emptyMap(),
+    roundsToWin: Int = 2
 ) {
-    val barColor = if (isLeft) AetherCyan else CrimsonStrike
+    val combatColors = LocalCombatColors.current
+    val barColor = if (isLeft) combatColors.p1Bar else combatColors.p2Bar
     val barShape = if (isLeft) LeftSkewedBarShape else RightSkewedBarShape
     val lowGuardWarning = state.guardMeter < 35f && state.action != ActionType.GUARD_BREAK
     val guardShakeX = if (lowGuardWarning && state.action == ActionType.BLOCK) {
@@ -175,9 +178,9 @@ fun FighterStatusBar(
                             maxLines = 1
                         )
                     }
-                    RoundPips(wins = state.roundsWon, accent = SolarGold)
+                    RoundPips(wins = state.roundsWon, accent = SolarGold, roundsToWin = roundsToWin)
                 } else {
-                    RoundPips(wins = state.roundsWon, accent = SolarGold)
+                    RoundPips(wins = state.roundsWon, accent = SolarGold, roundsToWin = roundsToWin)
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -268,9 +271,9 @@ fun FighterStatusBar(
                     .background(ObsidianVoid.copy(alpha = 0.86f))
             ) {
                 val meterColor = when {
-                    state.isUltimateReady -> SolarGold
+                    state.isUltimateReady -> combatColors.meter
                     state.isExReady -> SkyGuard
-                    else -> AetherCyan.copy(alpha = 0.65f)
+                    else -> combatColors.p1Bar.copy(alpha = 0.65f)
                 }
                 Box(
                     modifier = Modifier
@@ -346,14 +349,14 @@ fun FighterStatusBar(
         } else if (state.isBurstReady) {
             Text(
                 text = "EX & BURST READY",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = AetherCyan,
                 modifier = Modifier.padding(top = 1.dp)
             )
         } else if (state.isExReady) {
             Text(
                 text = "EX READY",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = AetherCyan,
                 modifier = Modifier.padding(top = 1.dp)
             )
@@ -375,9 +378,9 @@ fun FighterStatusBar(
 }
 
 @Composable
-fun RoundPips(wins: Int, accent: Color) {
+fun RoundPips(wins: Int, accent: Color, roundsToWin: Int = 2) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (i in 0 until 2) {
+        for (i in 0 until roundsToWin.coerceAtLeast(1)) {
             Box(
                 modifier = Modifier
                     .size(10.dp)

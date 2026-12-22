@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,12 +28,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,21 +47,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.CombatFrameDataCatalog
 import com.example.model.ComboTrialState
 import com.example.model.FighterSpec
 import com.example.model.InputHistoryEntry
 import com.example.model.TrainingDummyPreset
+import com.example.model.TrainingRecorderMode
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
@@ -68,12 +85,22 @@ fun TrainingHudBar(
     showHitboxes: Boolean,
     lastFrameAdvantage: Int,
     lastHitDamage: Float,
-    comboDamage: Float = 0f,
     onPresetChange: (TrainingDummyPreset) -> Unit,
     onToggleHitboxes: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    comboDamage: Float = 0f,
     onResetTraining: () -> Unit = {},
     onOpenFrameData: () -> Unit = {},
-    modifier: Modifier = Modifier
+    recorderMode: TrainingRecorderMode = TrainingRecorderMode.IDLE,
+    recordedFrames: Int = 0,
+    recordElapsedFrames: Int = 0,
+    onToggleRecord: () -> Unit = {},
+    onTogglePlayback: () -> Unit = {},
+    activeSlot: Int = 0,
+    slotFrameCounts: List<Int> = listOf(0, 0, 0),
+    isRandomPlayback: Boolean = false,
+    onSelectSlot: (Int) -> Unit = {},
+    onToggleRandomPlayback: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
@@ -133,6 +160,203 @@ fun TrainingHudBar(
                     text = "FRAMES",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     color = AetherCyan
+                )
+            }
+        }
+        // 3-slot recording selector chips (1 / 2 / 3)
+        repeat(3) { slotIdx ->
+            val selected = slotIdx == activeSlot
+            val filled = (slotFrameCounts.getOrNull(slotIdx) ?: 0) > 0
+            val cd = if (filled) {
+                stringResource(R.string.training_slot_filled_cd, slotIdx + 1)
+            } else {
+                stringResource(R.string.training_slot_cd, slotIdx + 1)
+            }
+            Surface(
+                color = if (selected) SolarGold.copy(alpha = 0.24f) else ObsidianElevated.copy(alpha = 0.85f),
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = when {
+                        selected -> SolarGold
+                        filled -> AetherCyan.copy(alpha = 0.65f)
+                        else -> ObsidianOutline
+                    }
+                ),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .semantics { contentDescription = cd }
+                    .testTag("training_slot_${slotIdx + 1}_button")
+                    .clickable { onSelectSlot(slotIdx) }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.training_slot_label, slotIdx + 1),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (selected) SolarGold else if (filled) Color.White else TextSecondary
+                    )
+                    if (filled) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) SolarGold else AetherCyan)
+                        )
+                    }
+                }
+            }
+        }
+        val isRecording = recorderMode == TrainingRecorderMode.RECORDING
+        val isPlaying = recorderMode == TrainingRecorderMode.PLAYING
+        val hasAnySlot = slotFrameCounts.any { it > 0 } || recordedFrames > 0
+        val canPlay = recordedFrames > 0 || isPlaying
+        val recPulseAlpha = if (isRecording) {
+            val transition = rememberInfiniteTransition(label = "training_rec_pulse")
+            val animated by transition.animateFloat(
+                initialValue = 0.45f,
+                targetValue = 1.0f,
+                animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+                label = "training_rec_alpha"
+            )
+            animated
+        } else {
+            1f
+        }
+        Surface(
+            color = if (isRecording) CrimsonStrike.copy(alpha = 0.30f) else ObsidianElevated.copy(alpha = 0.88f),
+            border = BorderStroke(
+                width = if (isRecording) 1.5.dp else 1.dp,
+                color = if (isRecording) CrimsonStrike.copy(alpha = recPulseAlpha) else CrimsonStrike.copy(alpha = 0.65f)
+            ),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("training_rec_button")
+                .clickable(onClick = onToggleRecord)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                Icon(
+                    imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                    contentDescription = stringResource(R.string.training_rec_cd),
+                    tint = CrimsonStrike,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .alpha(recPulseAlpha)
+                )
+                Text(
+                    text = if (isRecording) {
+                        stringResource(R.string.training_rec_active, recordElapsedFrames / 60f)
+                    } else {
+                        stringResource(R.string.training_rec)
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = if (isRecording) Color.White else CrimsonStrike,
+                    maxLines = 1
+                )
+            }
+        }
+        Surface(
+            color = when {
+                isPlaying -> AetherCyan.copy(alpha = 0.28f)
+                canPlay -> AetherCyan.copy(alpha = 0.14f)
+                else -> ObsidianElevated.copy(alpha = 0.60f)
+            },
+            border = BorderStroke(
+                width = if (isPlaying) 1.5.dp else 1.dp,
+                color = when {
+                    isPlaying -> AetherCyan
+                    canPlay -> AetherCyan.copy(alpha = 0.68f)
+                    else -> ObsidianOutline
+                }
+            ),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("training_play_button")
+                .clickable(enabled = canPlay, onClick = onTogglePlayback)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.training_play_cd),
+                    tint = if (canPlay) AetherCyan else TextSecondary.copy(alpha = 0.55f),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = stringResource(if (isPlaying) R.string.training_play_active else R.string.training_play),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = when {
+                        isPlaying -> Color.White
+                        canPlay -> AetherCyan
+                        else -> TextSecondary.copy(alpha = 0.55f)
+                    },
+                    maxLines = 1
+                )
+            }
+        }
+        Surface(
+            color = when {
+                isRandomPlayback -> EmeraldGuard.copy(alpha = 0.28f)
+                hasAnySlot -> ObsidianElevated.copy(alpha = 0.88f)
+                else -> ObsidianElevated.copy(alpha = 0.55f)
+            },
+            border = BorderStroke(
+                width = if (isRandomPlayback) 1.5.dp else 1.dp,
+                color = when {
+                    isRandomPlayback -> EmeraldGuard
+                    hasAnySlot -> EmeraldGuard.copy(alpha = 0.6f)
+                    else -> ObsidianOutline
+                }
+            ),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("training_rnd_button")
+                .clickable(enabled = hasAnySlot || isRandomPlayback, onClick = onToggleRandomPlayback)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = stringResource(R.string.training_rnd_cd),
+                    tint = when {
+                        isRandomPlayback -> Color.White
+                        hasAnySlot -> EmeraldGuard
+                        else -> TextSecondary.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = stringResource(if (isRandomPlayback) R.string.training_rnd_active else R.string.training_rnd),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = when {
+                        isRandomPlayback -> Color.White
+                        hasAnySlot -> EmeraldGuard
+                        else -> TextSecondary.copy(alpha = 0.55f)
+                    },
+                    maxLines = 1
                 )
             }
         }
@@ -237,7 +461,7 @@ fun TrainingInputHistoryTape(
         ) {
             Text(
                 text = "INPUTS",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = AetherCyan
             )
             entries.take(6).forEach { entry ->
@@ -251,14 +475,14 @@ fun TrainingInputHistoryTape(
                     ) {
                         Text(
                             text = entry.tag,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                             color = SolarGold,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
                     Text(
                         text = "${entry.label} (+${entry.frameDelta}f)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = Color.White
                     )
                 }
@@ -270,9 +494,9 @@ fun TrainingInputHistoryTape(
 @Composable
 fun TrainingComboTrialCard(
     trialState: ComboTrialState,
-    clearedTrialIds: Set<String> = emptySet(),
     onCycleTrial: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clearedTrialIds: Set<String> = emptySet()
 ) {
     val justCleared = trialState.justClearedFrames > 0
     val previouslyMastered = trialState.trial.id in clearedTrialIds
@@ -340,7 +564,7 @@ fun TrainingComboTrialCard(
                         ) {
                             Text(
                                 text = stepLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = when {
                                     done -> EmeraldGuard
                                     current -> Color.White
@@ -407,7 +631,7 @@ fun FrameDataSideSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "60fps Frame Windows (Startup / Active / Recovery)",
+                        text = stringResource(R.string.frame_data_first_active_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -505,6 +729,37 @@ fun FrameDataSideSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AetherCyan
                             )
+                            val hitColor = when {
+                                entry.onHitText.contains("KD") || (entry.onHitAdvantage ?: 0) > 0 -> EmeraldGuard
+                                (entry.onHitAdvantage ?: 0) < 0 -> CrimsonStrike
+                                else -> TextSecondary
+                            }
+                            val blockColor = when {
+                                entry.onBlockText == "UNBLK" -> SolarGold
+                                (entry.onBlockAdvantage ?: 0) > 0 -> EmeraldGuard
+                                (entry.onBlockAdvantage ?: 0) < 0 -> CrimsonStrike
+                                else -> TextSecondary
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 3.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FrameTagChip(
+                                    label = stringResource(R.string.frame_data_hit_label, entry.onHitText),
+                                    accent = hitColor
+                                )
+                                FrameTagChip(
+                                    label = stringResource(R.string.frame_data_blk_label, entry.onBlockText),
+                                    accent = blockColor
+                                )
+                                entry.cancelTags.forEach { tag ->
+                                    FrameTagChip(label = tag, accent = AetherCyan)
+                                }
+                            }
                             Text(
                                 text = entry.notes,
                                 style = MaterialTheme.typography.labelSmall,
@@ -515,5 +770,25 @@ fun FrameDataSideSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FrameTagChip(
+    label: String,
+    accent: Color
+) {
+    Surface(
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+        shape = MaterialTheme.shapes.extraSmall
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+            color = accent,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

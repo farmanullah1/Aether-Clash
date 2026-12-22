@@ -7,11 +7,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -48,12 +51,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ActionType
+import com.example.model.CustomTouchLayout
 import com.example.model.FighterState
 import com.example.model.GameSettings
+import com.example.model.TouchControlId
+import kotlin.math.roundToInt
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
@@ -86,6 +94,10 @@ fun VirtualJoystick(
     Box(
         modifier = modifier
             .size(136.dp)
+            .semantics {
+                contentDescription = "Movement joystick"
+                stateDescription = "Drag to move, flick up to jump, hold down to crouch, double tap center to dodge"
+            }
             .testTag("virtual_joystick")
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -187,9 +199,9 @@ fun CombatActionCluster(
     onSpecial: () -> Unit,
     onExSpecial: () -> Unit,
     onGrab: () -> Unit,
-    onBurst: () -> Unit = {},
     onUltimate: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBurst: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = settings.hapticsEnabled
@@ -438,13 +450,15 @@ private fun SidestepChip(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                color = Color.White
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 1
             )
             Text(
                 text = subLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                color = SkyGuard
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = SkyGuard,
+                maxLines = 1
             )
         }
     }
@@ -522,8 +536,9 @@ private fun ArcadeActionButton(
             )
             Text(
                 text = subLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = accent
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = accent,
+                maxLines = 1
             )
         }
     }
@@ -589,9 +604,277 @@ private fun HoldActionButton(
             )
             Text(
                 text = "$label ($subLabel)",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = Color.White
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = Color.White,
+                maxLines = 1
             )
         }
     }
 }
+
+/**
+ * Renders live combat touch controls at normalized coordinates from [CustomTouchLayout]
+ * when the player has customized button positions in the Freeform Touch Layout Editor.
+ */
+@Composable
+fun CustomPlacedTouchControls(
+    p1: FighterState,
+    settings: GameSettings,
+    customTouchLayout: CustomTouchLayout,
+    ultPulseScale: Float,
+    hudAlpha: Float,
+    onJoystickMove: (moveX: Float, crouch: Boolean, up: Boolean) -> Unit,
+    onJump: () -> Unit,
+    onDodge: () -> Unit,
+    onSidestep: (Float) -> Unit,
+    onBlockChanged: (Boolean) -> Unit,
+    onLight: () -> Unit,
+    onHeavy: () -> Unit,
+    onSpecial: () -> Unit,
+    onExSpecial: () -> Unit,
+    onGrab: () -> Unit,
+    onBurst: () -> Unit,
+    onUltimate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = settings.hapticsEnabled
+    val preset = settings.touchLayoutPreset
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .alpha(hudAlpha)
+    ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+
+        @Composable
+        fun placeAt(
+            id: TouchControlId,
+            baseSizeDp: Float,
+            content: @Composable (scale: Float) -> Unit
+        ) {
+            val placement = customTouchLayout.placementFor(id, preset)
+            val scaledSizePx = with(density) { (baseSizeDp * placement.scale).coerceAtLeast(48f).dp.toPx() }
+            Box(
+                modifier = Modifier.offset {
+                    IntOffset(
+                        x = (placement.xPercent * widthPx - scaledSizePx / 2f).roundToInt(),
+                        y = (placement.yPercent * heightPx - scaledSizePx / 2f).roundToInt()
+                    )
+                }
+            ) {
+                content(placement.scale)
+            }
+        }
+
+        placeAt(TouchControlId.JOYSTICK, 136f) { s ->
+            VirtualJoystick(
+                onMove = onJoystickMove,
+                onJump = onJump,
+                onDodge = onDodge,
+                modifier = Modifier.scale(s)
+            )
+        }
+
+        val canSidestep = p1.stamina >= ActionType.SIDESTEP.staminaCost
+        placeAt(TouchControlId.SIDESTEP_IN, 54f) { s ->
+            SidestepChip(
+                label = "STEP IN",
+                subLabel = "Q",
+                tag = "btn_sidestep_in",
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (canSidestep) 1f else 0.58f),
+                onTap = { onSidestep(-1f) }
+            )
+        }
+        placeAt(TouchControlId.SIDESTEP_OUT, 54f) { s ->
+            SidestepChip(
+                label = "STEP OUT",
+                subLabel = "E",
+                tag = "btn_sidestep_out",
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (canSidestep) 1f else 0.58f),
+                onTap = { onSidestep(1f) }
+            )
+        }
+
+        val canBurst = (p1.action == ActionType.HITSTUN || p1.action == ActionType.BLOCKSTUN) && p1.isBurstReady
+        if (canBurst) {
+            placeAt(TouchControlId.BURST, 56f) { s ->
+                Surface(
+                    color = AetherCyan,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(2.dp, Color.White),
+                    modifier = Modifier
+                        .scale(s * ultPulseScale)
+                        .height(48.dp)
+                        .testTag("btn_burst")
+                        .clickable {
+                            if (hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            onBurst()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = "Aether Burst", tint = ObsidianVoid)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("BURST", style = MaterialTheme.typography.labelLarge, color = ObsidianVoid)
+                    }
+                }
+            }
+        }
+
+        if (p1.isUltimateReady) {
+            placeAt(TouchControlId.ULTIMATE, 64f) { s ->
+                Surface(
+                    color = SolarGold,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(2.dp, Color.White),
+                    modifier = Modifier
+                        .scale(s * ultPulseScale)
+                        .height(48.dp)
+                        .testTag("btn_ultimate")
+                        .clickable {
+                            if (hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            onUltimate()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = "Ultimate", tint = ObsidianVoid)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("ULTIMATE", style = MaterialTheme.typography.labelLarge, color = ObsidianVoid)
+                    }
+                }
+            }
+        }
+
+        val exReady = p1.isExReady && p1.stamina >= ActionType.EX_SPECIAL.staminaCost
+        placeAt(TouchControlId.EX_SPECIAL, 50f) { s ->
+            ArcadeActionButton(
+                label = "EX",
+                subLabel = "R",
+                accent = if (exReady) SolarGold else ObsidianOutline,
+                sizeDp = 50,
+                tag = "btn_ex_special",
+                heavyHaptic = true,
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (exReady) 1f else 0.55f),
+                onTap = onExSpecial
+            )
+        }
+
+        if (settings.dedicatedDodgeButton) {
+            val canDodge = p1.stamina >= ActionType.DODGE.staminaCost
+            placeAt(TouchControlId.DODGE, 52f) { s ->
+                ArcadeActionButton(
+                    label = "DODGE",
+                    subLabel = "SHF",
+                    accent = SkyGuard,
+                    sizeDp = 52,
+                    tag = "btn_dodge",
+                    hapticsEnabled = hapticsEnabled,
+                    modifier = Modifier
+                        .scale(s)
+                        .alpha(if (canDodge) 1f else 0.58f),
+                    onTap = onDodge
+                )
+            }
+        }
+
+        val canGrab = p1.stamina >= ActionType.GRAB.staminaCost
+        placeAt(TouchControlId.GRAB, 52f) { s ->
+            ArcadeActionButton(
+                label = "THROW",
+                subLabel = "O",
+                accent = VioletPlasma,
+                sizeDp = 52,
+                tag = "btn_grab",
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (canGrab) 1f else 0.58f),
+                onTap = onGrab
+            )
+        }
+
+        placeAt(TouchControlId.BLOCK, 56f) { s ->
+            Box(modifier = Modifier.scale(s)) {
+                HoldActionButton(
+                    label = "BLOCK",
+                    subLabel = "I",
+                    accent = EmeraldGuard,
+                    sizeDp = 56,
+                    tag = "btn_block",
+                    hapticsEnabled = hapticsEnabled,
+                    onHoldChanged = onBlockChanged
+                )
+            }
+        }
+
+        val canSpecial = p1.stamina >= ActionType.SPECIAL.staminaCost
+        placeAt(TouchControlId.SPECIAL, 60f) { s ->
+            ArcadeActionButton(
+                label = "SPECIAL",
+                subLabel = "L",
+                accent = SolarGold,
+                sizeDp = 60,
+                tag = "btn_special",
+                heavyHaptic = true,
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (canSpecial) 1f else 0.58f),
+                onTap = onSpecial
+            )
+        }
+
+        placeAt(TouchControlId.LIGHT, 62f) { s ->
+            ArcadeActionButton(
+                label = "LIGHT",
+                subLabel = "J",
+                accent = AetherCyan,
+                sizeDp = 62,
+                tag = "btn_light",
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier.scale(s),
+                onTap = onLight
+            )
+        }
+
+        val canHeavy = p1.stamina >= ActionType.HEAVY.staminaCost
+        placeAt(TouchControlId.HEAVY, 66f) { s ->
+            ArcadeActionButton(
+                label = "HEAVY",
+                subLabel = "K",
+                accent = CrimsonStrike,
+                sizeDp = 66,
+                tag = "btn_heavy",
+                heavyHaptic = true,
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .scale(s)
+                    .alpha(if (canHeavy) 1f else 0.58f),
+                onTap = onHeavy
+            )
+        }
+    }
+}
+

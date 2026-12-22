@@ -1,6 +1,6 @@
 {
   "name": "Aether Clash",
-  "description": "Native 3D 1v1 fighting game with 8 unique fighters, 12 OpenGL ES arenas, procedural combat audio, and a Gemini high-thinking post-match AI Fight Coach.",
+  "description": "Native 3D 1v1 fighting game with 10 unique fighters, 13 OpenGL ES 3.0 arenas, procedural combat audio, a Gemini AI Fight Coach, and an AI Art Studio.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

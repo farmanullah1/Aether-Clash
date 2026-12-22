@@ -2,7 +2,8 @@ package com.example.model
 
 enum class GameMode(val label: String, val subtitle: String) {
     ARCADE("ARCADE", "4-Match Championship Gauntlet"),
-    VERSUS("VERSUS", "1v1 Tactical Duel vs AI"),
+    SURVIVAL("SURVIVAL", "Endless Waves & HP Carry-Over"),
+    VERSUS("VERSUS", "1v1 Tactical Duel"),
     TRAINING("TRAINING", "Infinite Timer & Auto-Regen")
 }
 
@@ -37,6 +38,12 @@ enum class TrainingDummyPreset(val label: String) {
     JUMP("Jump"),
     WAKEUP_SWEEP("Wakeup Sweep"),
     COUNTER_ATTACK("Counter")
+}
+
+enum class TrainingRecorderMode {
+    IDLE,
+    RECORDING,
+    PLAYING
 }
 
 enum class EnvironmentHazardType(val label: String) {
@@ -105,7 +112,10 @@ enum class ScreenRoute {
     STAGE_SELECT,
     COMBAT,
     POST_MATCH,
-    SETTINGS
+    SETTINGS,
+    REPLAY_THEATER,
+    CLOUD_HUB,
+    CUSTOMIZE_STUDIO
 }
 
 enum class CameraCueType {
@@ -193,7 +203,12 @@ data class FrameDataEntry(
     val title: String,
     val action: ActionType,
     val damageText: String,
-    val notes: String
+    val notes: String,
+    val onHitText: String = "—",
+    val onBlockText: String = "—",
+    val onHitAdvantage: Int? = null,
+    val onBlockAdvantage: Int? = null,
+    val cancelTags: List<String> = emptyList()
 )
 
 object CombatFrameDataCatalog {
@@ -210,28 +225,97 @@ object CombatFrameDataCatalog {
     const val DODGE_INVULN_FRAMES = 12
     const val SIDESTEP_INVULN_FRAMES = 10
 
+    fun isKnockdownAction(action: ActionType): Boolean = when (action) {
+        ActionType.ULTIMATE,
+        ActionType.AETHER_BURST,
+        ActionType.LIGHT_3,
+        ActionType.LOW_SWEEP -> true
+        else -> false
+    }
+
+    /**
+     * Computes exact first-active-frame advantage matching CombatEngine's live formula
+     * (`targetStun - (totalFrames - startupFrames)`). Returns null for non-attacks or unblockables.
+     */
+    fun computeFirstActiveFrameAdvantage(action: ActionType, onBlock: Boolean): Int? {
+        if (!action.isAttack || action.activeFrames <= 0) return null
+        if (onBlock && action == ActionType.GRAB) return null
+        val remainingAtkFrames = action.activeFrames + action.recoveryFrames
+        val targetStun = when {
+            onBlock -> ActionType.BLOCKSTUN.activeFrames
+            isKnockdownAction(action) -> ActionType.KNOCKDOWN.activeFrames
+            else -> ActionType.HITSTUN.activeFrames
+        }
+        return targetStun - remainingAtkFrames
+    }
+
+    fun formatFrameAdvantage(action: ActionType, onBlock: Boolean): String {
+        if (onBlock && action == ActionType.GRAB) return "UNBLK"
+        val advantage = computeFirstActiveFrameAdvantage(action, onBlock) ?: return "—"
+        val signed = if (advantage >= 0) "+${advantage}f" else "${advantage}f"
+        return if (!onBlock && isKnockdownAction(action)) "$signed KD" else signed
+    }
+
+    fun cancelTagsFor(action: ActionType): List<String> = when (action) {
+        ActionType.LIGHT_1 -> listOf("CHAIN", "SP/EX")
+        ActionType.LIGHT_2 -> listOf("CHAIN", "SP/EX", "JC")
+        ActionType.LIGHT_3 -> listOf("KD")
+        ActionType.LOW_SWEEP -> listOf("LOW", "KD", "SP/EX")
+        ActionType.HEAVY -> listOf("SP/EX", "WALL")
+        ActionType.SPECIAL -> listOf("SPECIAL")
+        ActionType.EX_SPECIAL -> listOf("35% METER", "PIERCE")
+        ActionType.ANTI_AIR_LAUNCHER -> listOf("AA", "JC")
+        ActionType.AIR_LIGHT -> listOf("AIR", "CHAIN")
+        ActionType.AIR_HEAVY -> listOf("AIR", "JUGGLE")
+        ActionType.AIR_SPECIAL -> listOf("AIR", "1/JUMP")
+        ActionType.GRAB -> listOf("UNBLOCK", "SWAP")
+        ActionType.DODGE -> listOf("INVULN ${DODGE_INVULN_FRAMES}f")
+        ActionType.SIDESTEP -> listOf("3D", "INVULN ${SIDESTEP_INVULN_FRAMES}f")
+        ActionType.AETHER_BURST -> listOf("50% METER", "KD")
+        ActionType.GUARD_BREAK -> listOf("0% GUARD")
+        ActionType.ULTIMATE -> listOf("100% METER", "KD")
+        else -> emptyList()
+    }
+
+    private fun buildEntry(
+        title: String,
+        action: ActionType,
+        damageText: String,
+        notes: String
+    ): FrameDataEntry = FrameDataEntry(
+        title = title,
+        action = action,
+        damageText = damageText,
+        notes = notes,
+        onHitText = formatFrameAdvantage(action, onBlock = false),
+        onBlockText = formatFrameAdvantage(action, onBlock = true),
+        onHitAdvantage = computeFirstActiveFrameAdvantage(action, onBlock = false),
+        onBlockAdvantage = computeFirstActiveFrameAdvantage(action, onBlock = true),
+        cancelTags = cancelTagsFor(action)
+    )
+
     fun entriesFor(fighter: FighterSpec): List<FrameDataEntry> {
         val isProj = fighter.specialStyle == SpecialStyle.THUNDER_PALM_PROJECTILE ||
             fighter.specialStyle == SpecialStyle.PLASMA_FIST_BEAM
         val airSpDmg = (fighter.specialDamage * if (isProj) AIR_SPECIAL_PROJ_MULT else AIR_SPECIAL_MELEE_MULT).toInt()
         return listOf(
-            FrameDataEntry("Light 1 (J)", ActionType.LIGHT_1, "${fighter.lightDamage.toInt()} DMG", "Chains into Light 2; cancels to Special/EX on hit or block"),
-            FrameDataEntry("Light 2 (J→J)", ActionType.LIGHT_2, "${(fighter.lightDamage * 1.15f).toInt()} DMG", "Chains into Light 3; jump- or Special/EX-cancelable"),
-            FrameDataEntry("Light 3 (J→J→J)", ActionType.LIGHT_3, "${(fighter.lightDamage * 1.45f).toInt()} DMG", "Knockdown finisher"),
-            FrameDataEntry("Low Sweep (Down+J)", ActionType.LOW_SWEEP, "${(fighter.lightDamage * LOW_SWEEP_MULT).toInt()} DMG", "Beats high blocks, knocks down; cancels to Special/EX"),
-            FrameDataEntry("Heavy Strike (K)", ActionType.HEAVY, "${fighter.heavyDamage.toInt()} DMG", "High guard drain & wall bounce; cancels to Special/EX"),
-            FrameDataEntry("${fighter.signatureSpecialName} (L)", ActionType.SPECIAL, "${fighter.specialDamage.toInt()} DMG", "Signature Special • Standard beams clash evenly"),
-            FrameDataEntry("EX ${fighter.signatureSpecialName} (R / K+L)", ActionType.EX_SPECIAL, "${(fighter.specialDamage * EX_SPECIAL_DAMAGE_MULT).toInt()} DMG", "Uses 35% Meter • Fast 6f startup, pierces standard projectiles"),
-            FrameDataEntry("Anti-Air Launcher (Up+L)", ActionType.ANTI_AIR_LAUNCHER, "${(fighter.heavyDamage * ANTI_AIR_HEAVY_MULT).toInt()} DMG", "Launches foes; jump-cancelable on hit"),
-            FrameDataEntry("Air Light (Jump+J)", ActionType.AIR_LIGHT, "${(fighter.lightDamage * AIR_LIGHT_MULT).toInt()} DMG", "Chains into Air Heavy / Air Special"),
-            FrameDataEntry("Air Heavy (Jump+K)", ActionType.AIR_HEAVY, "${(fighter.heavyDamage * AIR_HEAVY_MULT).toInt()} DMG", "Aerial juggle extender"),
-            FrameDataEntry("Air Special (Jump+L)", ActionType.AIR_SPECIAL, "$airSpDmg DMG", "Once per jump; dive or angled blast"),
-            FrameDataEntry("Throw / Grab (O)", ActionType.GRAB, "${GRAB_FLAT_DAMAGE.toInt()} DMG", "Breaks Block & swaps sides • Simultaneous grab techs"),
-            FrameDataEntry("Dodge Roll / Wakeup (Shift)", ActionType.DODGE, "0 DMG", "Invulnerable frames 0-${DODGE_INVULN_FRAMES - 1} • Hold Left/Right late knockdown to Wake-up Roll"),
-            FrameDataEntry("3D Sidestep (Q/E or Step)", ActionType.SIDESTEP, "0 DMG", "Invulnerable frames 0-${SIDESTEP_INVULN_FRAMES - 1} • Lateral Z-lane evade"),
-            FrameDataEntry("Aether Burst (B / Block+Special)", ActionType.AETHER_BURST, "BREAKER", "Uses 50% Meter during Hitstun/Blockstun to escape & blow back foe"),
-            FrameDataEntry("Guard Break (0% Guard)", ActionType.GUARD_BREAK, "1.25x DMG TAKEN", "Perfect Parry (<=7f) reflects melee & projectiles (+18 Guard)"),
-            FrameDataEntry("${fighter.ultimateName} (U)", ActionType.ULTIMATE, "${fighter.ultimateDamage.toInt()} DMG", "Requires 100% Meter • Full cut-in burst")
+            buildEntry("Light 1 (J)", ActionType.LIGHT_1, "${fighter.lightDamage.toInt()} DMG", "Chains into Light 2; cancels to Special/EX on hit or block"),
+            buildEntry("Light 2 (J→J)", ActionType.LIGHT_2, "${(fighter.lightDamage * 1.15f).toInt()} DMG", "Chains into Light 3; jump- or Special/EX-cancelable"),
+            buildEntry("Light 3 (J→J→J)", ActionType.LIGHT_3, "${(fighter.lightDamage * 1.45f).toInt()} DMG", "Knockdown finisher"),
+            buildEntry("Low Sweep (Down+J/K)", ActionType.LOW_SWEEP, "${(fighter.lightDamage * LOW_SWEEP_MULT).toInt()} DMG", "Beats high blocks, knocks down; cancels to Special/EX"),
+            buildEntry("Heavy Strike (K)", ActionType.HEAVY, "${fighter.heavyDamage.toInt()} DMG", "High guard drain & wall bounce; cancels to Special/EX"),
+            buildEntry("${fighter.signatureSpecialName} (L)", ActionType.SPECIAL, "${fighter.specialDamage.toInt()} DMG", "Signature Special • Standard beams clash evenly"),
+            buildEntry("EX ${fighter.signatureSpecialName} (R / K+L)", ActionType.EX_SPECIAL, "${(fighter.specialDamage * EX_SPECIAL_DAMAGE_MULT).toInt()} DMG", "Uses 35% Meter • Fast 6f startup, pierces standard projectiles"),
+            buildEntry("Anti-Air Launcher (Up+L)", ActionType.ANTI_AIR_LAUNCHER, "${(fighter.heavyDamage * ANTI_AIR_HEAVY_MULT).toInt()} DMG", "Launches foes; jump-cancelable on hit"),
+            buildEntry("Air Light (Jump+J)", ActionType.AIR_LIGHT, "${(fighter.lightDamage * AIR_LIGHT_MULT).toInt()} DMG", "Chains into Air Heavy / Air Special"),
+            buildEntry("Air Heavy (Jump+K)", ActionType.AIR_HEAVY, "${(fighter.heavyDamage * AIR_HEAVY_MULT).toInt()} DMG", "Aerial juggle extender"),
+            buildEntry("Air Special (Jump+L)", ActionType.AIR_SPECIAL, "$airSpDmg DMG", "Once per jump; dive or angled blast"),
+            buildEntry("Throw / Grab (O)", ActionType.GRAB, "${GRAB_FLAT_DAMAGE.toInt()} DMG", "Breaks Block & swaps sides • Simultaneous grab techs"),
+            buildEntry("Dodge Roll / Wakeup (Shift)", ActionType.DODGE, "0 DMG", "Invulnerable frames 0-${DODGE_INVULN_FRAMES - 1} • Hold Left/Right late knockdown to Wake-up Roll"),
+            buildEntry("3D Sidestep (Q/E or Step)", ActionType.SIDESTEP, "0 DMG", "Invulnerable frames 0-${SIDESTEP_INVULN_FRAMES - 1} • Lateral Z-lane evade"),
+            buildEntry("Aether Burst (B / Block+Special)", ActionType.AETHER_BURST, "BREAKER", "Uses 50% Meter during Hitstun/Blockstun to escape & blow back foe"),
+            buildEntry("Guard Break (0% Guard)", ActionType.GUARD_BREAK, "1.25x DMG TAKEN", "Perfect Parry (<=7f) reflects melee & projectiles (+18 Guard)"),
+            buildEntry("${fighter.ultimateName} (U)", ActionType.ULTIMATE, "${fighter.ultimateDamage.toInt()} DMG", "Requires 100% Meter • Full cut-in burst")
         )
     }
 }
@@ -454,7 +538,12 @@ data class GameSettings(
     val stageHazardsEnabled: Boolean = true,
     val trainingShowHitboxes: Boolean = true,
     val menuCinematicBackdrop: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val survivalDifficultyRamp: Boolean = true,
+    val touchLayoutPreset: TouchLayoutPreset = TouchLayoutPreset.DEFAULT,
+    val touchEdgeInsetDp: Float = 0f,
+    val controlBindings: ControlBindings = ControlBindings(),
+    val customTouchLayout: CustomTouchLayout = CustomTouchLayout()
 )
 
 data class FighterRecord(
@@ -469,8 +558,31 @@ data class ArcadeProgress(
     val score: Int = 0,
     val bestScore: Int = 0,
     val championCleared: Boolean = false,
-    val fighterId: String = ""
+    val fighterId: String = "",
+    val opponentIds: List<String> = emptyList(),
+    val stageIds: List<String> = emptyList()
 )
+
+data class SurvivalProgress(
+    val bestStreak: Int = 0,
+    val bestFighterId: String = "",
+    val perFighterBest: Map<String, Int> = emptyMap(),
+    val activeFighterId: String = "",
+    val activeWave: Int = 0,
+    val activeHealthFraction: Float = 1f,
+    val activeMeter: Float = 0f,
+    val seenOpponentIds: List<String> = emptyList(),
+    val seenStageIds: List<String> = emptyList()
+) {
+    val hasActiveRun: Boolean get() = activeFighterId.isNotBlank() && activeWave >= 1
+}
+
+data class HeadToHeadRecord(
+    val wins: Int = 0,
+    val losses: Int = 0
+) {
+    val totalMatches: Int get() = wins + losses
+}
 
 data class PlayerInputState(
     val moveX: Float = 0f,
@@ -602,7 +714,10 @@ data class MatchTelemetry(
     val p2SpecialsUsed: Int = 0,
     val p2SpecialsHit: Int = 0,
     val p2BlocksSucceeded: Int = 0,
-    val p2WhiffedAttacks: Int = 0
+    val p2WhiffedAttacks: Int = 0,
+    val isP2Human: Boolean = false,
+    val p1RemainingHealth: Float = 0f,
+    val p1RemainingMeter: Float = 0f
 )
 
 data class CombatSnapshot(
@@ -636,7 +751,16 @@ data class CombatSnapshot(
     val debugBoxes: List<CombatBox> = emptyList(),
     val inputHistory: List<InputHistoryEntry> = emptyList(),
     val comboTrial: ComboTrialState? = null,
-    val lastTelemetry: MatchTelemetry? = null
+    val lastTelemetry: MatchTelemetry? = null,
+    val isP2Human: Boolean = false,
+    val trainingRecorderMode: TrainingRecorderMode = TrainingRecorderMode.IDLE,
+    val trainingRecordedFrames: Int = 0,
+    val trainingRecordElapsedFrames: Int = 0,
+    val trainingActiveSlot: Int = 0,
+    val trainingSlotCounts: List<Int> = listOf(0, 0, 0),
+    val trainingRandomPlayback: Boolean = false,
+    val dailyModifier: DailyModifier? = null,
+    val isReplayMode: Boolean = false
 ) {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = System.identityHashCode(this)

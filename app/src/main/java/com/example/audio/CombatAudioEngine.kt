@@ -7,12 +7,17 @@ import android.media.AudioTrack
 import android.media.SoundPool
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import com.example.model.MusicMoodId
+import com.example.model.SfxPackId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -20,6 +25,7 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -49,14 +55,20 @@ class CombatAudioEngine(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val appContext = context.applicationContext
 
+    @Volatile
     private var soundPool: SoundPool? = null
     private val loadedSoundIds = HashMap<SfxType, Int>()
+    private val readySoundIds = ConcurrentHashMap.newKeySet<Int>()
 
     @Volatile
     var sfxVolume: Float = 0.85f
 
-    @Volatile
-    var musicVolume: Float = 0.55f
+    private val musicVolumeFlow = MutableStateFlow(0.55f)
+    var musicVolume: Float
+        get() = musicVolumeFlow.value
+        set(value) {
+            musicVolumeFlow.value = value.coerceIn(0f, 1f)
+        }
 
     @Volatile
     var musicIntensity: Float = 0.35f
@@ -64,6 +76,19 @@ class CombatAudioEngine(context: Context) {
     @Volatile
     var announcerEnabled: Boolean = true
 
+    @Volatile
+    var musicMood: MusicMoodId = MusicMoodId.PULSE_HORIZON
+
+    @Volatile
+    var sfxPack: SfxPackId = SfxPackId.CLASSIC
+
+    @Volatile
+    var announcerPitch: Float = 0.86f
+
+    @Volatile
+    var announcerSpeed: Float = 1.06f
+
+    private var sfxRebuildJob: Job? = null
     private var musicJob: Job? = null
     @Volatile
     private var musicPlaying = false
@@ -78,7 +103,7 @@ class CombatAudioEngine(context: Context) {
     init {
         initSoundPool()
         scope.launch(Dispatchers.Main) {
-            delay(400L)
+            delay(1200L)
             if (released) return@launch
             try {
                 var createdEngine: TextToSpeech? = null
@@ -92,8 +117,8 @@ class CombatAudioEngine(context: Context) {
                     if (status == TextToSpeech.SUCCESS) {
                         if (inst != null) {
                             inst.language = Locale.US
-                            inst.setPitch(0.86f)
-                            inst.setSpeechRate(1.06f)
+                            inst.setPitch(announcerPitch.coerceIn(0.60f, 1.40f))
+                            inst.setSpeechRate(announcerSpeed.coerceIn(0.75f, 1.35f))
                             ttsReady = true
                         } else {
                             pendingSuccess = true
@@ -107,8 +132,8 @@ class CombatAudioEngine(context: Context) {
                     tts = engine
                     if (pendingSuccess) {
                         engine.language = Locale.US
-                        engine.setPitch(0.86f)
-                        engine.setSpeechRate(1.06f)
+                        engine.setPitch(announcerPitch.coerceIn(0.60f, 1.40f))
+                        engine.setSpeechRate(announcerSpeed.coerceIn(0.75f, 1.35f))
                         ttsReady = true
                     }
                 }
@@ -118,51 +143,148 @@ class CombatAudioEngine(context: Context) {
         }
     }
 
-    private fun initSoundPool() {
-        try {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val pool = SoundPool.Builder()
-                .setMaxStreams(10)
-                .setAudioAttributes(attrs)
-                .build()
-            soundPool = pool
-
-            scope.launch(Dispatchers.IO) {
-                val cacheDir = File(appContext.cacheDir, "sfx_bank").apply { mkdirs() }
-                loadCachedSfx(pool, cacheDir, SfxType.UI_CLICK, 0.055f) { synthTone(0.055f, 780f, 1120f, 0.35f, noise = 0.05f) }
-                loadCachedSfx(pool, cacheDir, SfxType.WHOOSH_LIGHT, 0.11f) { synthNoiseSweep(0.11f, 0.25f) }
-                loadCachedSfx(pool, cacheDir, SfxType.WHOOSH_HEAVY, 0.18f) { synthTone(0.18f, 240f, 95f, 0.40f, noise = 0.45f) }
-                loadCachedSfx(pool, cacheDir, SfxType.HIT_LIGHT, 0.12f) { synthTone(0.12f, 210f, 65f, 0.65f, noise = 0.45f) }
-                loadCachedSfx(pool, cacheDir, SfxType.HIT_HEAVY, 0.24f) { synthTone(0.24f, 160f, 38f, 0.88f, noise = 0.65f) }
-                loadCachedSfx(pool, cacheDir, SfxType.BLOCK, 0.13f) { synthTone(0.13f, 520f, 340f, 0.55f, noise = 0.2f) }
-                loadCachedSfx(pool, cacheDir, SfxType.PERFECT_BLOCK, 0.26f) { synthChord(0.26f, floatArrayOf(880f, 1320f, 1760f), 0.72f) }
-                loadCachedSfx(pool, cacheDir, SfxType.SPECIAL, 0.32f) { synthTone(0.32f, 320f, 980f, 0.72f, noise = 0.22f) }
-                loadCachedSfx(pool, cacheDir, SfxType.EX_BURST, 0.34f) { synthChord(0.34f, floatArrayOf(440f, 660f, 990f, 1320f), 0.78f) }
-                loadCachedSfx(pool, cacheDir, SfxType.COUNTER_HIT, 0.28f) { synthChord(0.28f, floatArrayOf(220f, 587f, 1174f), 0.82f) }
-                loadCachedSfx(pool, cacheDir, SfxType.SIDESTEP, 0.14f) { synthNoiseSweep(0.14f, 0.32f) }
-                loadCachedSfx(pool, cacheDir, SfxType.CLASH, 0.30f) { synthChord(0.30f, floatArrayOf(660f, 990f, 1480f, 2093f), 0.80f) }
-                loadCachedSfx(pool, cacheDir, SfxType.ULTIMATE, 0.55f) { synthChord(0.55f, floatArrayOf(110f, 220f, 440f, 660f), 0.85f) }
-                loadCachedSfx(pool, cacheDir, SfxType.KO_BOOM, 0.65f) { synthTone(0.65f, 120f, 28f, 0.95f, noise = 0.50f) }
-                loadCachedSfx(pool, cacheDir, SfxType.VICTORY_STING, 0.75f) { synthChord(0.75f, floatArrayOf(261.63f, 329.63f, 392.0f, 523.25f), 0.82f) }
-                loadCachedSfx(pool, cacheDir, SfxType.DEFEAT_STING, 0.75f) { synthChord(0.75f, floatArrayOf(196.0f, 233.08f, 293.66f), 0.76f) }
+    fun updateAudioCustomization(
+        mood: MusicMoodId,
+        pack: SfxPackId,
+        pitch: Float,
+        speed: Float
+    ) {
+        musicMood = mood
+        val safePitch = pitch.coerceIn(0.60f, 1.40f)
+        val safeSpeed = speed.coerceIn(0.75f, 1.35f)
+        announcerPitch = safePitch
+        announcerSpeed = safeSpeed
+        if (ttsReady) {
+            runCatching {
+                tts?.setPitch(safePitch)
+                tts?.setSpeechRate(safeSpeed)
             }
-        } catch (e: Exception) {
-            Log.w("CombatAudioEngine", "SoundPool init unavailable", e)
+        }
+        if (pack != sfxPack) {
+            sfxPack = pack
+            if (!released) {
+                val pool = soundPool
+                if (pool != null) {
+                    sfxRebuildJob?.cancel()
+                    sfxRebuildJob = scope.launch(Dispatchers.IO) {
+                        loadSfxBank(pool, pack)
+                    }
+                }
+            }
+        }
+    }
+
+    fun previewAnnouncerVoice(sampleText: String = "Aether Clash! Ready for battle.") {
+        if (released) return
+        val safePitch = announcerPitch.coerceIn(0.60f, 1.40f)
+        val safeSpeed = announcerSpeed.coerceIn(0.75f, 1.35f)
+        if (ttsReady) {
+            runCatching {
+                tts?.setPitch(safePitch)
+                tts?.setSpeechRate(safeSpeed)
+                tts?.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, "preview_${System.currentTimeMillis()}")
+            }
+        } else {
+            playSfx(SfxType.UI_CLICK)
+        }
+    }
+
+    private fun initSoundPool() {
+        scope.launch(Dispatchers.IO) {
+            if (released) return@launch
+            try {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val pool = SoundPool.Builder()
+                    .setMaxStreams(10)
+                    .setAudioAttributes(attrs)
+                    .build()
+                if (released) {
+                    runCatching { pool.release() }
+                    return@launch
+                }
+                pool.setOnLoadCompleteListener { _, sampleId, status ->
+                    if (status == 0 && !released) {
+                        readySoundIds.add(sampleId)
+                    }
+                }
+                soundPool = pool
+                loadSfxBank(pool, sfxPack)
+            } catch (e: Exception) {
+                Log.w("CombatAudioEngine", "SoundPool init unavailable", e)
+            }
+        }
+    }
+
+    private fun loadSfxBank(pool: SoundPool, pack: SfxPackId) {
+        if (released) return
+        val pm = pack.pitchMult
+        val nm = pack.noiseScale
+        val dm = pack.hitDurMult
+        val tag = pack.name.lowercase()
+        val cacheDir = File(appContext.cacheDir, "sfx_bank").apply { mkdirs() }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.UI_CLICK, 0.055f) {
+            synthTone(0.055f, 780f * pm, 1120f * pm, 0.35f, noise = (0.05f * nm).coerceIn(0f, 0.9f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.WHOOSH_LIGHT, 0.11f) {
+            synthNoiseSweep(0.11f, (0.25f * nm).coerceIn(0.12f, 0.5f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.WHOOSH_HEAVY, 0.18f) {
+            synthTone(0.18f, 240f * pm, 95f * pm, 0.40f, noise = (0.45f * nm).coerceIn(0.1f, 0.9f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_LIGHT, 0.12f * dm) {
+            synthTone(0.12f * dm, 210f * pm, 65f * pm, 0.65f, noise = (0.45f * nm).coerceIn(0.1f, 0.9f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_HEAVY, 0.24f * dm) {
+            synthTone(0.24f * dm, 160f * pm, 38f * pm, 0.88f, noise = (0.65f * nm).coerceIn(0.1f, 0.9f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.BLOCK, 0.13f) {
+            synthTone(0.13f, 520f * pm, 340f * pm, 0.55f, noise = (0.2f * nm).coerceIn(0.05f, 0.8f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.PERFECT_BLOCK, 0.26f) {
+            synthChord(0.26f, floatArrayOf(880f * pm, 1320f * pm, 1760f * pm), 0.72f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.SPECIAL, 0.32f) {
+            synthTone(0.32f, 320f * pm, 980f * pm, 0.72f, noise = (0.22f * nm).coerceIn(0.05f, 0.8f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.EX_BURST, 0.34f) {
+            synthChord(0.34f, floatArrayOf(440f * pm, 660f * pm, 990f * pm, 1320f * pm), 0.78f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.COUNTER_HIT, 0.28f) {
+            synthChord(0.28f, floatArrayOf(220f * pm, 587f * pm, 1174f * pm), 0.82f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.SIDESTEP, 0.14f) {
+            synthNoiseSweep(0.14f, 0.32f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.CLASH, 0.30f) {
+            synthChord(0.30f, floatArrayOf(660f * pm, 990f * pm, 1480f * pm, 2093f * pm), 0.80f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.ULTIMATE, 0.55f) {
+            synthChord(0.55f, floatArrayOf(110f * pm, 220f * pm, 440f * pm, 660f * pm), 0.85f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.KO_BOOM, 0.65f * dm) {
+            synthTone(0.65f * dm, 120f * pm, 28f * pm, 0.95f, noise = (0.50f * nm).coerceIn(0.1f, 0.9f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.VICTORY_STING, 0.75f) {
+            synthChord(0.75f, floatArrayOf(261.63f, 329.63f, 392.0f, 523.25f), 0.82f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.DEFEAT_STING, 0.75f) {
+            synthChord(0.75f, floatArrayOf(196.0f, 233.08f, 293.66f), 0.76f)
         }
     }
 
     private fun loadCachedSfx(
         pool: SoundPool,
         cacheDir: File,
+        packTag: String,
         type: SfxType,
         durSec: Float,
         synthesize: () -> ShortArray
     ) {
         if (released) return
-        val wavFile = File(cacheDir, "v1_${type.name.lowercase()}.wav")
+        val wavFile = File(cacheDir, "v2_${packTag}_${type.name.lowercase()}.wav")
         val expectedBytes = 44L + (sampleRate * durSec).toInt().coerceAtLeast(64) * 2L
         if (wavFile.length() != expectedBytes) {
             writeWavFile(wavFile, synthesize())
@@ -202,10 +324,12 @@ class CombatAudioEngine(context: Context) {
     }
 
     fun playSfx(type: SfxType) {
+        if (released) return
         val vol = sfxVolume.coerceIn(0f, 1f)
         if (vol <= 0.02f) return
         val pool = soundPool ?: return
         val soundId = synchronized(loadedSoundIds) { loadedSoundIds[type] } ?: return
+        if (soundId !in readySoundIds) return
         val rate = when (type) {
             SfxType.HIT_LIGHT, SfxType.HIT_HEAVY,
             SfxType.WHOOSH_LIGHT, SfxType.WHOOSH_HEAVY,
@@ -228,7 +352,7 @@ class CombatAudioEngine(context: Context) {
     }
 
     fun startCombatMusic() {
-        if (musicPlaying || !scope.isActive) return
+        if (released || musicPlaying || !scope.isActive) return
         musicPlaying = true
         musicJob?.cancel()
         musicJob = scope.launch {
@@ -257,7 +381,7 @@ class CombatAudioEngine(context: Context) {
                     .setBufferSizeInBytes(minBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-                track.play()
+                var trackPlaying = false
 
                 val chunk = ShortArray(1024)
                 // 4-bar Am -> F -> G -> E7-ish fighting-game progression (audible register on phone speakers)
@@ -280,41 +404,53 @@ class CombatAudioEngine(context: Context) {
                 var kickPhase = 0.0
                 var snarePhase = 0.0
                 var sampleIndex = 0L
-                val stepSamples = sampleRate / 4 // 120 BPM 8th notes
                 var smoothIntensity = musicIntensity.coerceIn(0.25f, 1.0f)
                 var noiseState = 0x1234567
 
                 while (isActive && musicPlaying) {
-                    val rawVol = musicVolume.coerceIn(0f, 1f)
+                    val rawVol = musicVolumeFlow.value
                     if (rawVol <= 0.01f) {
-                        delay(80L)
+                        if (trackPlaying) {
+                            runCatching {
+                                track.pause()
+                                track.flush()
+                            }
+                            trackPlaying = false
+                        }
+                        musicVolumeFlow.first { it > 0.01f }
                         continue
                     }
+                    if (!trackPlaying) {
+                        track.play()
+                        trackPlaying = true
+                    }
                     val vol = rawVol * 0.28f
+                    val mood = musicMood
+                    val activeStepSamples = (sampleRate / mood.stepDivisor).toInt().coerceAtLeast(2200)
                     val targetIntensity = musicIntensity.coerceIn(0.25f, 1.0f)
                     for (i in chunk.indices) {
                         smoothIntensity += (targetIntensity - smoothIntensity) * 0.0008f
                         val fadeIn = (sampleIndex / (sampleRate * 0.35f)).coerceIn(0f, 1f)
 
-                        val totalSteps = sampleIndex / stepSamples
+                        val totalSteps = sampleIndex / activeStepSamples
                         val bar = ((totalSteps / 8L) % 4L).toInt()
                         val step = (totalSteps % 8L).toInt()
-                        val localT = (sampleIndex % stepSamples).toFloat() / stepSamples
+                        val localT = (sampleIndex % activeStepSamples).toFloat() / activeStepSamples
 
                         val bassFreq = barBass[bar][step]
                         bassPhase += bassFreq * invSr
                         if (bassPhase > twoPi) bassPhase -= twoPi
                         val bassEnv = exp(-localT * (4.5f - smoothIntensity * 1.1f))
                         val bassFund = sin(bassPhase).toFloat()
-                        val bassDrive = sin(bassPhase * 2.0).toFloat() * (0.28f * smoothIntensity)
+                        val bassDrive = sin(bassPhase * 2.0).toFloat() * (0.28f * smoothIntensity * mood.bassDriveMult)
                         val bass = (bassFund + bassDrive) * bassEnv * 0.62f
 
                         val arpFreq = barLead[bar][(step * 2 + (if (localT > 0.5f) 1 else 0)) % 8]
                         leadPhase += arpFreq * invSr
                         if (leadPhase > twoPi) leadPhase -= twoPi
                         val arpEnv = exp(-(localT * 2f % 1f) * 5.0f)
-                        val leadHarm = sin(leadPhase * 2.0).toFloat() * (0.18f * smoothIntensity)
-                        val lead = (sin(leadPhase).toFloat() + leadHarm) * arpEnv * (0.22f + 0.12f * smoothIntensity)
+                        val leadHarm = sin(leadPhase * 2.0).toFloat() * (0.18f * smoothIntensity * mood.leadBrightness)
+                        val lead = (sin(leadPhase).toFloat() + leadHarm) * arpEnv * (0.22f + 0.12f * smoothIntensity) * mood.leadBrightness
 
                         val kickEnv = if (step % 2 == 0) exp(-localT * 14f) else 0f
                         if (kickEnv > 0.002f) {
@@ -323,19 +459,19 @@ class CombatAudioEngine(context: Context) {
                         } else {
                             kickPhase = 0.0
                         }
-                        val kick = sin(kickPhase).toFloat() * kickEnv * 0.54f
+                        val kick = sin(kickPhase).toFloat() * kickEnv * 0.54f * mood.drumEnergy
 
                         noiseState = noiseState * 1664525 + 1013904223
                         val white = ((noiseState ushr 16) and 0x7FFF) / 16383.5f - 1f
                         val hatT = (localT * 2f) % 1f
                         val hatEnv = exp(-hatT * 28f)
-                        val hatGain = ((smoothIntensity - 0.32f) / 0.68f).coerceIn(0f, 1f) * 0.18f
+                        val hatGain = ((smoothIntensity - 0.32f) / 0.68f).coerceIn(0f, 1f) * 0.18f * mood.drumEnergy
                         val hat = white * hatEnv * hatGain
 
                         val snareEnv = if (step % 4 == 2) exp(-localT * 18f) else 0f
                         snarePhase += 195.0 * invSr
                         if (snarePhase > twoPi) snarePhase -= twoPi
-                        val snareGain = ((smoothIntensity - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.24f
+                        val snareGain = ((smoothIntensity - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.24f * mood.drumEnergy
                         val snare = (white * 0.7f + sin(snarePhase).toFloat() * 0.3f) * snareEnv * snareGain
 
                         val mixed = ((bass + lead + kick + hat + snare) * vol * fadeIn).coerceIn(-0.95f, 0.95f)
@@ -344,11 +480,18 @@ class CombatAudioEngine(context: Context) {
                     }
                     track.write(chunk, 0, chunk.size)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             } finally {
                 try {
-                    track?.stop()
-                    track?.release()
+                    track?.let { activeTrack ->
+                        val playState = activeTrack.playState
+                        if (playState == AudioTrack.PLAYSTATE_PLAYING || playState == AudioTrack.PLAYSTATE_PAUSED) {
+                            activeTrack.stop()
+                        }
+                        activeTrack.release()
+                    }
                 } catch (_: Exception) {
                 }
             }
@@ -368,6 +511,8 @@ class CombatAudioEngine(context: Context) {
         scope.cancel()
         val poolToRelease = soundPool
         soundPool = null
+        readySoundIds.clear()
+        synchronized(loadedSoundIds) { loadedSoundIds.clear() }
         try {
             poolToRelease?.release()
         } catch (_: Exception) {

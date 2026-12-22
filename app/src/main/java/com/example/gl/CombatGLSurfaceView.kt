@@ -10,13 +10,18 @@ import com.example.model.CameraCueType
 import com.example.model.CombatSnapshot
 import com.example.model.CombatVfxEvent
 import com.example.model.CombatVfxType
+import com.example.model.FighterSkinId
 import com.example.model.FighterSpec
 import com.example.model.FighterState
 import com.example.model.GraphicsQuality
 import com.example.model.HitSparkEvent
 import com.example.model.MatchPhase
+import com.example.model.PlayerCustomization
 import com.example.model.StageSpec
 import com.example.model.VisualStyle
+import com.example.model.applySkinAndVfx
+import com.example.model.applyStageMood
+import com.example.model.resolveMirrorP2Skin
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -48,7 +53,7 @@ class CombatGLSurfaceView(context: Context) : TextureView(context), TextureView.
     private val renderer: AetherRenderer
     private val glThread: GlTextureThread
     private var currentQuality = GraphicsQuality.HIGH
-    private var isRenderActive = true
+    private var isRenderActive = false
 
     var onProjectedFloatingText: ((ProjectedFloatingText) -> Unit)?
         get() = renderer.onProjectedFloatingText
@@ -113,6 +118,10 @@ class CombatGLSurfaceView(context: Context) : TextureView(context), TextureView.
 
     fun updateVisualStyle(style: VisualStyle) {
         renderer.visualStyle = style
+    }
+
+    fun updateCustomization(customization: PlayerCustomization) {
+        renderer.customization = customization
     }
 
     fun setRenderActive(active: Boolean) {
@@ -275,7 +284,33 @@ private class AetherRenderer(
     @Volatile var sceneMode: RenderSceneMode? = null
     @Volatile var quality: GraphicsQuality = GraphicsQuality.HIGH
     @Volatile var visualStyle: VisualStyle = VisualStyle.PBR_REALISTIC
+    @Volatile var customization: PlayerCustomization = PlayerCustomization()
     @Volatile var onProjectedFloatingText: ((ProjectedFloatingText) -> Unit)? = null
+
+    private val fighterTintCache = HashMap<String, FighterSpec>()
+    private val stageMoodCache = HashMap<String, StageSpec>()
+    private var lastTintCustomizationKey = ""
+
+    private fun ensureTintCacheFresh(c: PlayerCustomization) {
+        val key = "${c.vfxHue.name}|${c.stageMood.name}|${PlayerCustomization.serializeFighterSkins(c.fighterSkins)}"
+        if (key != lastTintCustomizationKey) {
+            lastTintCustomizationKey = key
+            fighterTintCache.clear()
+            stageMoodCache.clear()
+        }
+    }
+
+    private fun tintedFighter(spec: FighterSpec, skinId: FighterSkinId, c: PlayerCustomization): FighterSpec {
+        val cacheKey = "${spec.id}|${skinId.name}"
+        return fighterTintCache.getOrPut(cacheKey) {
+            applySkinAndVfx(spec, skinId, c.vfxHue)
+        }
+    }
+
+    private fun tintedStage(stage: StageSpec, c: PlayerCustomization): StageSpec =
+        stageMoodCache.getOrPut(stage.id) {
+            applyStageMood(stage, c.stageMood)
+        }
 
     val pendingSparks = ConcurrentLinkedQueue<HitSparkEvent>()
     val pendingVfx = ConcurrentLinkedQueue<CombatVfxEvent>()
@@ -525,20 +560,26 @@ private class AetherRenderer(
         val compShader = bloomCompositeShader ?: return false
         val shadowFbo = shadowTarget ?: return false
 
+        val activeCust = customization
+        ensureTintCacheFresh(activeCust)
+        arena.colorblindPalette = activeCust.colorblindPalette
+        val vfxOverrideRgb = activeCust.vfxHue.rgb
+
         if (sparkLightTimer > 0f) {
             sparkLightTimer = (sparkLightTimer - dtSec).coerceAtLeast(0f)
         }
         while (true) {
             val ev = pendingSparks.poll() ?: break
             val count = if (ev.isPerfectBlock) 16 else (8 + (ev.intensity * 8f).toInt())
-            arena.spawnHitSparks(ev.x, ev.y, ev.z, ev.colorRgb, count, 0.14f + ev.intensity * 0.12f)
+            val sparkRgb = if (vfxOverrideRgb != null && !ev.isPerfectBlock) vfxOverrideRgb else ev.colorRgb
+            arena.spawnHitSparks(ev.x, ev.y, ev.z, sparkRgb, count, 0.14f + ev.intensity * 0.12f)
             sparkLightPos[0] = ev.x
             sparkLightPos[1] = ev.y
             sparkLightPos[2] = ev.z + 0.35f
             val boost = if (ev.isPerfectBlock) 1.7f else (0.95f + ev.intensity * 0.65f)
-            sparkLightCol[0] = ev.colorRgb[0] * boost
-            sparkLightCol[1] = ev.colorRgb[1] * boost
-            sparkLightCol[2] = ev.colorRgb[2] * boost
+            sparkLightCol[0] = sparkRgb[0] * boost
+            sparkLightCol[1] = sparkRgb[1] * boost
+            sparkLightCol[2] = sparkRgb[2] * boost
             sparkLightTimer = sparkLightMaxSec
         }
 
@@ -572,15 +613,37 @@ private class AetherRenderer(
 
         val hdrScale = sceneFbo.hdrEncodeScale
         val previewState: FighterState? = when (mode) {
-            is RenderSceneMode.MenuShowcase -> FighterState(fighter = mode.fighter, x = 0f, facing = 1f)
-            is RenderSceneMode.CharacterTurntable -> FighterState(
-                fighter = mode.fighter,
-                x = -0.35f,
-                facing = 1f,
-                action = mode.previewAction,
-                actionFrame = mode.previewFrame
-            )
+            is RenderSceneMode.MenuShowcase -> {
+                val skin = activeCust.skinFor(mode.fighter.id)
+                FighterState(fighter = tintedFighter(mode.fighter, skin, activeCust), x = 0f, facing = 1f)
+            }
+            is RenderSceneMode.CharacterTurntable -> {
+                val skin = activeCust.skinFor(mode.fighter.id)
+                FighterState(
+                    fighter = tintedFighter(mode.fighter, skin, activeCust),
+                    x = -0.35f,
+                    facing = 1f,
+                    action = mode.previewAction,
+                    actionFrame = mode.previewFrame
+                )
+            }
             is RenderSceneMode.LiveCombat -> null
+        }
+        val tintedLiveSnap = if (mode is RenderSceneMode.LiveCombat) {
+            val raw = mode.snapshot
+            val p1Skin = activeCust.skinFor(raw.p1.fighter.id)
+            val isMirror = raw.p1.fighter.id == raw.p2.fighter.id
+            val p2Skin = resolveMirrorP2Skin(p1Skin, activeCust.skinFor(raw.p2.fighter.id), isMirror)
+            raw.copy(
+                p1 = raw.p1.copy(fighter = tintedFighter(raw.p1.fighter, p1Skin, activeCust)),
+                p2 = raw.p2.copy(fighter = tintedFighter(raw.p2.fighter, p2Skin, activeCust)),
+                stage = tintedStage(raw.stage, activeCust)
+            )
+        } else null
+        val effectiveStageForMode: StageSpec? = when (mode) {
+            is RenderSceneMode.MenuShowcase -> tintedStage(mode.stage, activeCust)
+            is RenderSceneMode.CharacterTurntable -> tintedStage(mode.stage, activeCust)
+            is RenderSceneMode.LiveCombat -> tintedLiveSnap?.stage
         }
         val previewSpinAngle = when (mode) {
             is RenderSceneMode.MenuShowcase -> totalTimeSec * 22f
@@ -592,17 +655,17 @@ private class AetherRenderer(
             is RenderSceneMode.MenuShowcase -> {
                 lastRoundSeen = -1
                 lastMatchFrameSeen = -1L
-                arena.drawStageShadowCasters(mode.stage, lightSpaceMat, totalTimeSec)
+                arena.drawStageShadowCasters(effectiveStageForMode!!, lightSpaceMat, totalTimeSec)
                 fighters.drawFighterShadow(previewState!!, lightSpaceMat, totalTimeSec, turntableAngle = previewSpinAngle)
             }
             is RenderSceneMode.CharacterTurntable -> {
                 lastRoundSeen = -1
                 lastMatchFrameSeen = -1L
-                arena.drawStageShadowCasters(mode.stage, lightSpaceMat, totalTimeSec)
+                arena.drawStageShadowCasters(effectiveStageForMode!!, lightSpaceMat, totalTimeSec)
                 fighters.drawFighterShadow(previewState!!, lightSpaceMat, totalTimeSec, turntableAngle = previewSpinAngle)
             }
             is RenderSceneMode.LiveCombat -> {
-                val snap = mode.snapshot
+                val snap = tintedLiveSnap!!
                 val isNewMatch = snap.frameTick < lastMatchFrameSeen
                 val isNewRoundIntro = snap.roundNumber != lastRoundSeen && snap.phase == MatchPhase.INTRO
                 if (isNewMatch || isNewRoundIntro) {
@@ -632,7 +695,8 @@ private class AetherRenderer(
 
         when (mode) {
             is RenderSceneMode.MenuShowcase -> {
-                activeStage = mode.stage
+                val stg = effectiveStageForMode!!
+                activeStage = stg
                 Matrix.perspectiveM(projMat, 0, 44f, aspectRatio, 0.25f, 90f)
                 activeCamX = -1.25f + sin(totalTimeSec * 0.25f) * 1.45f
                 activeCamY = 2.2f
@@ -640,23 +704,23 @@ private class AetherRenderer(
                 Matrix.setLookAtM(viewMat, 0, activeCamX, activeCamY, activeCamZ, -1.25f, 1.25f, -0.8f, 0f, 1f, 0f)
                 Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-                arena.drawSkybox(mode.stage, totalTimeSec, hdrScale)
+                arena.drawSkybox(stg, totalTimeSec, hdrScale)
                 val state = previewState!!
-                if (mode.stage.floorReflectivity > 0.45f) {
-                    arena.bindStageLighting(mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
+                if (stg.floorReflectivity > 0.45f) {
+                    arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
                     GLES30.glCullFace(GLES30.GL_FRONT)
                     fighters.drawFighter(state, vpMat, totalTimeSec, isReflection = true, alpha = 0.28f, turntableAngle = previewSpinAngle)
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
-                arena.bindStageLighting(mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true, hdrEncodeScale = hdrScale)
-                arena.drawStageFloorAndProps(mode.stage, vpMat, totalTimeSec)
+                arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true, hdrEncodeScale = hdrScale)
+                arena.drawStageFloorAndProps(stg, vpMat, totalTimeSec)
                 fighters.drawGroundContactShadow(state, vpMat, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
                 fighters.drawFighter(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle)
                 if (style == VisualStyle.CEL_ANIME) {
                     fighters.drawFighterOutline(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
                 }
                 arena.updateAndDrawParticles(
-                    mode.stage, vpMat,
+                    stg, vpMat,
                     viewMat[0], viewMat[4], viewMat[8],
                     viewMat[1], viewMat[5], viewMat[9],
                     dtSec, quality.particleScale, updatePhysics = true, hdrEncodeScale = hdrScale
@@ -664,7 +728,9 @@ private class AetherRenderer(
             }
 
             is RenderSceneMode.CharacterTurntable -> {
-                activeStage = mode.stage
+                val stg = effectiveStageForMode!!
+                val state = previewState!!
+                activeStage = stg
                 Matrix.perspectiveM(projMat, 0, 42f, aspectRatio, 0.25f, 90f)
                 activeCamX = 0.6f
                 activeCamY = 1.65f
@@ -672,7 +738,7 @@ private class AetherRenderer(
                 Matrix.setLookAtM(viewMat, 0, activeCamX, activeCamY, activeCamZ, 0.45f, 1.15f, 0f, 0f, 1f, 0f)
                 Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-                val eRgb = mode.fighter.energyRgb
+                val eRgb = state.fighter.energyRgb
                 if (mode.previewAction != ActionType.IDLE) {
                     pLight0Pos[0] = -0.35f + sin(totalTimeSec * 9f) * 0.85f
                     pLight0Pos[1] = 1.45f
@@ -689,11 +755,10 @@ private class AetherRenderer(
                     pLight0Col[2] = eRgb[2] * 0.55f
                 }
 
-                arena.drawSkybox(mode.stage, totalTimeSec, hdrScale)
-                val state = previewState!!
-                if (mode.stage.floorReflectivity > 0.45f) {
+                arena.drawSkybox(stg, totalTimeSec, hdrScale)
+                if (stg.floorReflectivity > 0.45f) {
                     arena.bindStageLighting(
-                        mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                        stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                         lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
                         pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale
                     )
@@ -702,22 +767,22 @@ private class AetherRenderer(
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
                 arena.bindStageLighting(
-                    mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                    stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                     lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true,
                     pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale
                 )
-                arena.drawStageFloorAndProps(mode.stage, vpMat, totalTimeSec)
+                arena.drawStageFloorAndProps(stg, vpMat, totalTimeSec)
                 fighters.drawGroundContactShadow(state, vpMat, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
                 fighters.drawFighter(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle)
                 if (style == VisualStyle.CEL_ANIME) {
                     fighters.drawFighterOutline(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
                 }
                 if (mode.previewAction != ActionType.IDLE) {
-                    arena.bindStageLighting(mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
+                    arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
                     fighters.drawSlashRibbon(state, vpMat, isBloomPass = false, turntableAngle = previewSpinAngle)
                 }
                 arena.updateAndDrawParticles(
-                    mode.stage, vpMat,
+                    stg, vpMat,
                     viewMat[0], viewMat[4], viewMat[8],
                     viewMat[1], viewMat[5], viewMat[9],
                     dtSec, quality.particleScale, updatePhysics = true, hdrEncodeScale = hdrScale
@@ -725,7 +790,7 @@ private class AetherRenderer(
             }
 
             is RenderSceneMode.LiveCombat -> {
-                val snap = mode.snapshot
+                val snap = tintedLiveSnap!!
                 activeStage = snap.stage
                 postFxPulse = snap.postFxPulse
                 val p1 = snap.p1
@@ -930,7 +995,7 @@ private class AetherRenderer(
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
 
         if (mode is RenderSceneMode.LiveCombat) {
-            val snap = mode.snapshot
+            val snap = tintedLiveSnap!!
             arena.bindStageLighting(
                 snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                 lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,

@@ -9,6 +9,8 @@ import com.example.model.CombatFrameDataCatalog
 import com.example.model.CombatSnapshot
 import com.example.model.CombatVfxEvent
 import com.example.model.CombatVfxType
+import com.example.model.CustomMatchRuleset
+import com.example.model.DailyModifier
 import com.example.model.Difficulty
 import com.example.model.EnvironmentHazardType
 import com.example.model.FighterCatalog
@@ -17,6 +19,7 @@ import com.example.model.FighterState
 import com.example.model.FighterTrailSample
 import com.example.model.GameMode
 import com.example.model.HitSparkEvent
+import com.example.model.MatchModifier
 import com.example.model.MatchPhase
 import com.example.model.MatchTelemetry
 import com.example.model.PlayerInputState
@@ -24,6 +27,7 @@ import com.example.model.ProjectileState
 import com.example.model.SpecialStyle
 import com.example.model.StageSpec
 import com.example.model.TrainingDummyPreset
+import com.example.model.TrainingRecorderMode
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.random.Random
@@ -47,6 +51,15 @@ class CombatEngine(
     private var stageHazardsEnabled: Boolean = true
     private var trainingDummyPreset: TrainingDummyPreset = TrainingDummyPreset.STAND
     private var trainingShowHitboxes: Boolean = true
+    private var p2IsHuman: Boolean = false
+    private var roundsToWin: Int = 2
+    private var initialP1Health: Float? = null
+    private var initialP1Meter: Float = 0f
+    private var dailyModifier: DailyModifier? = null
+    private var activeRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
+    private var replayMode: Boolean = false
+    var lastEffectiveP2Input: PlayerInputState = PlayerInputState()
+        private set
 
     private lateinit var p1: FighterState
     private lateinit var p2: FighterState
@@ -55,8 +68,10 @@ class CombatEngine(
     private val projectiles = ArrayList<ProjectileState>()
 
     private val p1Buffer = CombatInputBuffer()
+    private val p2Buffer = CombatInputBuffer()
     private val aiBrain = CombatAiBrain(aiRandom)
     private val trialTracker = ComboTrialTracker()
+    private val trainingRecorder = TrainingRecorder()
 
     private var phase = MatchPhase.INTRO
     private var roundNumber = 1
@@ -112,8 +127,20 @@ class CombatEngine(
     private var p2WhiffedAttacks = 0
     private var finalTelemetry: MatchTelemetry? = null
 
-    private fun activeGravity(): Float =
-        if (stageHazardsEnabled) stage.mechanic.gravity else defaultGravity
+    private fun activeGravity(): Float = when {
+        dailyModifier == DailyModifier.LOW_GRAVITY || MatchModifier.LOW_GRAVITY in activeRuleset.modifiers -> -0.017f
+        stageHazardsEnabled -> stage.mechanic.gravity
+        else -> defaultGravity
+    }
+
+    private fun activeDamageMultiplier(): Float {
+        val base = activeRuleset.damageScale
+        val glass = if (MatchModifier.GLASS_CANNON in activeRuleset.modifiers) 1.45f else 1.0f
+        return base * glass
+    }
+
+    private fun activeMoveSpeedMultiplier(): Float =
+        if (MatchModifier.TURBO_SPEED in activeRuleset.modifiers) 1.26f else 1.0f
 
     fun startMatch(
         p1Fighter: FighterSpec,
@@ -123,8 +150,17 @@ class CombatEngine(
         aiDifficulty: Difficulty,
         hazardsEnabled: Boolean = true,
         dummyPreset: TrainingDummyPreset = TrainingDummyPreset.STAND,
-        showHitboxes: Boolean = true
+        showHitboxes: Boolean = true,
+        isP2Human: Boolean = false,
+        roundsToWin: Int = 2,
+        p1StartingHealth: Float? = null,
+        p1StartingMeter: Float = 0f,
+        clearTrainingRecording: Boolean = true,
+        dailyModifier: DailyModifier? = null,
+        isReplayMode: Boolean = false,
+        customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
     ): CombatSnapshot {
+        val safeRules = customRuleset.sanitized
         p1Spec = p1Fighter
         p2Spec = p2Fighter
         stage = stageSpec
@@ -133,6 +169,18 @@ class CombatEngine(
         stageHazardsEnabled = hazardsEnabled
         trainingDummyPreset = dummyPreset
         trainingShowHitboxes = showHitboxes
+        this.p2IsHuman = isP2Human && gameMode == GameMode.VERSUS
+        this.activeRuleset = if (gameMode == GameMode.VERSUS || gameMode == GameMode.TRAINING) safeRules else CustomMatchRuleset.STANDARD
+        this.roundsToWin = if (gameMode == GameMode.VERSUS && safeRules.roundsToWin != 2) {
+            safeRules.roundsToWin
+        } else {
+            roundsToWin.coerceAtLeast(1)
+        }
+        this.initialP1Health = p1StartingHealth
+        this.initialP1Meter = p1StartingMeter.coerceIn(0f, 100f)
+        this.dailyModifier = dailyModifier
+        this.replayMode = isReplayMode
+        this.lastEffectiveP2Input = PlayerInputState()
 
         roundNumber = 1
         totalMatchFrames = 0
@@ -141,11 +189,23 @@ class CombatEngine(
         lastFrameAdvantage = 0
         lastHitDamage = 0f
         p1Buffer.clear()
+        p2Buffer.clear()
         aiBrain.reset()
+        if (clearTrainingRecording || gameMode != GameMode.TRAINING) {
+            trainingRecorder.clear()
+        } else {
+            trainingRecorder.stop()
+        }
         trialTracker.resetForFighter(p1Fighter)
         resetTelemetry()
         initRound(p1Rounds = 0, p2Rounds = 0)
-        onAnnounce(if (gameMode == GameMode.TRAINING) "Training" else "Round 1")
+        onAnnounce(
+            when (gameMode) {
+                GameMode.TRAINING -> "Training"
+                GameMode.SURVIVAL -> "Survival"
+                else -> "Round 1"
+            }
+        )
         return buildSnapshot()
     }
 
@@ -159,6 +219,58 @@ class CombatEngine(
 
     fun setTrainingDummyPreset(preset: TrainingDummyPreset) {
         trainingDummyPreset = preset
+        if (trainingRecorder.mode != TrainingRecorderMode.IDLE) {
+            trainingRecorder.stop()
+            p1Buffer.consume()
+            p2Buffer.consume()
+        }
+    }
+
+    fun selectTrainingSlot(slot: Int): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p2Buffer.consume()
+        val chosen = trainingRecorder.selectSlot(slot)
+        triggerCallout("SLOT ${chosen + 1}", true, frames = 24)
+        return buildSnapshot()
+    }
+
+    fun toggleTrainingRecord(): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p1Buffer.consume()
+        p2Buffer.consume()
+        val slotNum = trainingRecorder.activeSlot + 1
+        val nextMode = trainingRecorder.toggleRecording()
+        if (nextMode == TrainingRecorderMode.RECORDING) {
+            triggerCallout("REC S$slotNum", false, frames = 34)
+        } else if (trainingRecorder.recordedFrames > 0) {
+            triggerCallout("S$slotNum SAVED", true, frames = 32)
+        }
+        return buildSnapshot()
+    }
+
+    fun toggleTrainingPlayback(): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p2Buffer.consume()
+        val slotNum = trainingRecorder.activeSlot + 1
+        val playing = trainingRecorder.togglePlayback()
+        if (playing) {
+            triggerCallout("PLAY S$slotNum", false, frames = 30)
+        } else if (trainingRecorder.recordedFrames > 0) {
+            triggerCallout("PLAY STOP", true, frames = 26)
+        }
+        return buildSnapshot()
+    }
+
+    fun toggleTrainingRandomPlayback(): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p2Buffer.consume()
+        val playing = trainingRecorder.toggleRandomPlayback()
+        if (playing) {
+            triggerCallout("RANDOM PLAY", false, frames = 32)
+        } else if (trainingRecorder.hasAnyRecordedSlot) {
+            triggerCallout("PLAY STOP", true, frames = 26)
+        }
+        return buildSnapshot()
     }
 
     fun setStageHazardsEnabled(enabled: Boolean) {
@@ -182,7 +294,9 @@ class CombatEngine(
         p2CrouchBlocking = false
         projectiles.clear()
         p1Buffer.consume()
+        p2Buffer.consume()
         aiBrain.reset()
+        trainingRecorder.stop()
         trialTracker.onTick(0)
         phase = MatchPhase.FIGHTING
         phaseFrames = 0
@@ -228,16 +342,47 @@ class CombatEngine(
     }
 
     private fun initRound(p1Rounds: Int, p2Rounds: Int) {
-        p1 = FighterState(fighter = p1Spec, x = -2.2f, z = 0f, facing = 1f, roundsWon = p1Rounds)
-        p2 = FighterState(fighter = p2Spec, x = 2.2f, z = 0f, facing = -1f, roundsWon = p2Rounds)
+        val isOpeningRound = p1Rounds == 0 && p2Rounds == 0
+        val startHealth = if (isOpeningRound) {
+            initialP1Health?.coerceIn(1f, p1Spec.maxHealth) ?: p1Spec.maxHealth
+        } else {
+            p1Spec.maxHealth
+        }
+        val p1StartMeter = when {
+            isOpeningRound && initialP1Meter > 0f -> initialP1Meter
+            mode == GameMode.VERSUS || mode == GameMode.TRAINING -> activeRuleset.startingMeter
+            else -> 0f
+        }
+        val p2StartMeter = if (mode == GameMode.VERSUS || mode == GameMode.TRAINING) {
+            activeRuleset.startingMeter
+        } else 0f
+        p1 = FighterState(
+            fighter = p1Spec,
+            x = -2.2f,
+            z = 0f,
+            facing = 1f,
+            health = startHealth,
+            trailingHealth = startHealth,
+            ultimateMeter = p1StartMeter,
+            roundsWon = p1Rounds
+        )
+        p2 = FighterState(
+            fighter = p2Spec,
+            x = 2.2f,
+            z = 0f,
+            facing = -1f,
+            ultimateMeter = p2StartMeter,
+            roundsWon = p2Rounds
+        )
         p1CrouchBlocking = false
         p2CrouchBlocking = false
         projectiles.clear()
         p1Buffer.consume()
+        p2Buffer.consume()
         aiBrain.reset()
         phase = MatchPhase.INTRO
         phaseFrames = INTRO_TOTAL_FRAMES
-        timerFrames = 99 * 60
+        timerFrames = if (activeRuleset.roundTimerSec == 0) 99 * 60 else activeRuleset.roundTimerSec * 60
         cameraShake = 0f
         cameraCue = CameraCueType.NEUTRAL
         cameraCueFrames = 0
@@ -252,7 +397,8 @@ class CombatEngine(
         calloutFrames = 0
         announcementText = when {
             mode == GameMode.TRAINING -> "TRAINING"
-            roundNumber == 3 -> "FINAL ROUND"
+            mode == GameMode.SURVIVAL -> "SURVIVAL"
+            roundsToWin > 1 && roundNumber == 3 -> "FINAL ROUND"
             else -> "ROUND $roundNumber"
         }
     }
@@ -308,12 +454,20 @@ class CombatEngine(
         )
     }
 
-    fun step(p1Input: PlayerInputState): CombatSnapshot {
+    fun step(p1Input: PlayerInputState, p2Input: PlayerInputState? = null): CombatSnapshot {
         if (isPaused) return buildSnapshot()
         frameTick++
 
+        val isRecordingDummy = mode == GameMode.TRAINING && trainingRecorder.mode == TrainingRecorderMode.RECORDING
         if (phase == MatchPhase.FIGHTING) {
-            p1Buffer.recordPlayerInput(p1Input, frameTick, mode)
+            if (isRecordingDummy) {
+                p2Buffer.recordPlayerInput(p1Input, frameTick, GameMode.VERSUS)
+            } else {
+                p1Buffer.recordPlayerInput(p1Input, frameTick, mode)
+                if (p2IsHuman && p2Input != null) {
+                    p2Buffer.recordPlayerInput(p2Input, frameTick, GameMode.VERSUS)
+                }
+            }
         }
 
         if (screenFlashFrames > 0) screenFlashFrames--
@@ -371,14 +525,17 @@ class CombatEngine(
             }
             MatchPhase.FIGHTING -> {
                 totalMatchFrames++
-                if (mode != GameMode.TRAINING) {
+                if (mode != GameMode.TRAINING && activeRuleset.roundTimerSec != 0) {
                     timerFrames = (timerFrames - 1).coerceAtLeast(0)
-                } else {
+                } else if (mode == GameMode.TRAINING) {
                     if (p2.action == ActionType.IDLE && p2.health < p2.fighter.maxHealth) {
                         p2 = p2.copy(health = (p2.health + 4f).coerceAtMost(p2.fighter.maxHealth))
                     }
                     if (p1.stamina < 100f && p1.action == ActionType.IDLE) {
                         p1 = p1.copy(stamina = (p1.stamina + 1.2f).coerceAtMost(100f))
+                    }
+                    if (trainingRecorder.mode != TrainingRecorderMode.IDLE && p2.stamina < 100f && p2.action == ActionType.IDLE) {
+                        p2 = p2.copy(stamina = (p2.stamina + 1.2f).coerceAtMost(100f))
                     }
                     if (p1.ultimateMeter < 100f) {
                         p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + 0.20f).coerceAtMost(100f))
@@ -386,17 +543,42 @@ class CombatEngine(
                     trialTracker.onTick(p1.comboCount)
                 }
 
-                val p2Input = aiBrain.computeInput(
-                    mode = mode,
-                    preset = trainingDummyPreset,
-                    difficulty = difficulty,
-                    frameTick = frameTick,
-                    p1 = p1,
-                    p2 = p2,
-                    projectiles = projectiles
-                )
-                p1 = updateFighter(p1, p2, p1Input, isP1 = true)
-                p2 = updateFighter(p2, p1, p2Input, isP1 = false)
+                val effectiveP1Input: PlayerInputState
+                val effectiveP2Input: PlayerInputState
+                if (isRecordingDummy) {
+                    val stillRecording = trainingRecorder.recordFrame(p1Input, p2.facing)
+                    if (!stillRecording) {
+                        triggerCallout("REC SAVED", true, frames = 34)
+                    }
+                    effectiveP1Input = PlayerInputState()
+                    effectiveP2Input = p1Input
+                } else {
+                    effectiveP1Input = p1Input
+                    effectiveP2Input = when {
+                        mode == GameMode.TRAINING && trainingRecorder.mode == TrainingRecorderMode.PLAYING -> {
+                            trainingRecorder.nextPlaybackFrame(p2.facing)
+                        }
+                        p2IsHuman && p2Input != null -> p2Input
+                        else -> aiBrain.computeInput(
+                            mode = mode,
+                            preset = trainingDummyPreset,
+                            difficulty = difficulty,
+                            frameTick = frameTick,
+                            p1 = p1,
+                            p2 = p2,
+                            projectiles = projectiles
+                        )
+                    }
+                }
+                lastEffectiveP2Input = effectiveP2Input
+                p1 = updateFighter(p1, p2, effectiveP1Input, isP1 = true)
+                p2 = updateFighter(p2, p1, effectiveP2Input, isP1 = false)
+
+                if (dailyModifier == DailyModifier.TURBO_METER || MatchModifier.HYPER_METER in activeRuleset.modifiers) {
+                    val meterBoost = if (MatchModifier.HYPER_METER in activeRuleset.modifiers) 0.14f else 0.08f
+                    p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + meterBoost).coerceAtMost(100f))
+                    p2 = p2.copy(ultimateMeter = (p2.ultimateMeter + meterBoost).coerceAtMost(100f))
+                }
 
                 applyStageHazards()
                 resolveBodyPushback()
@@ -415,11 +597,18 @@ class CombatEngine(
                 p1 = stepPassiveState(p1)
                 p2 = stepPassiveState(p2)
                 if (phaseFrames <= 0) {
-                    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
+                    if (p1.roundsWon >= roundsToWin || p2.roundsWon >= roundsToWin) {
                         phase = MatchPhase.MATCH_OVER
                         val p1Won = p1.roundsWon > p2.roundsWon
                         announcementText = if (p1Won) "${p1.fighter.name.uppercase()} WINS!" else "${p2.fighter.name.uppercase()} WINS!"
-                        onAnnounce(if (p1Won) "You Win!" else "Defeat!")
+                        onAnnounce(
+                            when {
+                                p2IsHuman && p1Won -> "Player 1 Wins!"
+                                p2IsHuman -> "Player 2 Wins!"
+                                p1Won -> "You Win!"
+                                else -> "Defeat!"
+                            }
+                        )
                         finalTelemetry = MatchTelemetry(
                             p1FighterId = p1Spec.id,
                             p2FighterId = p2Spec.id,
@@ -450,7 +639,10 @@ class CombatEngine(
                             p2SpecialsUsed = p2SpecialsUsed,
                             p2SpecialsHit = p2SpecialsHit,
                             p2BlocksSucceeded = p2BlocksSucceeded,
-                            p2WhiffedAttacks = p2WhiffedAttacks
+                            p2WhiffedAttacks = p2WhiffedAttacks,
+                            isP2Human = p2IsHuman,
+                            p1RemainingHealth = p1.health,
+                            p1RemainingMeter = p1.ultimateMeter
                         )
                     } else {
                         roundNumber++
@@ -469,10 +661,14 @@ class CombatEngine(
     }
 
     private fun applyStageHazards() {
-        if (!stageHazardsEnabled) return
+        val forceEdgeHeat = dailyModifier == DailyModifier.EDGE_HEAT
+        if (!stageHazardsEnabled && !forceEdgeHeat) return
         val mechanic = stage.mechanic
-        if (mechanic.hazardType == EnvironmentHazardType.EDGE_HEAT && mechanic.edgeDamagePerSecond > 0f) {
-            val dmgPerFrame = mechanic.edgeDamagePerSecond / 60f
+        val hasEdgeHeat = forceEdgeHeat ||
+            (stageHazardsEnabled && mechanic.hazardType == EnvironmentHazardType.EDGE_HEAT && mechanic.edgeDamagePerSecond > 0f)
+        if (hasEdgeHeat) {
+            val dps = if (forceEdgeHeat) maxOf(mechanic.edgeDamagePerSecond, 45f) else mechanic.edgeDamagePerSecond
+            val dmgPerFrame = dps / 60f
             if (abs(p1.x) > 5.35f && p1.health > 1f) {
                 p1 = p1.copy(health = (p1.health - dmgPerFrame).coerceAtLeast(1f))
                 if (frameTick % 12L == 0L) {
@@ -606,7 +802,12 @@ class CombatEngine(
             s.action == ActionType.DODGE ||
             s.action == ActionType.SIDESTEP
 
-        val chainInput = if (isP1) p1Buffer.mergeForFreeAction(rawInput, frameTick) else rawInput
+        val activeBuffer = when {
+            isP1 -> p1Buffer
+            p2IsHuman || (mode == GameMode.TRAINING && trainingRecorder.mode == TrainingRecorderMode.RECORDING) -> p2Buffer
+            else -> null
+        }
+        val chainInput = activeBuffer?.mergeForFreeAction(rawInput, frameTick) ?: rawInput
         val wantsEx = chainInput.exSpecialPressed || (chainInput.heavyPressed && chainInput.specialPressed)
 
         // Defensive Aether Burst (50% Meter): break out of hitstun/blockstun
@@ -614,7 +815,7 @@ class CombatEngine(
             s.isBurstReady &&
             (chainInput.burstPressed || (rawInput.blockHeld && (rawInput.specialPressed || rawInput.exSpecialPressed)))
         ) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             return startAetherBurst(s, isP1)
         }
 
@@ -624,7 +825,7 @@ class CombatEngine(
             s.actionFrame < ActionType.KNOCKDOWN.totalFrames &&
             (rawInput.dodgeTrigger || chainInput.dodgeTrigger || abs(rawInput.moveX) > 0.35f)
         ) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             val dir = if (abs(rawInput.moveX) > 0.2f) sign(rawInput.moveX) else -facing
             onSfx(SfxType.SIDESTEP)
             emitVfx(CombatVfxType.DUST_PUFF, s.x, 0.06f, s.z, floatArrayOf(0.85f, 0.92f, 1.0f), 0.95f)
@@ -641,15 +842,15 @@ class CombatEngine(
         // Combo chains & special cancels on hit
         if (s.action == ActionType.LIGHT_1 && s.hitConnectedThisAction && s.actionFrame >= ActionType.LIGHT_1.startupFrames) {
             if (wantsEx && s.isExReady && s.stamina >= ActionType.EX_SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startExSpecial(s, facing, isP1)
             }
             if (chainInput.specialPressed && s.stamina >= ActionType.SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startSpecial(s, isP1)
             }
             if (chainInput.heavyPressed && s.stamina >= ActionType.HEAVY.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_HEAVY)
                 return transitionAction(s, ActionType.HEAVY).copy(
                     hitConnectedThisAction = false,
@@ -659,7 +860,7 @@ class CombatEngine(
                 )
             }
             if (chainInput.lightPressed) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_LIGHT)
                 return transitionAction(s, ActionType.LIGHT_2).copy(
                     hitConnectedThisAction = false,
@@ -670,15 +871,15 @@ class CombatEngine(
         }
         if (s.action == ActionType.LIGHT_2 && s.hitConnectedThisAction && s.actionFrame >= ActionType.LIGHT_2.startupFrames) {
             if (wantsEx && s.isExReady && s.stamina >= ActionType.EX_SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startExSpecial(s, facing, isP1)
             }
             if (chainInput.specialPressed && s.stamina >= ActionType.SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startSpecial(s, isP1)
             }
             if (chainInput.jumpPressed && s.isGrounded) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 emitVfx(CombatVfxType.DUST_PUFF, s.x, 0.03f, s.z, floatArrayOf(0.8f, 0.85f, 0.95f), 0.65f)
                 return transitionAction(s, ActionType.JUMP).copy(
                     vy = 0.29f,
@@ -689,7 +890,7 @@ class CombatEngine(
                 )
             }
             if (chainInput.lightPressed) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_HEAVY)
                 return transitionAction(s, ActionType.LIGHT_3).copy(
                     hitConnectedThisAction = false,
@@ -703,11 +904,11 @@ class CombatEngine(
             s.actionFrame >= s.action.startupFrames
         ) {
             if (wantsEx && s.isExReady && s.stamina >= ActionType.EX_SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startExSpecial(s, facing, isP1)
             }
             if (chainInput.specialPressed && s.stamina >= ActionType.SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startSpecial(s, isP1)
             }
         }
@@ -715,7 +916,7 @@ class CombatEngine(
         // Anti-Air Launcher chains: Jump-cancel OR direct air-attack follow-up on hit
         if (s.action == ActionType.ANTI_AIR_LAUNCHER && s.hitConnectedThisAction) {
             if (chainInput.jumpPressed) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return transitionAction(s, ActionType.JUMP).copy(
                     vy = 0.28f,
                     vx = facing * s.fighter.moveSpeed * 1.15f,
@@ -725,7 +926,7 @@ class CombatEngine(
                 )
             }
             if (chainInput.lightPressed && !s.isGrounded) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_LIGHT)
                 return transitionAction(s, ActionType.AIR_LIGHT).copy(
                     hitConnectedThisAction = false,
@@ -737,7 +938,7 @@ class CombatEngine(
 
         // Air attack chain: AIR_LIGHT -> AIR_HEAVY -> AIR_SPECIAL while airborne
         if (s.action == ActionType.AIR_LIGHT && s.hitConnectedThisAction && chainInput.heavyPressed && s.stamina >= ActionType.AIR_HEAVY.staminaCost) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.WHOOSH_HEAVY)
             return transitionAction(s, ActionType.AIR_HEAVY).copy(
                 hitConnectedThisAction = false,
@@ -751,7 +952,7 @@ class CombatEngine(
             chainInput.specialPressed &&
             s.stamina >= ActionType.AIR_SPECIAL.staminaCost
         ) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             return startAirSpecial(s, facing, isP1)
         }
 
@@ -857,18 +1058,18 @@ class CombatEngine(
             }
         }
 
-        // Free state: merge 6-frame buffered input for P1
-        val input = if (isP1) p1Buffer.mergeForFreeAction(rawInput, frameTick) else rawInput
+        // Free state: merge 6-frame buffered input for active human buffer
+        val input = activeBuffer?.mergeForFreeAction(rawInput, frameTick) ?: rawInput
         val freeEx = input.exSpecialPressed || (input.heavyPressed && input.specialPressed)
         s = s.copy(facing = facing)
 
         if (!s.isGrounded) {
             if (input.specialPressed && !s.airSpecialUsed && s.stamina >= ActionType.AIR_SPECIAL.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 return startAirSpecial(s, facing, isP1)
             }
             if (input.heavyPressed && s.stamina >= ActionType.AIR_HEAVY.staminaCost) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_HEAVY)
                 return transitionAction(s, ActionType.AIR_HEAVY).copy(
                     stamina = s.stamina - ActionType.AIR_HEAVY.staminaCost,
@@ -877,7 +1078,7 @@ class CombatEngine(
                 )
             }
             if (input.lightPressed) {
-                if (isP1) p1Buffer.consume()
+                activeBuffer?.consume()
                 onSfx(SfxType.WHOOSH_LIGHT)
                 return transitionAction(s, ActionType.AIR_LIGHT).copy(
                     stamina = (s.stamina - ActionType.AIR_LIGHT.staminaCost).coerceAtLeast(0f),
@@ -888,7 +1089,7 @@ class CombatEngine(
         }
 
         if (input.ultimatePressed && s.isUltimateReady && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.ULTIMATE)
             onAnnounce(s.fighter.ultimateName)
             ultimateCutInFrames = 26
@@ -907,13 +1108,13 @@ class CombatEngine(
         }
 
         if (freeEx && s.isExReady && s.stamina >= ActionType.EX_SPECIAL.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             return startExSpecial(s, facing, isP1)
         }
 
         // Directional variant: Up + Special -> Anti-Air Launcher
         if (input.specialPressed && input.upHeld && s.stamina >= ActionType.ANTI_AIR_LAUNCHER.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.SPECIAL)
             if (isP1) p1SpecialsUsed++ else p2SpecialsUsed++
             return transitionAction(s, ActionType.ANTI_AIR_LAUNCHER).copy(
@@ -927,12 +1128,12 @@ class CombatEngine(
         }
 
         if (input.specialPressed && s.stamina >= ActionType.SPECIAL.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             return startSpecial(s, isP1)
         }
 
         if (input.grabPressed && s.stamina >= ActionType.GRAB.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.WHOOSH_LIGHT)
             return transitionAction(s, ActionType.GRAB).copy(
                 stamina = s.stamina - ActionType.GRAB.staminaCost,
@@ -944,7 +1145,7 @@ class CombatEngine(
 
         // Directional variant: Crouch + Light/Heavy -> Low Sweep
         if (input.crouchHeld && (input.lightPressed || input.heavyPressed) && s.stamina >= ActionType.LOW_SWEEP.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.WHOOSH_HEAVY)
             return transitionAction(s, ActionType.LOW_SWEEP).copy(
                 stamina = s.stamina - ActionType.LOW_SWEEP.staminaCost,
@@ -955,7 +1156,7 @@ class CombatEngine(
         }
 
         if (input.heavyPressed && s.stamina >= ActionType.HEAVY.staminaCost) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.WHOOSH_HEAVY)
             return transitionAction(s, ActionType.HEAVY).copy(
                 stamina = s.stamina - ActionType.HEAVY.staminaCost,
@@ -966,7 +1167,7 @@ class CombatEngine(
         }
 
         if (input.lightPressed) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             onSfx(SfxType.WHOOSH_LIGHT)
             return transitionAction(s, ActionType.LIGHT_1).copy(
                 stamina = (s.stamina - ActionType.LIGHT_1.staminaCost).coerceAtLeast(0f),
@@ -977,7 +1178,7 @@ class CombatEngine(
         }
 
         if (abs(input.sidestepDir) > 0.2f && s.stamina >= ActionType.SIDESTEP.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             val zDir = if (input.sidestepDir >= 0f) 1f else -1f
             // Bias inward if near Z boundary so player doesn't press against edge awkwardly
             val resolvedZDir = if ((zDir > 0f && s.z > arenaHalfDepth - 0.35f) || (zDir < 0f && s.z < -arenaHalfDepth + 0.35f)) -zDir else zDir
@@ -992,7 +1193,7 @@ class CombatEngine(
         }
 
         if (input.dodgeTrigger && s.stamina >= ActionType.DODGE.staminaCost && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             val dir = if (abs(input.moveX) > 0.2f) sign(input.moveX) else -facing
             onSfx(SfxType.WHOOSH_LIGHT)
             emitVfx(CombatVfxType.DUST_PUFF, s.x, 0.04f, s.z, floatArrayOf(0.85f, 0.90f, 1.0f), 0.75f)
@@ -1013,7 +1214,7 @@ class CombatEngine(
         }
 
         if (input.jumpPressed && s.isGrounded) {
-            if (isP1) p1Buffer.consume()
+            activeBuffer?.consume()
             emitVfx(CombatVfxType.DUST_PUFF, s.x, 0.03f, s.z, floatArrayOf(0.8f, 0.85f, 0.95f), 0.65f)
             return transitionAction(s, ActionType.JUMP).copy(
                 vy = 0.29f,
@@ -1026,7 +1227,7 @@ class CombatEngine(
             return transitionAction(s, ActionType.CROUCH, resetFrame = s.action != ActionType.CROUCH).copy(vx = 0f, vz = 0f)
         }
 
-        val speedMult = if (abs(input.moveX) > 0.82f && s.stamina > 5f) 1.45f else 1.0f
+        val speedMult = (if (abs(input.moveX) > 0.82f && s.stamina > 5f) 1.45f else 1.0f) * activeMoveSpeedMultiplier()
         val moveVx = input.moveX * s.fighter.moveSpeed * speedMult
         val nx = (s.x + moveVx).coerceIn(-arenaHalfWidth, arenaHalfWidth)
         // Soft Z-lane realignment when moving
@@ -1326,132 +1527,23 @@ class CombatEngine(
         return true
     }
 
-    private fun hitIntervalsFor(atk: FighterState): Array<IntRange> {
-        if (atk.fighter.specialStyle == SpecialStyle.KNEE_STRIKE_RUSH ||
-            atk.fighter.specialStyle == SpecialStyle.SPINNING_KICK_BARRAGE
-        ) {
-            if (atk.action == ActionType.SPECIAL) return arrayOf(9..12, 15..18, 21..24)
-            if (atk.action == ActionType.EX_SPECIAL) return arrayOf(6..9, 12..15, 17..20)
-        }
-        if (atk.fighter.specialStyle == SpecialStyle.ENERGY_BLADE_LUNGE) {
-            if (atk.action == ActionType.SPECIAL) return arrayOf(9..14, 17..22)
-            if (atk.action == ActionType.EX_SPECIAL) return arrayOf(6..11, 13..18)
-        }
-        return arrayOf(atk.action.startupFrames until (atk.action.startupFrames + atk.action.activeFrames))
-    }
+    private fun hitIntervalsFor(atk: FighterState): Array<IntRange> =
+        CombatHitGeometry.hitIntervalsFor(atk)
 
-    private fun reachBonusFor(action: ActionType, style: SpecialStyle): Float = when (action) {
-        ActionType.SPECIAL, ActionType.EX_SPECIAL -> {
-            val base = when (style) {
-                SpecialStyle.GROUND_SLAM_AOE -> 0.85f
-                SpecialStyle.ENERGY_BLADE_LUNGE -> 0.58f
-                SpecialStyle.SPINNING_KICK_BARRAGE, SpecialStyle.KNEE_STRIKE_RUSH -> 0.52f
-                SpecialStyle.HYDRAULIC_OVERDRIVE -> 0.40f
-                else -> 0.30f
-            }
-            if (action == ActionType.EX_SPECIAL) base + 0.18f else base
-        }
-        ActionType.AIR_SPECIAL -> if (style == SpecialStyle.ENERGY_BLADE_LUNGE) 0.56f else 0.42f
-        ActionType.AIR_HEAVY -> 0.18f
-        ActionType.ULTIMATE -> 0.75f
-        ActionType.AETHER_BURST -> 0.85f
-        ActionType.HEAVY, ActionType.LOW_SWEEP -> 0.24f
-        ActionType.ANTI_AIR_LAUNCHER -> 0.32f
-        ActionType.GRAB -> -0.15f
-        else -> 0f
-    }
+    private fun reachBonusFor(action: ActionType, style: SpecialStyle): Float =
+        CombatHitGeometry.reachBonusFor(action, style)
 
-    private fun depthToleranceFor(action: ActionType, style: SpecialStyle): Float = when {
-        action == ActionType.ULTIMATE || action == ActionType.AETHER_BURST -> 1.45f
-        (action == ActionType.SPECIAL || action == ActionType.EX_SPECIAL) &&
-            (style == SpecialStyle.GROUND_SLAM_AOE || style == SpecialStyle.SPINNING_KICK_BARRAGE) -> 1.38f
-        (action == ActionType.SPECIAL || action == ActionType.EX_SPECIAL) &&
-            style == SpecialStyle.ENERGY_BLADE_LUNGE -> 1.12f
-        action == ActionType.EX_SPECIAL -> 1.05f
-        action == ActionType.LOW_SWEEP -> 1.05f
-        else -> 0.78f
-    }
+    private fun depthToleranceFor(action: ActionType, style: SpecialStyle): Float =
+        CombatHitGeometry.depthToleranceFor(action, style)
 
-    private fun computeHurtbox(f: FighterState, isP1: Boolean): CombatBox {
-        val halfW = 0.34f * f.fighter.bodyScale[0]
-        val height = when (f.action) {
-            ActionType.CROUCH, ActionType.LOW_SWEEP -> 1.12f
-            ActionType.KNOCKDOWN -> 0.58f
-            else -> 1.82f * f.fighter.bodyScale[1]
-        }
-        val kind = if (f.invulnerableFrames > 0) CombatBoxKind.INVULNERABLE else CombatBoxKind.HURTBOX
-        return CombatBox(
-            ownerIsP1 = isP1,
-            kind = kind,
-            minX = f.x - halfW,
-            minY = f.y,
-            maxX = f.x + halfW,
-            maxY = f.y + height,
-            z = f.z,
-            halfDepth = 0.30f * f.fighter.bodyScale[2]
-        )
-    }
+    private fun computeHurtbox(f: FighterState, isP1: Boolean): CombatBox =
+        CombatHitGeometry.computeHurtbox(f, isP1)
 
-    private fun computeAttackBox(atk: FighterState, isP1: Boolean): CombatBox? {
-        if (!atk.action.isAttack) return null
-        val isProj = (atk.action == ActionType.SPECIAL || atk.action == ActionType.EX_SPECIAL || atk.action == ActionType.AIR_SPECIAL) &&
-            (atk.fighter.specialStyle == SpecialStyle.THUNDER_PALM_PROJECTILE ||
-                atk.fighter.specialStyle == SpecialStyle.PLASMA_FIST_BEAM)
-        if (isProj) return null
+    private fun computeAttackBox(atk: FighterState, isP1: Boolean): CombatBox? =
+        CombatHitGeometry.computeAttackBox(atk, isP1)
 
-        val isStartup = atk.actionFrame < atk.action.startupFrames
-        val isActive = atk.actionFrame < (atk.action.startupFrames + atk.action.activeFrames)
-        if (!isActive) return null
-
-        val reach = atk.fighter.attackReach + reachBonusFor(atk.action, atk.fighter.specialStyle)
-        val xStart = atk.x
-        val xEnd = atk.x + atk.facing * reach
-        val minY = when (atk.action) {
-            ActionType.LOW_SWEEP -> atk.y + 0.05f
-            ActionType.AIR_LIGHT, ActionType.AIR_HEAVY, ActionType.AIR_SPECIAL -> atk.y + 0.02f
-            ActionType.ANTI_AIR_LAUNCHER -> atk.y + 0.55f
-            else -> atk.y + 0.50f
-        }
-        val maxY = when (atk.action) {
-            ActionType.LOW_SWEEP -> atk.y + 0.72f
-            ActionType.AIR_LIGHT, ActionType.AIR_HEAVY, ActionType.AIR_SPECIAL -> atk.y + 1.50f
-            ActionType.ANTI_AIR_LAUNCHER -> atk.y + 2.05f
-            else -> atk.y + 1.62f
-        }
-        val kind = when {
-            isStartup -> CombatBoxKind.STARTUP
-            atk.action == ActionType.GRAB ||
-                ((atk.action == ActionType.SPECIAL || atk.action == ActionType.EX_SPECIAL) &&
-                    atk.fighter.specialStyle == SpecialStyle.GUILLOTINE_CHOKE_GRAB) -> CombatBoxKind.THROW
-            else -> CombatBoxKind.HITBOX
-        }
-        return CombatBox(
-            ownerIsP1 = isP1,
-            kind = kind,
-            minX = minOf(xStart, xEnd),
-            minY = minY,
-            maxX = maxOf(xStart, xEnd),
-            maxY = maxY,
-            z = atk.z,
-            halfDepth = depthToleranceFor(atk.action, atk.fighter.specialStyle) * 0.5f
-        )
-    }
-
-    private fun guardDrainFor(action: ActionType, style: SpecialStyle): Float = when (action) {
-        ActionType.ULTIMATE -> 55f
-        ActionType.AETHER_BURST -> 24f
-        ActionType.EX_SPECIAL -> if (style == SpecialStyle.HYDRAULIC_OVERDRIVE) 62f else 46f
-        ActionType.SPECIAL -> when (style) {
-            SpecialStyle.HYDRAULIC_OVERDRIVE -> 54f
-            SpecialStyle.HAYMAKER_ARMOR_BREAK -> 48f
-            else -> 28f
-        }
-        ActionType.AIR_SPECIAL -> 26f
-        ActionType.HEAVY, ActionType.AIR_HEAVY -> 34f
-        ActionType.ANTI_AIR_LAUNCHER -> 22f
-        ActionType.LOW_SWEEP -> 18f
-        else -> 14f
-    }
+    private fun guardDrainFor(action: ActionType, style: SpecialStyle): Float =
+        CombatHitGeometry.guardDrainFor(action, style)
 
     private fun checkMeleeHit(attackerIsP1: Boolean) {
         val atk = if (attackerIsP1) p1 else p2
@@ -1585,7 +1677,7 @@ class CombatEngine(
             val comboScale = (1f - (newCombo - 1) * 0.08f).coerceAtLeast(0.55f)
             val bonusBreak = if (def.action == ActionType.GUARD_BREAK) 1.25f else 1f
             val counterMult = if (isCounterHit) 1.20f else 1.0f
-            val finalDmg = baseDmg * comboScale * bonusBreak * counterMult
+            val finalDmg = baseDmg * comboScale * bonusBreak * counterMult * activeDamageMultiplier()
 
             var swapDefX = newDef.x
             var swapDefZ = newDef.z
@@ -2038,7 +2130,16 @@ class CombatEngine(
         debugBoxes = buildDebugBoxes(),
         inputHistory = if (mode == GameMode.TRAINING) p1Buffer.snapshotHistory() else emptyList(),
         comboTrial = trialTracker.buildState(mode),
-        lastTelemetry = finalTelemetry
+        lastTelemetry = finalTelemetry,
+        isP2Human = p2IsHuman,
+        trainingRecorderMode = trainingRecorder.mode,
+        trainingRecordedFrames = trainingRecorder.recordedFrames,
+        trainingRecordElapsedFrames = trainingRecorder.elapsedFrames,
+        trainingActiveSlot = trainingRecorder.activeSlot,
+        trainingSlotCounts = trainingRecorder.slotFrameCounts,
+        trainingRandomPlayback = trainingRecorder.isRandomPlayback,
+        dailyModifier = dailyModifier,
+        isReplayMode = replayMode
     )
 
     companion object {

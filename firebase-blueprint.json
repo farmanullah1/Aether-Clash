@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player progress snapshot synced across devices for the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner; immutable."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Sanitized public player name (1-24 chars, no email)."
+        },
+        "arcadeBestScore": {
+          "type": "integer",
+          "description": "Best Arcade championship score (0-10000000)."
+        },
+        "survivalBestStreak": {
+          "type": "integer",
+          "description": "Highest overall Survival wave streak (0-10000)."
+        },
+        "survivalBestFighterId": {
+          "type": "string",
+          "description": "Fighter ID achieving highest Survival streak."
+        },
+        "survivalPerFighterBest": {
+          "type": "object",
+          "description": "Map of fighterId to best Survival wave streak."
+        },
+        "clearedComboTrials": {
+          "type": "array",
+          "description": "Bounded list of cleared combo trial IDs (max 100)."
+        },
+        "fighterRecords": {
+          "type": "object",
+          "description": "Map of fighterId to {wins, losses, highestCombo} records."
+        },
+        "dailyCurrentStreak": {
+          "type": "integer",
+          "description": "Current consecutive UTC Daily Challenge streak."
+        },
+        "dailyBestStreak": {
+          "type": "integer",
+          "description": "Best consecutive UTC Daily Challenge streak."
+        },
+        "dailyLastCompletedDateKey": {
+          "type": "string",
+          "description": "UTC date key YYYY-MM-DD of last completed daily task."
+        },
+        "customization": {
+          "type": "object",
+          "description": "Bounded player customization map (skins, VFX hue, lighting mood, theme, colorblind mode, custom match ruleset, card flair, audio/announcer tuning, updatedAtMillis)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "arcadeBestScore",
+        "survivalBestStreak",
+        "dailyCurrentStreak",
+        "dailyBestStreak",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publicly readable (authenticated users only) leaderboard row with safe non-PII fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the row owner; immutable."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Sanitized player display name (1-24 chars, never raw email)."
+        },
+        "boardType": {
+          "type": "string",
+          "enum": ["ARCADE_BEST", "SURVIVAL_BEST", "DAILY_STREAK"],
+          "description": "Leaderboard category enum."
+        },
+        "fighterId": {
+          "type": "string",
+          "description": "Optional fighter ID featured on this leaderboard score."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Bounded numeric score for this board category."
+        },
+        "titleId": {
+          "type": "string",
+          "description": "Optional non-PII player title enum ID displayed on leaderboard row."
+        },
+        "badgeId": {
+          "type": "string",
+          "description": "Optional non-PII player badge icon enum ID."
+        },
+        "borderColorId": {
+          "type": "string",
+          "description": "Optional non-PII card border accent enum ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "boardType",
+        "fighterId",
+        "score",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only synced game progress profile."
+    },
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Authenticated-read, owner-written global leaderboard rows keyed as {boardType}_{uid}."
+    }
+  }
+}

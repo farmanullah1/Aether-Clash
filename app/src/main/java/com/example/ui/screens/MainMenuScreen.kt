@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -45,10 +47,15 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsMma
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,22 +70,36 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.ArcadeProgress
 import com.example.model.ComboTrialsCatalog
+import com.example.model.DailyChallengeCatalog
+import com.example.model.DailyChallengeProgress
+import com.example.model.DailyChallengeSpec
 import com.example.model.FighterCatalog
 import com.example.model.FighterRecord
 import com.example.model.FighterSpec
 import com.example.model.GameMode
+import com.example.model.PlayerCustomization
 import com.example.model.StageSpec
+import com.example.model.SurvivalProgress
 import com.example.ui.components.ControlsGuideModal
+import com.example.ui.components.DailyChallengeCard
 import com.example.ui.components.FighterPortraitVisual
 import com.example.ui.components.KeyArtBackdropImage
+import com.example.ui.components.PlayerIdentityCard
+import com.example.ui.components.isPortraitContainer
+import com.example.ui.components.menuFocusableCard
+import com.example.ui.components.rememberDailyChallengeCountdown
+import com.example.ui.components.shouldUseNavRail
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
@@ -86,12 +107,14 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.accentColor
 
 @Composable
 fun MainMenuScreen(
     showcaseFighter: FighterSpec,
     showcaseStage: StageSpec,
     arcadeProgress: ArcadeProgress = ArcadeProgress(),
+    survivalProgress: SurvivalProgress = SurvivalProgress(),
     fighterRecords: Map<String, FighterRecord> = emptyMap(),
     clearedTrials: Set<String> = emptySet(),
     customPortraits: Map<String, Bitmap> = emptyMap(),
@@ -99,12 +122,21 @@ fun MainMenuScreen(
     customKeyArt: Bitmap? = null,
     onSelectMode: (GameMode) -> Unit,
     onContinueArcade: () -> Unit = {},
+    onContinueSurvival: () -> Unit = {},
     onCycleShowcase: () -> Unit = {},
     onToggleBackdrop: () -> Unit = {},
     onPlayFeaturedClash: () -> Unit = {},
     onEditKeyArt: () -> Unit = {},
     onOpenArtStudio: () -> Unit = {},
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    dailyChallenge: DailyChallengeSpec = remember { DailyChallengeCatalog.specForEpochMillis(System.currentTimeMillis()) },
+    dailyProgress: DailyChallengeProgress = DailyChallengeProgress(),
+    onRunDailyCombo: () -> Unit = {},
+    onRunDailySurvival: () -> Unit = {},
+    onOpenReplays: () -> Unit = {},
+    onOpenCloud: () -> Unit = {},
+    customization: PlayerCustomization = PlayerCustomization(),
+    onOpenCustomize: () -> Unit = {}
 ) {
     var showControlsGuide by remember { mutableStateOf(false) }
     BackHandler(enabled = showControlsGuide) { showControlsGuide = false }
@@ -139,26 +171,109 @@ fun MainMenuScreen(
             )
         }
 
-        Box(
+        val dailyCountdown = remember { rememberDailyChallengeCountdown() }
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Left control rail
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .widthIn(max = 380.dp)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center
+            val isPortrait = isPortraitContainer(maxWidth.value, maxHeight.value)
+            val useNavRail = shouldUseNavRail(maxWidth.value, maxHeight.value) && maxWidth.value >= 840f
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (useNavRail) {
+                    NavigationRail(
+                        containerColor = ObsidianSurface.copy(alpha = 0.88f),
+                        contentColor = Color.White,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .testTag("menu_navigation_rail")
+                    ) {
+                        NavigationRailItem(
+                            selected = true,
+                            onClick = {},
+                            icon = { Icon(Icons.Filled.SportsMma, contentDescription = stringResource(R.string.nav_play)) },
+                            label = { Text(stringResource(R.string.nav_play), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = ObsidianVoid,
+                                selectedTextColor = AetherCyan,
+                                indicatorColor = AetherCyan,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            )
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenReplays,
+                            icon = { Icon(Icons.Filled.VideoLibrary, contentDescription = stringResource(R.string.nav_replays)) },
+                            label = { Text(stringResource(R.string.nav_replays), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_replays")
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenCloud,
+                            icon = { Icon(Icons.Filled.Cloud, contentDescription = stringResource(R.string.nav_cloud)) },
+                            label = { Text(stringResource(R.string.nav_cloud), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_cloud")
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenCustomize,
+                            icon = { Icon(Icons.Filled.Style, contentDescription = stringResource(R.string.nav_customize)) },
+                            label = { Text(stringResource(R.string.nav_customize), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_customize")
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenArtStudio,
+                            icon = { Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.nav_art)) },
+                            label = { Text(stringResource(R.string.nav_art), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_art")
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenSettings,
+                            icon = { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.nav_settings)) },
+                            label = { Text(stringResource(R.string.nav_settings), maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_settings")
+                        )
+                    }
+                }
+
+                // Left / primary control column
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = isPortrait)
+                        .then(if (isPortrait) Modifier.fillMaxWidth() else Modifier.widthIn(max = 396.dp))
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = if (isPortrait) Arrangement.Top else Arrangement.Center
+                ) {
                 Surface(
                     color = AetherCyan.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
@@ -187,7 +302,25 @@ fun MainMenuScreen(
                     color = TextSecondary
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                PlayerIdentityCard(
+                    callsign = customization.playerCallsign,
+                    title = customization.titleId,
+                    badge = customization.badgeId,
+                    border = customization.cardBorderId,
+                    trailingTag = stringResource(R.string.nav_customize),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .menuFocusableCard(
+                            accent = Color(customization.cardBorderId.colorHex),
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        .testTag("menu_profile_card_button")
+                        .clickable(onClick = onOpenCustomize)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 val arcadeSub = buildString {
                     append(GameMode.ARCADE.subtitle)
@@ -207,12 +340,32 @@ fun MainMenuScreen(
                         append("Stage ${arcadeProgress.stageIndex + 1}/4 • Score ${arcadeProgress.score} • Streak ${arcadeProgress.winStreak}")
                     }
                     MenuActionTile(
-                        title = "CONTINUE ARCADE",
+                        title = stringResource(R.string.menu_continue_arcade),
                         subtitle = continueSub,
                         icon = Icons.Filled.PlayArrow,
                         accent = AetherCyan,
                         tag = "menu_continue_arcade_button",
                         onClick = onContinueArcade
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (survivalProgress.hasActiveRun) {
+                    val resumeFighterName = remember(survivalProgress.activeFighterId) {
+                        FighterCatalog.byId(survivalProgress.activeFighterId).name.uppercase()
+                    }
+                    val hpPercent = (survivalProgress.activeHealthFraction * 100f).toInt().coerceIn(1, 100)
+                    MenuActionTile(
+                        title = stringResource(R.string.menu_continue_survival),
+                        subtitle = stringResource(
+                            R.string.menu_continue_survival_meta,
+                            survivalProgress.activeWave,
+                            resumeFighterName,
+                            hpPercent
+                        ),
+                        icon = Icons.Filled.LocalFireDepartment,
+                        accent = EmeraldGuard,
+                        tag = "menu_continue_survival_button",
+                        onClick = onContinueSurvival
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -225,14 +378,45 @@ fun MainMenuScreen(
                     onClick = { onSelectMode(GameMode.ARCADE) }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                MenuActionTile(
-                    title = GameMode.VERSUS.label,
-                    subtitle = GameMode.VERSUS.subtitle,
-                    icon = Icons.Filled.SportsMma,
-                    accent = CrimsonStrike,
-                    tag = "menu_versus_button",
-                    onClick = { onSelectMode(GameMode.VERSUS) }
-                )
+                val survivalSub = if (survivalProgress.bestStreak > 0) {
+                    val bestName = remember(survivalProgress.bestFighterId) {
+                        survivalProgress.bestFighterId
+                            .takeIf { it.isNotBlank() }
+                            ?.let { FighterCatalog.byId(it).name.uppercase() }
+                    }
+                    if (bestName != null) {
+                        stringResource(R.string.mode_survival_badge_fighter, survivalProgress.bestStreak, bestName)
+                    } else {
+                        stringResource(R.string.mode_survival_badge, survivalProgress.bestStreak)
+                    }
+                } else {
+                    stringResource(R.string.mode_survival_no_best)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        MenuActionTile(
+                            title = GameMode.SURVIVAL.label,
+                            subtitle = survivalSub,
+                            icon = Icons.Filled.LocalFireDepartment,
+                            accent = EmeraldGuard,
+                            tag = "menu_survival_button",
+                            onClick = { onSelectMode(GameMode.SURVIVAL) }
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        MenuActionTile(
+                            title = GameMode.VERSUS.label,
+                            subtitle = GameMode.VERSUS.subtitle,
+                            icon = Icons.Filled.SportsMma,
+                            accent = CrimsonStrike,
+                            tag = "menu_versus_button",
+                            onClick = { onSelectMode(GameMode.VERSUS) }
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -285,8 +469,55 @@ fun MainMenuScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                DailyChallengeCard(
+                    spec = dailyChallenge,
+                    progress = dailyProgress,
+                    countdownText = dailyCountdown,
+                    onRunComboTrial = onRunDailyCombo,
+                    onRunSurvivalWave = onRunDailySurvival
+                )
+                if (!useNavRail) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = stringResource(R.string.nav_replays),
+                                subtitle = "Theater",
+                                icon = Icons.Filled.VideoLibrary,
+                                accent = AetherCyan,
+                                tag = "menu_replays_button",
+                                onClick = onOpenReplays
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = stringResource(R.string.nav_cloud),
+                                subtitle = "Sync & Rank",
+                                icon = Icons.Filled.Cloud,
+                                accent = SolarGold,
+                                tag = "menu_cloud_button",
+                                onClick = onOpenCloud
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.92f)) {
+                            MenuActionTile(
+                                title = stringResource(R.string.nav_customize),
+                                subtitle = "Skins & Rules",
+                                icon = Icons.Filled.Style,
+                                accent = MaterialTheme.colorScheme.primary,
+                                tag = "menu_customize_button",
+                                onClick = onOpenCustomize
+                            )
+                        }
+                    }
+                }
             }
 
+            if (!isPortrait) {
             Spacer(modifier = Modifier.width(12.dp))
 
             // Right backdrop toggle + featured clash or live 3D showcase badge
@@ -304,6 +535,7 @@ fun MainMenuScreen(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .menuFocusableCard(accent = if (menuCinematicBackdrop) AetherCyan else SolarGold, shape = RoundedCornerShape(10.dp))
                         .testTag("menu_backdrop_toggle_button")
                         .clickable(onClick = onToggleBackdrop)
                 ) {
@@ -342,9 +574,9 @@ fun MainMenuScreen(
                                 Text(
                                     text = "FEATURED CLASH",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.4.sp
+                                        letterSpacing = 1.2.sp
                                     ),
                                     color = SolarGold
                                 )
@@ -393,6 +625,7 @@ fun MainMenuScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(8.dp))
                                         .testTag("menu_play_clash_button")
                                         .clickable(onClick = onPlayFeaturedClash)
                                 ) {
@@ -464,7 +697,7 @@ fun MainMenuScreen(
                                 )
                                 Text(
                                     text = "TAP TO CYCLE SHOWCASE",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = AetherCyan
                                 )
                             }
@@ -477,7 +710,8 @@ fun MainMenuScreen(
                     }
                 }
             }
-        }
+            }
+            }
         }
 
         if (showControlsGuide) {
@@ -539,22 +773,23 @@ private fun MenuActionTile(
     Surface(
         color = ObsidianElevated.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
+            .menuFocusableCard(accent = accent, shape = MaterialTheme.shapes.medium)
             .testTag(tag)
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 color = accent.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {

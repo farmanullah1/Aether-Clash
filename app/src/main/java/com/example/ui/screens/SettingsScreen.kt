@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,18 +39,32 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.BindableAction
+import com.example.model.BindingProfile
 import com.example.model.Difficulty
 import com.example.model.GameSettings
 import com.example.model.GraphicsQuality
+import com.example.model.TouchLayoutPreset
 import com.example.model.VisualStyle
+import com.example.ui.components.ControlRemapSection
+import com.example.ui.components.ResetProgressDialog
+import com.example.ui.components.menuFocusableCard
+import com.example.ui.components.shouldStackPanes
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
@@ -65,6 +83,7 @@ fun SettingsScreen(
     onSfxVolumeChange: (Float) -> Unit,
     onSfxVolumeFinished: () -> Unit = {},
     onMusicVolumeChange: (Float) -> Unit,
+    onMusicVolumeFinished: () -> Unit = {},
     onAnnouncerToggle: (Boolean) -> Unit,
     onHapticsToggle: (Boolean) -> Unit = {},
     onDedicatedDodgeToggle: (Boolean) -> Unit = {},
@@ -72,11 +91,24 @@ fun SettingsScreen(
     onTrainingHitboxesToggle: (Boolean) -> Unit = {},
     onMenuBackdropToggle: (Boolean) -> Unit = {},
     onHudScaleChange: (Float) -> Unit = {},
+    onHudScaleFinished: () -> Unit = {},
     onHudOpacityChange: (Float) -> Unit = {},
+    onHudOpacityFinished: () -> Unit = {},
+    onSurvivalRampToggle: (Boolean) -> Unit = {},
+    onTouchLayoutPresetChange: (TouchLayoutPreset) -> Unit = {},
+    onTouchEdgeInsetChange: (Float) -> Unit = {},
+    onRebindAction: (BindingProfile, BindableAction, Int) -> BindableAction? = { _, _, _ -> null },
+    onResetBindingProfile: (BindingProfile) -> Unit = {},
     onResetDefaults: () -> Unit = {},
+    onResetProgress: (clearRecords: Boolean, clearArcadeAndSurvival: Boolean, clearTrials: Boolean) -> Unit = { _, _, _ -> },
+    onOpenTouchEditor: () -> Unit = {},
+    onOpenCustomizeStudio: () -> Unit = {},
+    onOpenCloudHub: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    var showResetProgressDialog by remember { mutableStateOf(false) }
+    var progressCleared by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -144,17 +176,15 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Left: Gameplay, Graphics & Hazards
-            Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, ObsidianOutline),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackPanes = shouldStackPanes(maxWidth.value)
+            val leftCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                Surface(
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, ObsidianOutline),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = cardModifier
+                ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -170,6 +200,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
+                                    .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(8.dp))
                                     .testTag("settings_diff_${d.name.lowercase()}")
                                     .clickable { onDifficultyChange(d) }
                             ) {
@@ -282,16 +313,25 @@ fun SettingsScreen(
                         tag = "settings_menu_backdrop_switch",
                         onCheckedChange = onMenuBackdropToggle
                     )
+
+                    SettingsToggleRow(
+                        title = stringResource(R.string.settings_survival_ramp_title),
+                        subtitle = stringResource(R.string.settings_survival_ramp_desc),
+                        checked = settings.survivalDifficultyRamp,
+                        tag = "settings_survival_ramp_switch",
+                        onCheckedChange = onSurvivalRampToggle
+                    )
+                }
                 }
             }
 
-            // Right: Audio & HUD Controls
-            Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, ObsidianOutline),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
+            val rightCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                Surface(
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, ObsidianOutline),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = cardModifier
+                ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -311,6 +351,7 @@ fun SettingsScreen(
                     Slider(
                         value = settings.musicVolume,
                         onValueChange = onMusicVolumeChange,
+                        onValueChangeFinished = onMusicVolumeFinished,
                         colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
                         modifier = Modifier.testTag("settings_music_slider")
                     )
@@ -343,6 +384,7 @@ fun SettingsScreen(
                     Slider(
                         value = settings.hudScale,
                         onValueChange = onHudScaleChange,
+                        onValueChangeFinished = onHudScaleFinished,
                         valueRange = 0.8f..1.2f,
                         colors = SliderDefaults.colors(thumbColor = AetherCyan, activeTrackColor = AetherCyan),
                         modifier = Modifier.testTag("settings_hud_scale_slider")
@@ -352,19 +394,221 @@ fun SettingsScreen(
                     Slider(
                         value = settings.hudOpacity,
                         onValueChange = onHudOpacityChange,
+                        onValueChangeFinished = onHudOpacityFinished,
                         valueRange = 0.5f..1.0f,
                         colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
                         modifier = Modifier.testTag("settings_hud_opacity_slider")
                     )
 
                     Text(
-                        text = "Keyboard: A/D Move • W Jump / Anti-Air (W+L) • S Crouch / Sweep (S+J) • Q/E Sidestep • Shift Dodge • J/K/L/R(EX)/I/O/U • B Burst • Esc Pause • Tab Reset (Training)",
+                        text = "Keyboard: A/D Move • W Jump / Anti-Air (W+L) • S Crouch / Sweep (S+J/K) • Q/E Sidestep • Shift Dodge • J/K/L/R(EX)/I/O/U • B Burst • Esc Pause • Tab Reset • F1/F2 Dummy Rec/Play",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            progressCleared = false
+                            showResetProgressDialog = true
+                        },
+                        border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.72f)),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_reset_progress_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            tint = CrimsonStrike,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_reset_progress_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CrimsonStrike
+                        )
+                    }
+                    if (progressCleared) {
+                        Surface(
+                            color = EmeraldGuard.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.65f)),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_reset_progress_feedback")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reset_done),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldGuard,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                }
+            }
+
+            if (stackPanes) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    leftCard(Modifier.fillMaxWidth())
+                    rightCard(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    leftCard(Modifier.weight(1f))
+                    rightCard(Modifier.weight(1f))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Surface(
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, ObsidianOutline),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ControlRemapSection(
+                bindings = settings.controlBindings,
+                touchLayoutPreset = settings.touchLayoutPreset,
+                touchEdgeInsetDp = settings.touchEdgeInsetDp,
+                onSelectTouchPreset = onTouchLayoutPresetChange,
+                onTouchEdgeInsetChange = onTouchEdgeInsetChange,
+                onPersistSettings = onHudScaleFinished,
+                onRebindAction = onRebindAction,
+                onResetProfile = onResetBindingProfile,
+                isCustomTouchLayout = settings.customTouchLayout.hasCustomPlacements,
+                onOpenTouchEditor = onOpenTouchEditor,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Surface(
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_customize_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_customize_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenCustomizeStudio,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("settings_open_customize_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Style,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_customize_open),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Surface(
+            color = ObsidianSurface,
+            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_cloud_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AetherCyan
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenCloudHub,
+                    border = BorderStroke(1.dp, AetherCyan),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("settings_open_cloud_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Cloud,
+                        contentDescription = null,
+                        tint = AetherCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_cloud_open),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AetherCyan,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+
+    if (showResetProgressDialog) {
+        ResetProgressDialog(
+            onDismiss = { showResetProgressDialog = false },
+            onConfirm = { clearRecords, clearArcadeAndSurvival, clearTrials ->
+                onResetProgress(clearRecords, clearArcadeAndSurvival, clearTrials)
+                showResetProgressDialog = false
+                progressCleared = true
+            }
+        )
     }
 }
 

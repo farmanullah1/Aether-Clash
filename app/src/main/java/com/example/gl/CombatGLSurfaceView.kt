@@ -14,6 +14,7 @@ import com.example.model.FighterSkinId
 import com.example.model.FighterSpec
 import com.example.model.FighterState
 import com.example.model.GraphicsQuality
+import com.example.model.GraphicsQualityPolicy
 import com.example.model.HitSparkEvent
 import com.example.model.MatchPhase
 import com.example.model.PlayerCustomization
@@ -332,6 +333,8 @@ private class AetherRenderer(
     private var emissiveTarget: RenderTarget? = null
     private var blurTargetA: RenderTarget? = null
     private var blurTargetB: RenderTarget? = null
+    private var quarterBlurTargetA: RenderTarget? = null
+    private var quarterBlurTargetB: RenderTarget? = null
 
     private var surfaceW = 1280
     private var surfaceH = 720
@@ -467,6 +470,36 @@ private class AetherRenderer(
             )
         }
 
+        val policy = GraphicsQualityPolicy.resolve(activeQuality, isSoftwareRenderer)
+        val sceneRef = sceneTarget
+        if (policy.enableQuarterBloom && sceneRef != null) {
+            val qW = (targetW / 4).coerceAtLeast(32)
+            val qH = (targetH / 4).coerceAtLeast(32)
+            if (quarterBlurTargetA?.width != qW || quarterBlurTargetA?.height != qH) {
+                quarterBlurTargetA?.release()
+                quarterBlurTargetB?.release()
+                quarterBlurTargetA = RenderTarget(
+                    width = qW,
+                    height = qH,
+                    withDepth = false,
+                    tryHalfFloat = sceneRef.isHalfFloat,
+                    checkStatus = false
+                )
+                quarterBlurTargetB = RenderTarget(
+                    width = qW,
+                    height = qH,
+                    withDepth = false,
+                    tryHalfFloat = sceneRef.isHalfFloat,
+                    checkStatus = false
+                )
+            }
+        } else if (quarterBlurTargetA != null || quarterBlurTargetB != null) {
+            quarterBlurTargetA?.release()
+            quarterBlurTargetB?.release()
+            quarterBlurTargetA = null
+            quarterBlurTargetB = null
+        }
+
         val desiredShadowSize = if (isSoftwareRenderer) {
             activeQuality.shadowMapSize.coerceAtMost(SOFTWARE_RENDERER_MAX_SHADOW)
         } else {
@@ -483,10 +516,14 @@ private class AetherRenderer(
         emissiveTarget?.release()
         blurTargetA?.release()
         blurTargetB?.release()
+        quarterBlurTargetA?.release()
+        quarterBlurTargetB?.release()
         sceneTarget = null
         emissiveTarget = null
         blurTargetA = null
         blurTargetB = null
+        quarterBlurTargetA = null
+        quarterBlurTargetB = null
     }
 
     private fun releaseRenderTargets() {
@@ -559,6 +596,7 @@ private class AetherRenderer(
         val blurShader = bloomBlurShader ?: return false
         val compShader = bloomCompositeShader ?: return false
         val shadowFbo = shadowTarget ?: return false
+        val policy = GraphicsQualityPolicy.resolve(quality, isSoftwareRenderer)
 
         val activeCust = customization
         ensureTintCacheFresh(activeCust)
@@ -704,26 +742,56 @@ private class AetherRenderer(
                 Matrix.setLookAtM(viewMat, 0, activeCamX, activeCamY, activeCamZ, -1.25f, 1.25f, -0.8f, 0f, 1f, 0f)
                 Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-                arena.drawSkybox(stg, totalTimeSec, hdrScale)
+                arena.drawSkybox(stg, totalTimeSec, hdrScale, policy.lightShaftStrength)
                 val state = previewState!!
-                if (stg.floorReflectivity > 0.45f) {
-                    arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
+                if (policy.enablePlanarReflections && stg.floorReflectivity > 0.45f) {
+                    arena.bindStageLighting(
+                        stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                        lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
+                        hdrEncodeScale = hdrScale,
+                        shadowFilterMode = policy.shadowFilterMode,
+                        groundAoStrength = policy.groundAoStrength,
+                        rimBoostScale = policy.rimBoostScale
+                    )
                     GLES30.glCullFace(GLES30.GL_FRONT)
-                    fighters.drawFighter(state, vpMat, totalTimeSec, isReflection = true, alpha = 0.28f, turntableAngle = previewSpinAngle)
+                    fighters.drawFighter(
+                        state, vpMat, totalTimeSec, isReflection = true,
+                        alpha = 0.28f * policy.reflectionAlphaScale,
+                        turntableAngle = previewSpinAngle
+                    )
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
-                arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true, hdrEncodeScale = hdrScale)
-                arena.drawStageFloorAndProps(stg, vpMat, totalTimeSec)
-                fighters.drawGroundContactShadow(state, vpMat, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
+                arena.bindStageLighting(
+                    stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                    lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true,
+                    hdrEncodeScale = hdrScale,
+                    shadowFilterMode = policy.shadowFilterMode,
+                    groundAoStrength = policy.groundAoStrength,
+                    rimBoostScale = policy.rimBoostScale
+                )
+                arena.drawStageFloorAndProps(
+                    stg, vpMat, totalTimeSec,
+                    floorAlpha = GraphicsQualityPolicy.computeFloorAlpha(stg.floorReflectivity, policy)
+                )
+                fighters.drawGroundContactShadow(
+                    state, vpMat, turntableAngle = previewSpinAngle,
+                    hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength
+                )
                 fighters.drawFighter(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle)
                 if (style == VisualStyle.CEL_ANIME) {
-                    fighters.drawFighterOutline(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
+                    fighters.drawFighterOutline(
+                        state, vpMat, totalTimeSec,
+                        outlineWidth = GraphicsQualityPolicy.computeOutlineWidth(activeCamZ),
+                        turntableAngle = previewSpinAngle,
+                        hdrEncodeScale = hdrScale
+                    )
                 }
                 arena.updateAndDrawParticles(
                     stg, vpMat,
                     viewMat[0], viewMat[4], viewMat[8],
                     viewMat[1], viewMat[5], viewMat[9],
-                    dtSec, quality.particleScale, updatePhysics = true, hdrEncodeScale = hdrScale
+                    dtSec, quality.particleScale, updatePhysics = true,
+                    hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
                 )
             }
 
@@ -755,37 +823,66 @@ private class AetherRenderer(
                     pLight0Col[2] = eRgb[2] * 0.55f
                 }
 
-                arena.drawSkybox(stg, totalTimeSec, hdrScale)
-                if (stg.floorReflectivity > 0.45f) {
+                arena.drawSkybox(stg, totalTimeSec, hdrScale, policy.lightShaftStrength)
+                if (policy.enablePlanarReflections && stg.floorReflectivity > 0.45f) {
                     arena.bindStageLighting(
                         stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                         lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                        pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale
+                        pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale,
+                        shadowFilterMode = policy.shadowFilterMode,
+                        groundAoStrength = policy.groundAoStrength,
+                        rimBoostScale = policy.rimBoostScale
                     )
                     GLES30.glCullFace(GLES30.GL_FRONT)
-                    fighters.drawFighter(state, vpMat, totalTimeSec, isReflection = true, alpha = 0.28f, turntableAngle = previewSpinAngle)
+                    fighters.drawFighter(
+                        state, vpMat, totalTimeSec, isReflection = true,
+                        alpha = 0.28f * policy.reflectionAlphaScale,
+                        turntableAngle = previewSpinAngle
+                    )
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
                 arena.bindStageLighting(
                     stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                     lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true,
-                    pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale
+                    pointPos0 = pLight0Pos, pointCol0 = pLight0Col, hdrEncodeScale = hdrScale,
+                    shadowFilterMode = policy.shadowFilterMode,
+                    groundAoStrength = policy.groundAoStrength,
+                    rimBoostScale = policy.rimBoostScale
                 )
-                arena.drawStageFloorAndProps(stg, vpMat, totalTimeSec)
-                fighters.drawGroundContactShadow(state, vpMat, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
+                arena.drawStageFloorAndProps(
+                    stg, vpMat, totalTimeSec,
+                    floorAlpha = GraphicsQualityPolicy.computeFloorAlpha(stg.floorReflectivity, policy)
+                )
+                fighters.drawGroundContactShadow(
+                    state, vpMat, turntableAngle = previewSpinAngle,
+                    hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength
+                )
                 fighters.drawFighter(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle)
                 if (style == VisualStyle.CEL_ANIME) {
-                    fighters.drawFighterOutline(state, vpMat, totalTimeSec, turntableAngle = previewSpinAngle, hdrEncodeScale = hdrScale)
+                    fighters.drawFighterOutline(
+                        state, vpMat, totalTimeSec,
+                        outlineWidth = GraphicsQualityPolicy.computeOutlineWidth(activeCamZ),
+                        turntableAngle = previewSpinAngle,
+                        hdrEncodeScale = hdrScale
+                    )
                 }
                 if (mode.previewAction != ActionType.IDLE) {
-                    arena.bindStageLighting(stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style, lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale)
+                    arena.bindStageLighting(
+                        stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                        lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
+                        hdrEncodeScale = hdrScale,
+                        shadowFilterMode = policy.shadowFilterMode,
+                        groundAoStrength = policy.groundAoStrength,
+                        rimBoostScale = policy.rimBoostScale
+                    )
                     fighters.drawSlashRibbon(state, vpMat, isBloomPass = false, turntableAngle = previewSpinAngle)
                 }
                 arena.updateAndDrawParticles(
                     stg, vpMat,
                     viewMat[0], viewMat[4], viewMat[8],
                     viewMat[1], viewMat[5], viewMat[9],
-                    dtSec, quality.particleScale, updatePhysics = true, hdrEncodeScale = hdrScale
+                    dtSec, quality.particleScale, updatePhysics = true,
+                    hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
                 )
             }
 
@@ -920,42 +1017,56 @@ private class AetherRenderer(
 
                 updateDynamicPointLights(snap)
 
-                arena.drawSkybox(snap.stage, totalTimeSec, hdrScale)
-                if (snap.stage.floorReflectivity > 0.45f) {
+                arena.drawSkybox(snap.stage, totalTimeSec, hdrScale, policy.lightShaftStrength)
+                if (policy.enablePlanarReflections && snap.stage.floorReflectivity > 0.45f) {
                     arena.bindStageLighting(
                         snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                         lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                        pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale
+                        pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
+                        shadowFilterMode = policy.shadowFilterMode,
+                        groundAoStrength = policy.groundAoStrength,
+                        rimBoostScale = policy.rimBoostScale
                     )
                     GLES30.glCullFace(GLES30.GL_FRONT)
-                    fighters.drawFighter(p1, vpMat, totalTimeSec, isReflection = true, alpha = 0.25f)
-                    fighters.drawFighter(p2, vpMat, totalTimeSec, isReflection = true, alpha = 0.25f)
+                    val reflAlpha = 0.27f * policy.reflectionAlphaScale
+                    fighters.drawFighter(p1, vpMat, totalTimeSec, isReflection = true, alpha = reflAlpha)
+                    fighters.drawFighter(p2, vpMat, totalTimeSec, isReflection = true, alpha = reflAlpha)
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
 
                 arena.bindStageLighting(
                     snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                     lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true,
-                    pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale
+                    pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
+                    shadowFilterMode = policy.shadowFilterMode,
+                    groundAoStrength = policy.groundAoStrength,
+                    rimBoostScale = policy.rimBoostScale
                 )
-                arena.drawStageFloorAndProps(snap.stage, vpMat, totalTimeSec)
+                arena.drawStageFloorAndProps(
+                    snap.stage, vpMat, totalTimeSec,
+                    floorAlpha = GraphicsQualityPolicy.computeFloorAlpha(snap.stage.floorReflectivity, policy)
+                )
                 arena.drawTransientVfx(vpMat, updatePhysics = !snap.isPaused, isBloomPass = false)
-                fighters.drawGroundContactShadow(p1, vpMat, hdrEncodeScale = hdrScale)
-                fighters.drawGroundContactShadow(p2, vpMat, hdrEncodeScale = hdrScale)
+                fighters.drawGroundContactShadow(p1, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
+                fighters.drawGroundContactShadow(p2, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
                 fighters.drawFighterTrails(p1, vpMat, totalTimeSec)
                 fighters.drawFighterTrails(p2, vpMat, totalTimeSec)
                 fighters.drawFighter(p1, vpMat, totalTimeSec)
                 fighters.drawFighter(p2, vpMat, totalTimeSec)
 
                 if (style == VisualStyle.CEL_ANIME) {
-                    fighters.drawFighterOutline(p1, vpMat, totalTimeSec, hdrEncodeScale = hdrScale)
-                    fighters.drawFighterOutline(p2, vpMat, totalTimeSec, hdrEncodeScale = hdrScale)
+                    val liveOutline = GraphicsQualityPolicy.computeOutlineWidth(camDistZ)
+                    fighters.drawFighterOutline(p1, vpMat, totalTimeSec, outlineWidth = liveOutline, hdrEncodeScale = hdrScale)
+                    fighters.drawFighterOutline(p2, vpMat, totalTimeSec, outlineWidth = liveOutline, hdrEncodeScale = hdrScale)
                 }
 
                 arena.bindStageLighting(
                     snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                     lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                    pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale
+                    pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
+                    shadowFilterMode = policy.shadowFilterMode,
+                    groundAoStrength = policy.groundAoStrength,
+                    rimBoostScale = policy.rimBoostScale
                 )
                 fighters.drawSlashRibbon(p1, vpMat, isBloomPass = false)
                 fighters.drawSlashRibbon(p2, vpMat, isBloomPass = false)
@@ -965,7 +1076,8 @@ private class AetherRenderer(
                     snap.stage, vpMat,
                     viewMat[0], viewMat[4], viewMat[8],
                     viewMat[1], viewMat[5], viewMat[9],
-                    dtSec, quality.particleScale, updatePhysics = !snap.isPaused, hdrEncodeScale = hdrScale
+                    dtSec, quality.particleScale, updatePhysics = !snap.isPaused,
+                    hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
                 )
 
                 // Project queued FLOATING_TEXT events using current frame's vpMat
@@ -999,7 +1111,10 @@ private class AetherRenderer(
             arena.bindStageLighting(
                 snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                 lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale
+                pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
+                shadowFilterMode = policy.shadowFilterMode,
+                groundAoStrength = policy.groundAoStrength,
+                rimBoostScale = policy.rimBoostScale
             )
             arena.drawTransientVfx(vpMat, updatePhysics = false, isBloomPass = true)
             drawEmissiveRings(arena, meshLib, snap.p1)
@@ -1009,8 +1124,11 @@ private class AetherRenderer(
             drawProjectiles(arena, meshLib, snap)
         } else if (mode is RenderSceneMode.CharacterTurntable && mode.previewAction != ActionType.IDLE && previewState != null) {
             arena.bindStageLighting(
-                mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
-                lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale
+                effectiveStageForMode ?: mode.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
+                lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false, hdrEncodeScale = hdrScale,
+                shadowFilterMode = policy.shadowFilterMode,
+                groundAoStrength = policy.groundAoStrength,
+                rimBoostScale = policy.rimBoostScale
             )
             drawEmissiveRings(arena, meshLib, previewState)
             fighters.drawSlashRibbon(previewState, vpMat, isBloomPass = true, turntableAngle = previewSpinAngle)
@@ -1019,26 +1137,45 @@ private class AetherRenderer(
             activeStage, vpMat,
             viewMat[0], viewMat[4], viewMat[8],
             viewMat[1], viewMat[5], viewMat[9],
-            dtSec, quality.particleScale, updatePhysics = false, hdrEncodeScale = hdrScale
+            dtSec, quality.particleScale, updatePhysics = false,
+            hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
         )
 
-        // PASS 3: 2-pass Gaussian blur
+        // PASS 3: 2-tier Gaussian blur (half-res tight halo + optional quarter-res wide halo)
         blurShader.use()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glUniform1i(blurShader.uTexLoc, 0)
 
+        val halfStep = 1.35f * policy.bloomSpreadScale
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, blurA.fboId)
         GLES30.glViewport(0, 0, blurA.width, blurA.height)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, emissiveFbo.texId)
-        GLES30.glUniform2f(blurShader.uTexelStepLoc, 1.35f / blurA.width, 0f)
+        GLES30.glUniform2f(blurShader.uTexelStepLoc, halfStep / blurA.width, 0f)
         meshLib.fullscreenQuad.draw()
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, blurB.fboId)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blurA.texId)
-        GLES30.glUniform2f(blurShader.uTexelStepLoc, 0f, 1.35f / blurB.height)
+        GLES30.glUniform2f(blurShader.uTexelStepLoc, 0f, halfStep / blurB.height)
         meshLib.fullscreenQuad.draw()
 
-        // PASS 4: Composite + Post-FX + ACES Tone Map
+        val qBlurA = quarterBlurTargetA
+        val qBlurB = quarterBlurTargetB
+        val hasQuarterBloom = policy.enableQuarterBloom && qBlurA != null && qBlurB != null
+        if (hasQuarterBloom) {
+            val wideStep = 1.95f * policy.bloomSpreadScale
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, qBlurA.fboId)
+            GLES30.glViewport(0, 0, qBlurA.width, qBlurA.height)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blurB.texId)
+            GLES30.glUniform2f(blurShader.uTexelStepLoc, wideStep / qBlurA.width, 0f)
+            meshLib.fullscreenQuad.draw()
+
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, qBlurB.fboId)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, qBlurA.texId)
+            GLES30.glUniform2f(blurShader.uTexelStepLoc, 0f, wideStep / qBlurB.height)
+            meshLib.fullscreenQuad.draw()
+        }
+
+        // PASS 4: Composite + FXAA + 2-tier Bloom + Split-Tone Grade + ACES Tone Map
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, surfaceW, surfaceH)
         compShader.use()
@@ -1051,10 +1188,17 @@ private class AetherRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blurB.texId)
         GLES30.glUniform1i(compShader.uBloomTexLoc, 1)
 
-        GLES30.glUniform1f(compShader.uBloomStrengthLoc, 0.95f)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasQuarterBloom) qBlurB.texId else blurB.texId)
+        GLES30.glUniform1i(compShader.uBloomWideTexLoc, 2)
+        GLES30.glUniform1f(compShader.uWideBloomWeightLoc, if (hasQuarterBloom) 0.58f else 0f)
+
+        GLES30.glUniform1f(compShader.uBloomStrengthLoc, 0.92f)
         GLES30.glUniform1i(compShader.uVisualStyleLoc, style.shaderIndex)
         GLES30.glUniform1f(compShader.uPostFxPulseLoc, postFxPulse)
         GLES30.glUniform1f(compShader.uHdrDecodeScaleLoc, 1.0f / hdrScale)
+        GLES30.glUniform1i(compShader.uFxaaModeLoc, policy.fxaaMode)
+        GLES30.glUniform2f(compShader.uInvResolutionLoc, 1f / sceneFbo.width, 1f / sceneFbo.height)
         meshLib.fullscreenQuad.draw()
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -1259,6 +1403,8 @@ private class AetherRenderer(
         emissiveTarget = null
         blurTargetA = null
         blurTargetB = null
+        quarterBlurTargetA = null
+        quarterBlurTargetB = null
         arenaRenderer = null
         fighterRenderer = null
         meshes = null

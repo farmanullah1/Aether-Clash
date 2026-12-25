@@ -81,6 +81,13 @@ fun CustomizeStudioScreen(
     onPreviewSfx: () -> Unit,
     onPreviewVoice: () -> Unit,
     onOpenCloudHub: () -> Unit,
+    peakMasteryLevel: Int = 1,
+    enforceMasteryLocks: Boolean = false,
+    onToggleEnforceMasteryLocks: (Boolean) -> Unit = {},
+    loadoutPresets: List<com.example.model.FighterLoadoutPreset> = emptyList(),
+    onSaveLoadoutPreset: (String) -> Unit = {},
+    onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
+    onDeleteLoadoutPreset: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -211,7 +218,14 @@ fun CustomizeStudioScreen(
                             CustomizeTab.PROFILE -> CustomizeProfileTab(
                                 customization = customization,
                                 onUpdate = onUpdate,
-                                onOpenCloudHub = onOpenCloudHub
+                                onOpenCloudHub = onOpenCloudHub,
+                                peakMasteryLevel = peakMasteryLevel,
+                                enforceMasteryLocks = enforceMasteryLocks,
+                                onToggleEnforceMasteryLocks = onToggleEnforceMasteryLocks,
+                                loadoutPresets = loadoutPresets,
+                                onSaveLoadoutPreset = onSaveLoadoutPreset,
+                                onApplyLoadoutPreset = onApplyLoadoutPreset,
+                                onDeleteLoadoutPreset = onDeleteLoadoutPreset
                             )
                             CustomizeTab.AUDIO -> CustomizeAudioTab(
                                 customization = customization,

@@ -63,7 +63,8 @@ internal fun RosterFighterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     p2BadgeLabel: String = "CPU",
-    survivalBestStreak: Int = 0
+    survivalBestStreak: Int = 0,
+    masteryXp: Int = 0
 ) {
     val borderColor = when {
         isP1 && isP2 -> SolarGold
@@ -160,11 +161,23 @@ internal fun RosterFighterCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     val hasRecord = record != null && (record.wins > 0 || record.losses > 0)
-                    if (hasRecord || survivalBestStreak > 0) {
+                    if (hasRecord || survivalBestStreak > 0 || masteryXp > 0) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (masteryXp > 0) {
+                                val mastery = com.example.model.FighterMasteryCatalog.computeMastery(masteryXp)
+                                Text(
+                                    text = "LV${mastery.level}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = Color(mastery.rank.colorHex),
+                                    maxLines = 1
+                                )
+                            }
                             if (record != null && (record.wins > 0 || record.losses > 0)) {
                                 Text(
                                     text = "${record.wins}W-${record.losses}L",

@@ -323,19 +323,25 @@ class CombatAudioEngine(context: Context) {
         }
     }
 
-    fun playSfx(type: SfxType) {
+    fun playSfx(type: SfxType, comboCount: Int = 0) {
         if (released) return
         val vol = sfxVolume.coerceIn(0f, 1f)
         if (vol <= 0.02f) return
         val pool = soundPool ?: return
         val soundId = synchronized(loadedSoundIds) { loadedSoundIds[type] } ?: return
         if (soundId !in readySoundIds) return
-        val rate = when (type) {
+        val comboBoost = if (type == SfxType.HIT_LIGHT || type == SfxType.HIT_HEAVY || type == SfxType.COUNTER_HIT) {
+            (comboCount.coerceIn(0, 10) * 0.032f)
+        } else {
+            0f
+        }
+        val baseRate = when (type) {
             SfxType.HIT_LIGHT, SfxType.HIT_HEAVY,
             SfxType.WHOOSH_LIGHT, SfxType.WHOOSH_HEAVY,
             SfxType.BLOCK, SfxType.SIDESTEP -> 0.94f + Random.nextFloat() * 0.12f
             else -> 1.0f
         }
+        val rate = (baseRate + comboBoost).coerceIn(0.80f, 1.42f)
         try {
             pool.play(soundId, vol, vol, 1, 0, rate)
         } catch (_: Exception) {

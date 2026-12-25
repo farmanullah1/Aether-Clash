@@ -48,7 +48,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,6 +73,7 @@ import com.example.model.TrainingDummyPreset
 import com.example.model.TrainingRecorderMode
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
@@ -100,7 +103,8 @@ fun TrainingHudBar(
     slotFrameCounts: List<Int> = listOf(0, 0, 0),
     isRandomPlayback: Boolean = false,
     onSelectSlot: (Int) -> Unit = {},
-    onToggleRandomPlayback: () -> Unit = {}
+    onToggleRandomPlayback: () -> Unit = {},
+    onClearSlot: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
@@ -360,6 +364,61 @@ fun TrainingHudBar(
                 )
             }
         }
+        if (recordedFrames > 0 || isRecording) {
+            val totalCap = if (isRecording) 300f else recordedFrames.coerceAtLeast(1).toFloat()
+            val progressFrac = (recordElapsedFrames / totalCap).coerceIn(0f, 1f)
+            val secs = (if (isRecording) recordElapsedFrames else recordedFrames) / 60f
+            Surface(
+                color = ObsidianSurface.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, if (isRecording) CrimsonStrike.copy(alpha = 0.7f) else AetherCyan.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.testTag("training_recorder_timeline")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = String.format("%.1fs", secs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = if (isRecording) CrimsonStrike else AetherCyan
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(ObsidianVoid)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(if (isRecording || isPlaying) progressFrac else 1f)
+                                .background(if (isRecording) CrimsonStrike else AetherCyan)
+                        )
+                    }
+                }
+            }
+            Surface(
+                color = ObsidianElevated.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("training_clear_slot_button")
+                    .clickable(onClick = onClearSlot)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(
+                        text = "CLR",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = CrimsonStrike
+                    )
+                }
+            }
+        }
         Surface(
             color = ObsidianSurface.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, ObsidianOutline),
@@ -496,7 +555,8 @@ fun TrainingComboTrialCard(
     trialState: ComboTrialState,
     onCycleTrial: () -> Unit,
     modifier: Modifier = Modifier,
-    clearedTrialIds: Set<String> = emptySet()
+    clearedTrialIds: Set<String> = emptySet(),
+    onOpenBrowser: (() -> Unit)? = null
 ) {
     val justCleared = trialState.justClearedFrames > 0
     val previouslyMastered = trialState.trial.id in clearedTrialIds
@@ -576,6 +636,25 @@ fun TrainingComboTrialCard(
                     }
                 }
             }
+            if (onOpenBrowser != null) {
+                Surface(
+                    color = ObsidianElevated,
+                    border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 48.dp)
+                        .testTag("trial_open_browser_button")
+                        .clickable(onClick = onOpenBrowser)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "LIST",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                            color = SolarGold
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = onCycleTrial,
                 modifier = Modifier
@@ -595,16 +674,21 @@ fun TrainingComboTrialCard(
 @Composable
 fun FrameDataSideSheet(
     fighter: FighterSpec,
+    opponentFighter: FighterSpec? = null,
     onClose: () -> Unit
 ) {
+    var showOpponent by remember(fighter.id, opponentFighter?.id) { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("ALL") }
+    val activeFighter = if (showOpponent && opponentFighter != null) opponentFighter else fighter
+
     Surface(
         color = ObsidianSurface,
         border = BorderStroke(1.5.dp, SolarGold.copy(alpha = 0.7f)),
         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
         modifier = Modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.54f)
-            .widthIn(min = 310.dp, max = 420.dp)
+            .fillMaxWidth(0.56f)
+            .widthIn(min = 310.dp, max = 430.dp)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -624,8 +708,8 @@ fun FrameDataSideSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${fighter.name.uppercase()} FRAME DATA",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "${activeFighter.name.uppercase()} MOVE LIST & FRAMES",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                         color = SolarGold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -645,14 +729,112 @@ fun FrameDataSideSheet(
                     Icon(Icons.Filled.Close, contentDescription = "Close frame data", tint = Color.White)
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            if (opponentFighter != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        false to "P1: ${fighter.name.uppercase()}",
+                        true to "P2: ${opponentFighter.name.uppercase()}"
+                    ).forEach { (isP2, label) ->
+                        val active = showOpponent == isP2
+                        val accent = if (isP2) CrimsonStrike else AetherCyan
+                        Surface(
+                            color = if (active) accent.copy(alpha = 0.22f) else ObsidianElevated,
+                            border = BorderStroke(1.dp, if (active) accent else ObsidianOutline),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag(if (isP2) "frame_data_toggle_p2" else "frame_data_toggle_p1")
+                                .clickable { showOpponent = isP2 }
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) accent else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("ALL", "NORMALS", "SPECIALS", "DEFENSE").forEach { cat ->
+                    val active = selectedCategory == cat
+                    Surface(
+                        color = if (active) SolarGold.copy(alpha = 0.20f) else ObsidianElevated,
+                        border = BorderStroke(1.dp, if (active) SolarGold else ObsidianOutline),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("frame_data_cat_${cat.lowercase()}")
+                            .clickable { selectedCategory = cat }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                            Text(
+                                text = cat,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) SolarGold else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val entries = remember(fighter.id) { CombatFrameDataCatalog.entriesFor(fighter) }
+                val allEntries = remember(activeFighter.id) { CombatFrameDataCatalog.entriesFor(activeFighter) }
+                val entries = remember(allEntries, selectedCategory) {
+                    when (selectedCategory) {
+                        "NORMALS" -> allEntries.filter {
+                            it.action in setOf(
+                                com.example.model.ActionType.LIGHT_1,
+                                com.example.model.ActionType.LIGHT_2,
+                                com.example.model.ActionType.LIGHT_3,
+                                com.example.model.ActionType.LOW_SWEEP,
+                                com.example.model.ActionType.HEAVY,
+                                com.example.model.ActionType.ANTI_AIR_LAUNCHER,
+                                com.example.model.ActionType.AIR_LIGHT,
+                                com.example.model.ActionType.AIR_HEAVY
+                            )
+                        }
+                        "SPECIALS" -> allEntries.filter {
+                            it.action in setOf(
+                                com.example.model.ActionType.SPECIAL,
+                                com.example.model.ActionType.EX_SPECIAL,
+                                com.example.model.ActionType.AIR_SPECIAL,
+                                com.example.model.ActionType.ULTIMATE,
+                                com.example.model.ActionType.GRAB
+                            )
+                        }
+                        "DEFENSE" -> allEntries.filter {
+                            it.action in setOf(
+                                com.example.model.ActionType.DODGE,
+                                com.example.model.ActionType.SIDESTEP,
+                                com.example.model.ActionType.AETHER_BURST,
+                                com.example.model.ActionType.GUARD_BREAK
+                            )
+                        }
+                        else -> allEntries
+                    }
+                }
                 entries.forEach { entry ->
                     Surface(
                         color = ObsidianElevated,
@@ -792,3 +974,134 @@ private fun FrameTagChip(
         )
     }
 }
+
+@Composable
+fun TrainingFrameMeterBar(
+    frameMeter: com.example.model.FrameMeterState,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianVoid.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(6.dp),
+        modifier = modifier.testTag("training_frame_meter_bar")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "FRAME METER • ${frameMeter.lastStartup}S/${frameMeter.lastActive}A/${frameMeter.lastRecovery}R",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = AetherCyan,
+                    maxLines = 1
+                )
+                val adv = frameMeter.lastAdvantage
+                val advText = if (adv > 0) "+${adv}F" else "${adv}F"
+                val advColor = when {
+                    adv > 0 -> EmeraldGuard
+                    adv < 0 -> CrimsonStrike
+                    else -> TextSecondary
+                }
+                Text(
+                    text = "ADV $advText",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Black
+                    ),
+                    color = advColor,
+                    maxLines = 1
+                )
+            }
+            FrameMeterStripRow(label = "P1", frames = frameMeter.p1Frames)
+            FrameMeterStripRow(label = "P2", frames = frameMeter.p2Frames)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    com.example.model.FrameBarKind.STARTUP,
+                    com.example.model.FrameBarKind.ACTIVE,
+                    com.example.model.FrameBarKind.RECOVERY,
+                    com.example.model.FrameBarKind.HITSTUN,
+                    com.example.model.FrameBarKind.BLOCKSTUN,
+                    com.example.model.FrameBarKind.INVULN
+                ).forEach { kind ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(Color(kind.colorHex), RoundedCornerShape(1.dp))
+                        )
+                        Text(
+                            text = kind.shortLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrameMeterStripRow(
+    label: String,
+    frames: List<com.example.model.FrameBarKind>
+) {
+    val totalSlots = 48
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold
+            ),
+            color = TextSecondary
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            val padCount = (totalSlots - frames.size).coerceAtLeast(0)
+            for (i in 0 until padCount) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(Color(com.example.model.FrameBarKind.NEUTRAL.colorHex))
+                )
+            }
+            for (kind in frames.takeLast(totalSlots)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(Color(kind.colorHex))
+                )
+            }
+        }
+    }
+}
+

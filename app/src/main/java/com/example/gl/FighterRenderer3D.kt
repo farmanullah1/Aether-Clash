@@ -37,11 +37,13 @@ class FighterRenderer3D(
         state: FighterState,
         vpMatrix: FloatArray,
         turntableAngle: Float? = null,
-        hdrEncodeScale: Float = 1f
+        hdrEncodeScale: Float = 1f,
+        groundAoStrength: Float = 1.0f
     ) {
         val x = state.x
         val heightFade = (1f - state.y * 0.34f).coerceIn(0.28f, 1.0f)
         val radius = 0.72f * state.fighter.bodyScale[0] * (1f + state.y * 0.14f)
+        val aoScale = 0.65f + 0.35f * groundAoStrength.coerceIn(0f, 1f)
 
         Matrix.setIdentityM(rootMat, 0)
         Matrix.translateM(rootMat, 0, x, 0.014f, state.z)
@@ -69,7 +71,7 @@ class FighterRenderer3D(
             roughness = 1f,
             subsurface = 0f,
             patternType = 7,
-            alpha = 0.62f * heightFade
+            alpha = 0.62f * heightFade * aoScale
         )
         GLES30.glDepthMask(true)
     }
@@ -300,6 +302,37 @@ class FighterRenderer3D(
             patternType = 5,
             alpha = fade * 0.85f
         )
+
+        // Crisp hot inner core ribbon for high-impact swings, launchers, EX, and ultimates
+        if (action == ActionType.HEAVY ||
+            action == ActionType.ANTI_AIR_LAUNCHER ||
+            action == ActionType.AIR_HEAVY ||
+            action == ActionType.EX_SPECIAL ||
+            action == ActionType.ULTIMATE
+        ) {
+            val hotCore = floatArrayOf(
+                (energy[0] * 0.45f + 0.55f).coerceAtMost(1f),
+                (energy[1] * 0.45f + 0.55f).coerceAtMost(1f),
+                (energy[2] * 0.45f + 0.55f).coerceAtMost(1f)
+            )
+            drawPartPbr(
+                parent = rootMat,
+                mesh = meshes.slashArc,
+                tx = 0f, ty = 0f, tz = 0f,
+                rx = tiltX, ry = -6f, rz = tiltZ,
+                sx = scale * 0.82f, sy = scale * 0.72f, sz = scale * 0.82f,
+                vp = vpMatrix,
+                baseColor = hotCore,
+                secondaryColor = energy,
+                emissiveColor = hotCore,
+                emissiveStrength = if (isBloomPass) 3.1f else 2.25f,
+                metalness = 0.1f,
+                roughness = 0.1f,
+                subsurface = 0f,
+                patternType = 5,
+                alpha = fade * 0.74f
+            )
+        }
 
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         GLES30.glDepthMask(true)

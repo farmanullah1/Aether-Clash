@@ -1,0 +1,552 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.model.ChallengeTowerCatalog
+import com.example.model.FighterCatalog
+import com.example.model.FighterSpec
+import com.example.model.StageCatalog
+import com.example.model.TowerFloorSpec
+import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.theme.AetherCyan
+import com.example.ui.theme.AetherDimens
+import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianOutline
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.accentColor
+
+private enum class TowerTierFilter(val label: String) {
+    ALL("ALL (20)"),
+    CLASSIC("F1–10"),
+    ELITE("F11–15"),
+    BOSS_RUSH("BOSS RUSH")
+}
+
+@Composable
+fun ChallengeTowerScreen(
+    selectedFighter: FighterSpec,
+    towerStars: Map<Int, Int>,
+    customPortraits: Map<String, Bitmap>,
+    onStartFloor: (TowerFloorSpec) -> Unit,
+    onSelectFighter: (FighterSpec) -> Unit = {},
+    dailyBounty: com.example.model.DailyTowerBountySpec? = null,
+    dailyBountyClaimed: Boolean = false,
+    towerBestTimes: Map<Int, Int> = emptyMap(),
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+    var activeTier by remember { mutableStateOf(TowerTierFilter.ALL) }
+    val earnedStars = remember(towerStars) { ChallengeTowerCatalog.totalStars(towerStars) }
+    val maxStars = ChallengeTowerCatalog.TOTAL_MAX_STARS
+    val floors = ChallengeTowerCatalog.floors
+    val visibleFloors = remember(floors, activeTier) {
+        when (activeTier) {
+            TowerTierFilter.ALL -> floors
+            TowerTierFilter.CLASSIC -> floors.filter { it.floor in 1..10 }
+            TowerTierFilter.ELITE -> floors.filter { it.floor in 11..15 }
+            TowerTierFilter.BOSS_RUSH -> floors.filter { it.floor in 16..20 }
+        }
+    }
+    val progressFraction = if (maxStars > 0) (earnedStars.toFloat() / maxStars.toFloat()).coerceIn(0f, 1f) else 0f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("challenge_tower_screen")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 900.dp)
+                .align(Alignment.Center)
+                .padding(horizontal = AetherDimens.ScreenHorizontalPadding, vertical = AetherDimens.ScreenVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space12)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("tower_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back_cd),
+                        tint = AetherCyan
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CHALLENGE TOWER",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "20 floors • Classic, Elite & Boss Rush • Fighting as ${selectedFighter.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    color = SolarGold.copy(alpha = 0.16f),
+                    border = BorderStroke(AetherDimens.StrokeThin, SolarGold.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "Total tower stars",
+                            tint = SolarGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "$earnedStars / $maxStars",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = SolarGold
+                        )
+                    }
+                }
+            }
+
+            // Overall tower progress bar
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction)
+                            .background(SolarGold, RoundedCornerShape(3.dp))
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "★ Clear  •  ★★ 45% HP or 4-Hit  •  ★★★ 65% HP & 5-Hit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    Text(
+                        text = "${towerStars.count { it.value > 0 }}/${floors.size} CLEARED",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = AetherCyan
+                    )
+                }
+            }
+
+            // In-screen Fighter Switcher strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FighterCatalog.fighters.forEach { f ->
+                    val active = f.id == selectedFighter.id
+                    Surface(
+                        color = if (active) f.accentColor.copy(alpha = 0.2f) else ObsidianSurface,
+                        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) f.accentColor else ObsidianOutline),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                            .testTag("tower_fighter_${f.id}")
+                            .clickable { onSelectFighter(f) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            FighterPortraitVisual(
+                                fighter = f,
+                                customPortraits = customPortraits,
+                                size = 26.dp,
+                                borderColor = if (active) f.accentColor else ObsidianOutline
+                            )
+                            Text(
+                                text = f.name.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = if (active) f.accentColor else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Tier filter chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TowerTierFilter.entries.forEach { tier ->
+                    val selectedTier = tier == activeTier
+                    val tierColor = if (tier == TowerTierFilter.BOSS_RUSH) CrimsonStrike else AetherCyan
+                    Surface(
+                        color = if (selectedTier) tierColor.copy(alpha = 0.22f) else ObsidianElevated,
+                        border = BorderStroke(1.dp, if (selectedTier) tierColor else ObsidianOutline),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                            .testTag("tower_tier_${tier.name.lowercase()}")
+                            .clickable { activeTier = tier }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                text = tier.label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (selectedTier) tierColor else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Daily Tower Bounty Hero Card
+            dailyBounty?.let { bounty ->
+                val bFloor = bounty.floorSpec
+                val bOpp = remember(bFloor.opponentId) { FighterCatalog.byId(bFloor.opponentId) }
+                val accent = if (dailyBountyClaimed) EmeraldGuard else SolarGold
+                Surface(
+                    color = accent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.2.dp, accent.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tower_daily_bounty_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FighterPortraitVisual(
+                            fighter = bOpp,
+                            customPortraits = customPortraits,
+                            size = 38.dp,
+                            borderColor = accent
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (dailyBountyClaimed) {
+                                    "DAILY BOUNTY CLAIMED • FLOOR ${bFloor.floor}"
+                                } else {
+                                    "DAILY BOUNTY • FLOOR ${bFloor.floor} (+${bounty.bonusMasteryXp} XP)"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${bFloor.title} vs ${bOpp.name} • ${bFloor.difficulty.label.uppercase()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = { onStartFloor(bFloor) },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = ObsidianVoid),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                                .testTag("tower_play_bounty_button")
+                        ) {
+                            Text(
+                                text = if (dailyBountyClaimed) "REPLAY" else "CLAIM",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black)
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
+                contentPadding = PaddingValues(bottom = AetherDimens.Space16)
+            ) {
+                items(visibleFloors, key = { it.floor }) { floorSpec ->
+                    val unlocked = ChallengeTowerCatalog.isFloorUnlocked(floorSpec.floor, towerStars)
+                    val stars = (towerStars[floorSpec.floor] ?: 0).coerceIn(0, 3)
+                    TowerFloorCard(
+                        spec = floorSpec,
+                        unlocked = unlocked,
+                        stars = stars,
+                        bestTimeSeconds = towerBestTimes[floorSpec.floor],
+                        customPortraits = customPortraits,
+                        onFight = { onStartFloor(floorSpec) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TowerFloorCard(
+    spec: TowerFloorSpec,
+    unlocked: Boolean,
+    stars: Int,
+    bestTimeSeconds: Int? = null,
+    customPortraits: Map<String, Bitmap>,
+    onFight: () -> Unit
+) {
+    val opponent = remember(spec.opponentId) { FighterCatalog.byId(spec.opponentId) }
+    val stage = remember(spec.stageId) { StageCatalog.byId(spec.stageId) }
+    val accent = when {
+        stars >= 3 -> SolarGold
+        spec.floor >= 16 -> CrimsonStrike
+        spec.floor >= 11 -> VioletPlasma
+        spec.floor == 10 -> CrimsonStrike
+        unlocked -> AetherCyan
+        else -> ObsidianOutline
+    }
+
+    Surface(
+        color = if (unlocked) ObsidianSurface else ObsidianVoid.copy(alpha = 0.7f),
+        border = BorderStroke(AetherDimens.StrokeThin, accent.copy(alpha = if (unlocked) 0.75f else 0.4f)),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("tower_floor_card_${spec.floor}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AetherDimens.Space12, vertical = AetherDimens.Space10),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space12)
+        ) {
+            // Floor number badge
+            Surface(
+                color = accent.copy(alpha = 0.18f),
+                border = BorderStroke(AetherDimens.StrokeThin, accent.copy(alpha = 0.7f)),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "F${spec.floor}",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Black
+                        ),
+                        color = if (unlocked) accent else TextMuted
+                    )
+                }
+            }
+
+            FighterPortraitVisual(
+                fighter = opponent,
+                customPortraits = customPortraits,
+                size = 44.dp,
+                borderColor = if (unlocked) opponent.accentColor else ObsidianOutline
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = spec.title.uppercase(),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (unlocked) TextPrimary else TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    // Stars
+                    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        for (s in 1..3) {
+                            Icon(
+                                imageVector = if (s <= stars) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                contentDescription = if (s <= stars) "Star earned" else "Star unearned",
+                                tint = if (s <= stars) SolarGold else TextMuted.copy(alpha = 0.5f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "${opponent.name} • ${stage.name} • ${spec.difficulty.label.uppercase()} • FT${spec.roundsToWin}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (unlocked) TextSecondary else TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    spec.modifiers.forEach { mod ->
+                        ModifierChip(label = mod.shortLabel, color = VioletPlasma)
+                    }
+                    if (spec.damageScale > 1.05f) {
+                        ModifierChip(label = "${(spec.damageScale * 100).toInt()}% DMG", color = CrimsonStrike)
+                    }
+                    if (spec.startingMeter >= 25f) {
+                        ModifierChip(label = "${spec.startingMeter.toInt()}% MTR", color = EmeraldGuard)
+                    }
+                    if (bestTimeSeconds != null && bestTimeSeconds > 0) {
+                        ModifierChip(
+                            label = "PB ${com.example.model.TowerBestTimesCodec.formatSeconds(bestTimeSeconds)}",
+                            color = AetherCyan
+                        )
+                    }
+                    ModifierChip(label = "+${spec.masteryXpBonus} XP", color = SolarGold)
+                }
+            }
+
+            if (unlocked) {
+                Button(
+                    onClick = onFight,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (stars > 0) EmeraldGuard else accent,
+                        contentColor = ObsidianVoid
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 84.dp, minHeight = AetherDimens.MinTouchTarget)
+                        .testTag("tower_fight_floor_${spec.floor}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(
+                        text = if (stars > 0) "REPLAY" else "FIGHT",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
+                        )
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = "Locked floor",
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModifierChip(label: String, color: androidx.compose.ui.graphics.Color) {
+    Surface(
+        color = color.copy(alpha = 0.16f),
+        border = BorderStroke(0.5.dp, color.copy(alpha = 0.65f)),
+        shape = RoundedCornerShape(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold
+            ),
+            color = color,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+        )
+    }
+}

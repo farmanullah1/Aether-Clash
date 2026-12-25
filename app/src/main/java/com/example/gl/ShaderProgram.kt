@@ -39,6 +39,9 @@ class MainPbrShader {
     val uFogDensityLoc: Int
     val uAlphaLoc: Int
     val uHdrEncodeScaleLoc: Int
+    val uShadowFilterModeLoc: Int
+    val uGroundAoStrengthLoc: Int
+    val uRimBoostScaleLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -73,6 +76,9 @@ class MainPbrShader {
         uFogDensityLoc = GLES30.glGetUniformLocation(programId, "uFogDensity")
         uAlphaLoc = GLES30.glGetUniformLocation(programId, "uAlpha")
         uHdrEncodeScaleLoc = GLES30.glGetUniformLocation(programId, "uHdrEncodeScale")
+        uShadowFilterModeLoc = GLES30.glGetUniformLocation(programId, "uShadowFilterMode")
+        uGroundAoStrengthLoc = GLES30.glGetUniformLocation(programId, "uGroundAoStrength")
+        uRimBoostScaleLoc = GLES30.glGetUniformLocation(programId, "uRimBoostScale")
     }
 
     fun use() {
@@ -149,6 +155,9 @@ class MainPbrShader {
             uniform float uFogDensity;
             uniform float uAlpha;
             uniform float uHdrEncodeScale;
+            uniform int uShadowFilterMode;
+            uniform float uGroundAoStrength;
+            uniform float uRimBoostScale;
 
             out vec4 fragColor;
 
@@ -172,17 +181,58 @@ class MainPbrShader {
                     return 1.0;
                 }
                 float ndotl = max(dot(N, L), 0.0);
-                float bias = max(0.0045 * (1.0 - ndotl), 0.0012);
+                float bias = max(0.0042 * (1.0 - ndotl), 0.0011);
                 vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
-                float shadow = 0.0;
-                for (int x = 0; x <= 1; ++x) {
-                    for (int y = 0; y <= 1; ++y) {
-                        vec2 offset = (vec2(float(x), float(y)) - 0.5) * texelSize * 1.35;
-                        float closestDepth = texture(uShadowMap, projCoords.xy + offset).r;
-                        shadow += (projCoords.z - bias > closestDepth) ? 0.16 : 1.0;
+                if (uShadowFilterMode <= 0) {
+                    float shadow = 0.0;
+                    for (int x = 0; x <= 1; ++x) {
+                        for (int y = 0; y <= 1; ++y) {
+                            vec2 offset = (vec2(float(x), float(y)) - 0.5) * texelSize * 1.35;
+                            float closestDepth = texture(uShadowMap, projCoords.xy + offset).r;
+                            shadow += (projCoords.z - bias > closestDepth) ? 0.18 : 1.0;
+                        }
                     }
+                    return shadow * 0.25;
                 }
-                return shadow * 0.25;
+                // Deterministic subtle per-pixel rotation removes banding across PCF taps
+                float angle = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.28318;
+                float ca = cos(angle);
+                float sa = sin(angle);
+                mat2 rot = mat2(ca, -sa, sa, ca);
+                if (uShadowFilterMode == 1) {
+                    vec2 taps[5] = vec2[5](
+                        vec2(0.0, 0.0),
+                        vec2(-0.78, -0.58),
+                        vec2(0.76, -0.45),
+                        vec2(-0.42, 0.82),
+                        vec2(0.65, 0.62)
+                    );
+                    float sum = 0.0;
+                    for (int i = 0; i < 5; ++i) {
+                        vec2 off = rot * taps[i] * texelSize * 1.75;
+                        float closestDepth = texture(uShadowMap, projCoords.xy + off).r;
+                        sum += (projCoords.z - bias > closestDepth) ? 0.18 : 1.0;
+                    }
+                    return sum * 0.20;
+                }
+                vec2 poisson[9] = vec2[9](
+                    vec2(0.0, 0.0),
+                    vec2(-0.94, -0.34),
+                    vec2(0.92, -0.28),
+                    vec2(-0.24, 0.95),
+                    vec2(0.32, -0.92),
+                    vec2(-0.68, 0.62),
+                    vec2(0.66, 0.68),
+                    vec2(-0.56, -0.78),
+                    vec2(0.58, -0.72)
+                );
+                float sum9 = 0.0;
+                for (int i = 0; i < 9; ++i) {
+                    vec2 off = rot * poisson[i] * texelSize * 2.15;
+                    float closestDepth = texture(uShadowMap, projCoords.xy + off).r;
+                    sum9 += (projCoords.z - bias > closestDepth) ? 0.18 : 1.0;
+                }
+                return sum9 / 9.0;
             }
 
             vec3 evalPointLight(vec3 pPos, vec3 pColorLin, vec3 N, vec3 V, vec3 diffuseCol, float shininess, vec3 F) {
@@ -241,9 +291,12 @@ class MainPbrShader {
                     albedo = mix(albedo, rimLightLin, cornerLine * 0.55);
                     emissive += secLin * mask * 0.42 + rimLightLin * cornerLine * 0.48;
                 } else if (uPatternType == 3) {
-                    float panel = smoothstep(0.46, 0.49, abs(fract(vWorldPos.y * 3.2) - 0.5));
-                    albedo = mix(albedo, secLin, panel * 0.38);
-                    N = normalize(N + vec3(0.0, sin(vWorldPos.y * 44.0) * 0.04, 0.0));
+                    float panel = smoothstep(0.455, 0.492, abs(fract(vWorldPos.y * 3.2) - 0.5));
+                    float rivet = smoothstep(0.46, 0.495, abs(fract(vWorldPos.x * 4.5 + vWorldPos.z * 4.5) - 0.5));
+                    float bevel = panel * 0.65 + rivet * 0.25;
+                    albedo = mix(albedo, secLin, bevel * 0.40);
+                    rough = clamp(rough + panel * 0.10 - rivet * 0.05, 0.06, 0.98);
+                    N = normalize(N + vec3(sin(vWorldPos.x * 44.0) * 0.025, sin(vWorldPos.y * 44.0) * 0.048, 0.0));
                 } else if (uPatternType == 4) {
                     float wave = 0.5 + 0.5 * sin(vWorldPos.x * 2.5 + uTime * 2.4) * cos(vWorldPos.z * 2.5 - uTime * 1.8);
                     emissive += emisBaseLin * (0.35 + 0.75 * wave);
@@ -295,52 +348,64 @@ class MainPbrShader {
                 vec3 pointContrib = evalPointLight(uPointLightPos0, pLight0Lin, N, V, diffuseColor, shininess, F) +
                     evalPointLight(uPointLightPos1, pLight1Lin, N, V, diffuseColor, shininess, F);
 
+                // Subtle anisotropic streak & clearcoat gloss on armor, visors, and blades
+                float anisoAxis = max(1.0 - abs(dot(N, normalize(vec3(0.0, 1.0, 0.25))) - dot(H, normalize(vec3(0.0, 1.0, 0.25)))), 0.0001);
+                float anisoBand = pow(anisoAxis, 14.0);
+                vec3 anisoSpec = mix(vec3(0.0), keyLightLin * F * 0.28 * metal * (0.35 + 0.65 * shadow), anisoBand * specPower);
+                float clearcoatMask = (1.0 - smoothstep(0.14, 0.30, rough)) * (1.0 - uSubsurface);
+                vec3 clearcoatSpec = vec3(pow(max(NdotH, 0.0001), 180.0)) * keyLightLin * clearcoatMask * 0.42 * shadow;
+
+                // Subtle height-based ground AO anchors fighters and props onto the arena floor
+                float groundAo = mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), clamp(uGroundAoStrength, 0.0, 1.0));
+                float rimPop = uRimBoostScale;
+
                 vec3 color;
                 if (uVisualStyle == 1) {
-                    // Tuned Cel-Shaded Anime with crisp 3-band lighting & deep shadow contrast
+                    // Tuned Cel-Shaded Anime with crisp 3-band lighting & clean silhouette rim
                     float lit = NdotL * shadow;
                     float band1 = smoothstep(0.16, 0.21, lit);
                     float band2 = smoothstep(0.55, 0.60, lit);
-                    float toonTerm = 0.16 + 0.42 * band1 + 0.52 * band2;
-                    vec3 toonDiffuse = diffuseColor * (keyLightLin * 1.15 + ambientLin * 0.35) * toonTerm;
-                    float toonSpec = smoothstep(0.55, 0.62, pow(NdotH, shininess * 0.45)) * shadow;
-                    vec3 specular = F * keyLightLin * toonSpec * (0.45 + 0.55 * specPower);
-                    float toonRim = smoothstep(0.52, 0.60, rim);
-                    vec3 rimLight = rimLightLin * toonRim * 0.58;
-                    vec3 ambient = albedo * mix(ambientLin * 0.22, ambientLin * 0.52, hemi);
-                    color = ambient + toonDiffuse + specular + iblSpec * 0.40 + rimLight + pointContrib * 0.8 + emissive;
+                    float toonTerm = 0.17 + 0.42 * band1 + 0.52 * band2;
+                    vec3 toonDiffuse = diffuseColor * (keyLightLin * 1.18 + ambientLin * 0.35) * toonTerm;
+                    float toonSpec = smoothstep(0.54, 0.61, pow(NdotH, shininess * 0.45)) * shadow;
+                    vec3 specular = F * keyLightLin * toonSpec * (0.48 + 0.55 * specPower) + clearcoatSpec * 0.5;
+                    float toonRim = smoothstep(0.48, 0.58, rim);
+                    vec3 rimLight = rimLightLin * toonRim * 0.74 * rimPop;
+                    vec3 ambient = albedo * mix(ambientLin * 0.22, ambientLin * 0.54, hemi) * groundAo;
+                    color = ambient + toonDiffuse + specular + iblSpec * 0.48 + rimLight + pointContrib * 0.85 + emissive;
                 } else if (uVisualStyle == 2) {
-                    // Tuned Neon Arcade with rich contrast and vivid rim glow
-                    float lit = pow(NdotL, 1.15) * shadow;
-                    vec3 directDiffuse = diffuseColor * keyLightLin * lit * 1.25;
-                    vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.55 + 0.75 * specPower) * shadow;
-                    vec3 rimLight = (rimLightLin * 1.35 + secLin * 0.28) * rim * (0.55 + 0.45 * specPower);
-                    vec3 ambient = albedo * mix(ambientLin * 0.16, ambientLin * 0.44, hemi);
-                    color = ambient + directDiffuse + specular + iblSpec * 1.25 + rimLight + pointContrib * 1.2 + emissive * 1.25;
+                    // Tuned Neon Arcade with vivid Fresnel rim & energized metallic sheen
+                    float lit = pow(NdotL, 1.12) * shadow;
+                    vec3 directDiffuse = diffuseColor * keyLightLin * lit * 1.28;
+                    vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.58 + 0.78 * specPower) * shadow + anisoSpec + clearcoatSpec;
+                    vec3 rimLight = (rimLightLin * 1.48 + secLin * 0.34) * rim * (0.58 + 0.45 * specPower) * rimPop;
+                    vec3 ambient = albedo * mix(ambientLin * 0.16, ambientLin * 0.45, hemi) * groundAo;
+                    color = ambient + directDiffuse + specular + iblSpec * 1.38 + rimLight + pointContrib * 1.25 + emissive * 1.28;
                 } else {
-                    // Realistic PBR Baseline: calibrated linear key/fill ratio, warm skin SSS, rich speculars
-                    float wrapNdotL = max((dot(N, L) + 0.35) / 1.35, 0.0);
-                    vec3 directDiffuse = diffuseColor * keyLightLin * NdotL * 1.48 * shadow;
+                    // Crisp Stylized PBR: calibrated key/fill ratio, warm skin SSS, metallic sheen & rim separation
+                    float wrapNdotL = max((dot(N, L) + 0.36) / 1.36, 0.0);
+                    vec3 directDiffuse = diffuseColor * keyLightLin * NdotL * 1.54 * shadow;
                     if (uSubsurface > 0.01) {
-                        vec3 sssTint = vec3(0.95, 0.24, 0.12) * uSubsurface * wrapNdotL * (1.0 - NdotL) * 0.52;
+                        vec3 sssTint = vec3(0.96, 0.28, 0.14) * uSubsurface * wrapNdotL * (1.0 - NdotL) * 0.56;
                         directDiffuse += albedo * sssTint * (0.35 + 0.65 * shadow);
                     }
-                    vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.48 + 0.78 * specPower) * shadow;
-                    vec3 rimLight = rimLightLin * rim * (0.32 + 0.38 * specPower);
-                    vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.32, hemi);
-                    vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.35);
-                    color = ambient + directDiffuse + specular + iblSpec + rimLight + pointContrib + emissive;
+                    vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.50 + 0.80 * specPower) * shadow + anisoSpec + clearcoatSpec;
+                    vec3 rimLight = (rimLightLin * 0.42 + skyTopLin * 0.18) * rim * (0.38 + 0.44 * specPower) * rimPop;
+                    vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.36, hemi);
+                    vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.36) * groundAo;
+                    color = ambient + directDiffuse + specular + iblSpec * 1.12 + rimLight + pointContrib + emissive;
                 }
 
-                // Floor arena spotlight focus near fighter duel zone
+                // Floor arena spotlight focus & Fresnel wet-sheen lift near duel zone
                 if (uPatternType == 2) {
-                    float arenaFocus = 1.0 - smoothstep(4.5, 11.5, length(vWorldPos.xz));
-                    color *= (0.48 + 0.52 * arenaFocus);
+                    float arenaFocus = 1.0 - smoothstep(4.6, 11.8, length(vWorldPos.xz));
+                    float sheenLift = fresnel * metal * 0.28 * arenaFocus;
+                    color = color * (0.46 + 0.54 * arenaFocus) + mix(skyTopLin, rimLightLin, 0.45) * sheenLift;
                 }
 
                 float dist = length(uCameraPos - vWorldPos);
-                float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.7));
-                color = mix(color, fogLin, clamp(fogFactor, 0.0, 0.85));
+                float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.68));
+                color = mix(color, fogLin, clamp(fogFactor, 0.0, 0.84));
 
                 fragColor = vec4(encodeHdr(color), uAlpha);
             }
@@ -469,6 +534,7 @@ class SkyboxShader {
     val uTimeLoc: Int
     val uThemeModeLoc: Int
     val uHdrEncodeScaleLoc: Int
+    val uLightShaftStrengthLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -478,6 +544,7 @@ class SkyboxShader {
         uTimeLoc = GLES30.glGetUniformLocation(programId, "uTime")
         uThemeModeLoc = GLES30.glGetUniformLocation(programId, "uThemeMode")
         uHdrEncodeScaleLoc = GLES30.glGetUniformLocation(programId, "uHdrEncodeScale")
+        uLightShaftStrengthLoc = GLES30.glGetUniformLocation(programId, "uLightShaftStrength")
     }
 
     fun use() { GLES30.glUseProgram(programId) }
@@ -502,6 +569,7 @@ class SkyboxShader {
             uniform float uTime;
             uniform int uThemeMode;
             uniform float uHdrEncodeScale;
+            uniform float uLightShaftStrength;
             out vec4 fragColor;
 
             float hash(vec2 p) {
@@ -520,7 +588,11 @@ class SkyboxShader {
 
                 vec3 sky = mix(botLin, topLin, smoothstep(0.08, 0.92, t));
                 float horizon = exp(-abs(vUv.y - 0.34) * 7.5);
-                sky += rimLin * horizon * 0.16;
+                sky += rimLin * horizon * 0.18;
+
+                // Subtle layered atmospheric horizon haze behind silhouettes
+                float midHaze = exp(-abs(vUv.y - 0.42) * 10.5) * (0.72 + 0.28 * sin(vUv.x * 5.0 - uTime * 0.07));
+                sky += mix(botLin, rimLin, 0.45) * midHaze * 0.14;
 
                 if (uThemeMode == 0) {
                     float c1 = sin(vUv.x * 5.5 + uTime * 0.08) * cos(vUv.x * 11.0 - uTime * 0.05 + vUv.y * 6.0);
@@ -528,24 +600,42 @@ class SkyboxShader {
                     float cloudMask = smoothstep(0.36, 0.58, vUv.y) * (1.0 - smoothstep(0.76, 0.96, vUv.y));
                     float wisps = smoothstep(0.18, 0.82, 0.5 + 0.38 * c1 + 0.24 * (c2 - 0.5)) * cloudMask;
                     vec3 cloudCol = mix(rimLin, topLin + vec3(0.12, 0.14, 0.18), 0.55);
-                    sky += cloudCol * wisps * 0.14;
+                    sky += cloudCol * wisps * 0.15;
                     float hazeBand = exp(-abs(vUv.y - 0.44) * 14.0) * (0.75 + 0.25 * sin(vUv.x * 6.0 + uTime * 0.06));
-                    sky += rimLin * hazeBand * 0.09;
+                    sky += rimLin * hazeBand * 0.10;
                 } else if (uThemeMode == 1) {
                     float wave = sin(vUv.x * 8.0 + uTime * 0.7) * 0.07 + cos(vUv.x * 13.0 - uTime * 0.4) * 0.04;
                     float band = exp(-abs(vUv.y - (0.68 + wave)) * 18.0);
+                    float band2 = exp(-abs(vUv.y - (0.58 - wave * 0.8)) * 22.0);
                     sky += srgbToLinear(vec3(0.15, 0.95, 0.65)) * band * 0.55;
+                    sky += srgbToLinear(vec3(0.18, 0.65, 1.0)) * band2 * 0.26;
                 } else if (uThemeMode == 2) {
                     vec2 grid = floor(vUv * vec2(140.0, 80.0));
                     float star = step(0.993, hash(grid));
                     float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + hash(grid) * 20.0);
                     sky += vec3(0.85, 0.92, 1.0) * star * twinkle * 0.9;
+                    // Distant nebula band for depth behind orbital & throne silhouettes
+                    float neb = sin(vUv.x * 4.5 + vUv.y * 3.0 + uTime * 0.04) * 0.5 + 0.5;
+                    float nebMask = exp(-abs(vUv.y - 0.62) * 5.2);
+                    sky += mix(topLin, rimLin, 0.55) * neb * nebMask * 0.22;
                 } else if (uThemeMode == 3) {
                     vec2 sunPos = vec2(0.72, 0.58);
                     float d = length((vUv - sunPos) * vec2(1.77, 1.0));
                     float disc = 1.0 - smoothstep(0.08, 0.11, d);
-                    float halo = exp(-d * 5.0) * 0.35;
-                    sky += srgbToLinear(vec3(1.0, 0.76, 0.42)) * (disc * 1.4 + halo);
+                    float halo = exp(-d * 4.8) * 0.42;
+                    sky += srgbToLinear(vec3(1.0, 0.76, 0.42)) * (disc * 1.45 + halo);
+                }
+
+                // Atmospheric diagonal volumetric light shafts descending behind fighters
+                if (uLightShaftStrength > 0.01) {
+                    float diag = vUv.x * 1.18 + vUv.y * 0.62;
+                    float beam1 = pow(max(0.0, sin(diag * 7.5 - uTime * 0.12)), 6.0);
+                    float beam2 = pow(max(0.0, sin(diag * 12.0 + 1.9 + uTime * 0.08)), 8.0);
+                    float beamVert = smoothstep(0.18, 0.85, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
+                    float beamHoriz = 1.0 - abs(vUv.x - 0.52) * 0.75;
+                    float shaft = (beam1 * 0.65 + beam2 * 0.35) * beamVert * max(beamHoriz, 0.25);
+                    vec3 shaftCol = mix(rimLin, vec3(0.95, 0.90, 0.82), 0.32);
+                    sky += shaftCol * shaft * 0.13 * uLightShaftStrength;
                 }
 
                 vec3 outCol = sky * uHdrEncodeScale;
@@ -583,18 +673,34 @@ class ParticleShader {
             layout(location = 0) in vec2 aQuadPos;
             layout(location = 1) in vec4 aInstPosScale;
             layout(location = 2) in vec4 aInstColorAlpha;
+            layout(location = 3) in vec2 aInstDirStretch;
             uniform mat4 uMVP;
             uniform vec2 uBaseSize;
             uniform vec3 uCamRight;
             uniform vec3 uCamUp;
             out vec4 vColorAlpha;
             out vec2 vLocalUv;
+            out float vIsStreak;
             void main() {
                 vColorAlpha = aInstColorAlpha;
                 vLocalUv = aQuadPos;
-                vec3 worldPos = aInstPosScale.xyz
-                    + uCamRight * (aQuadPos.x * uBaseSize.x * aInstPosScale.w)
-                    + uCamUp * (aQuadPos.y * uBaseSize.y * aInstPosScale.w);
+                float velLen = length(aInstDirStretch);
+                vec3 worldPos;
+                if (velLen > 0.001) {
+                    vIsStreak = 1.0;
+                    vec2 dirN = aInstDirStretch / velLen;
+                    vec2 perpN = vec2(-dirN.y, dirN.x);
+                    float stretch = clamp(1.0 + velLen * 12.5, 1.4, 5.2);
+                    float baseR = max(uBaseSize.x, 0.032) * aInstPosScale.w;
+                    vec2 offset2D = dirN * (aQuadPos.x * baseR * stretch)
+                        + perpN * (aQuadPos.y * baseR * 0.48);
+                    worldPos = aInstPosScale.xyz + uCamRight * offset2D.x + uCamUp * offset2D.y;
+                } else {
+                    vIsStreak = 0.0;
+                    worldPos = aInstPosScale.xyz
+                        + uCamRight * (aQuadPos.x * uBaseSize.x * aInstPosScale.w)
+                        + uCamUp * (aQuadPos.y * uBaseSize.y * aInstPosScale.w);
+                }
                 gl_Position = uMVP * vec4(worldPos, 1.0);
             }
         """
@@ -603,14 +709,27 @@ class ParticleShader {
             precision mediump float;
             in vec4 vColorAlpha;
             in vec2 vLocalUv;
+            in float vIsStreak;
             uniform float uHdrEncodeScale;
             out vec4 fragColor;
             void main() {
-                float r2 = dot(vLocalUv, vLocalUv);
-                float soft = clamp(1.0 - r2 * 0.90, 0.0, 1.0);
-                soft = soft * soft;
+                float soft;
+                float coreBoost = 1.0;
+                if (vIsStreak > 0.5) {
+                    // Tapered diamond-like spark streak with hotter front core
+                    float distX = abs(vLocalUv.x);
+                    float distY = abs(vLocalUv.y) * (1.0 + distX * 0.55);
+                    float radial = distX * distX * 0.88 + distY * distY * 1.15;
+                    soft = clamp(1.0 - radial, 0.0, 1.0);
+                    soft = soft * soft;
+                    coreBoost = 1.18 + 0.55 * clamp(vLocalUv.x * 0.5 + 0.5, 0.0, 1.0) * soft;
+                } else {
+                    float r2 = dot(vLocalUv, vLocalUv);
+                    soft = clamp(1.0 - r2 * 0.90, 0.0, 1.0);
+                    soft = soft * soft;
+                }
                 vec3 linCol = pow(max(vColorAlpha.rgb, vec3(0.0)), vec3(2.2));
-                vec3 outCol = linCol * soft * uHdrEncodeScale;
+                vec3 outCol = linCol * soft * coreBoost * uHdrEncodeScale;
                 if (uHdrEncodeScale < 0.9) {
                     outCol = clamp(outCol, 0.0, 1.0);
                 }
@@ -666,19 +785,27 @@ class BloomCompositeShader {
     val programId: Int
     val uSceneTexLoc: Int
     val uBloomTexLoc: Int
+    val uBloomWideTexLoc: Int
+    val uWideBloomWeightLoc: Int
     val uBloomStrengthLoc: Int
     val uVisualStyleLoc: Int
     val uPostFxPulseLoc: Int
     val uHdrDecodeScaleLoc: Int
+    val uFxaaModeLoc: Int
+    val uInvResolutionLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
         uSceneTexLoc = GLES30.glGetUniformLocation(programId, "uSceneTex")
         uBloomTexLoc = GLES30.glGetUniformLocation(programId, "uBloomTex")
+        uBloomWideTexLoc = GLES30.glGetUniformLocation(programId, "uBloomWideTex")
+        uWideBloomWeightLoc = GLES30.glGetUniformLocation(programId, "uWideBloomWeight")
         uBloomStrengthLoc = GLES30.glGetUniformLocation(programId, "uBloomStrength")
         uVisualStyleLoc = GLES30.glGetUniformLocation(programId, "uVisualStyle")
         uPostFxPulseLoc = GLES30.glGetUniformLocation(programId, "uPostFxPulse")
         uHdrDecodeScaleLoc = GLES30.glGetUniformLocation(programId, "uHdrDecodeScale")
+        uFxaaModeLoc = GLES30.glGetUniformLocation(programId, "uFxaaMode")
+        uInvResolutionLoc = GLES30.glGetUniformLocation(programId, "uInvResolution")
     }
 
     fun use() { GLES30.glUseProgram(programId) }
@@ -699,10 +826,14 @@ class BloomCompositeShader {
             in vec2 vUv;
             uniform sampler2D uSceneTex;
             uniform sampler2D uBloomTex;
+            uniform sampler2D uBloomWideTex;
+            uniform float uWideBloomWeight;
             uniform float uBloomStrength;
             uniform int uVisualStyle;
             uniform float uPostFxPulse;
             uniform float uHdrDecodeScale;
+            uniform int uFxaaMode;
+            uniform vec2 uInvResolution;
             out vec4 fragColor;
 
             vec3 acesFilm(vec3 x) {
@@ -714,18 +845,74 @@ class BloomCompositeShader {
                 return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
             }
 
+            float luma(vec3 rgb) {
+                return dot(rgb, vec3(0.299, 0.587, 0.114));
+            }
+
+            vec3 sampleFxaa(vec2 uv) {
+                vec3 rgbM = texture(uSceneTex, uv).rgb;
+                if (uFxaaMode <= 0) {
+                    return rgbM;
+                }
+                vec2 px = uInvResolution;
+                vec3 rgbNW = texture(uSceneTex, clamp(uv + vec2(-px.x, -px.y), 0.001, 0.999)).rgb;
+                vec3 rgbNE = texture(uSceneTex, clamp(uv + vec2( px.x, -px.y), 0.001, 0.999)).rgb;
+                vec3 rgbSW = texture(uSceneTex, clamp(uv + vec2(-px.x,  px.y), 0.001, 0.999)).rgb;
+                vec3 rgbSE = texture(uSceneTex, clamp(uv + vec2( px.x,  px.y), 0.001, 0.999)).rgb;
+
+                float lumaNW = luma(rgbNW);
+                float lumaNE = luma(rgbNE);
+                float lumaSW = luma(rgbSW);
+                float lumaSE = luma(rgbSE);
+                float lumaM  = luma(rgbM);
+
+                float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+                float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+                float contrast = lumaMax - lumaMin;
+                if (contrast < max(0.032, lumaMax * 0.10)) {
+                    return rgbM;
+                }
+
+                if (uFxaaMode == 1) {
+                    vec3 diagAvg = (rgbNW + rgbNE + rgbSW + rgbSE) * 0.25;
+                    float blend = smoothstep(0.04, 0.28, contrast) * 0.45;
+                    return mix(rgbM, diagAvg, blend);
+                }
+
+                vec2 dir;
+                dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
+                dir.y =  ((lumaNW + lumaSW) - (lumaNE + lumaSE));
+                float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
+                float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+                dir = clamp(dir * rcpDirMin, vec2(-5.5), vec2(5.5)) * px;
+
+                vec3 rgbA = 0.5 * (
+                    texture(uSceneTex, clamp(uv + dir * (1.0 / 3.0 - 0.5), 0.001, 0.999)).rgb +
+                    texture(uSceneTex, clamp(uv + dir * (2.0 / 3.0 - 0.5), 0.001, 0.999)).rgb
+                );
+                vec3 rgbB = rgbA * 0.5 + 0.25 * (
+                    texture(uSceneTex, clamp(uv + dir * -0.5, 0.001, 0.999)).rgb +
+                    texture(uSceneTex, clamp(uv + dir *  0.5, 0.001, 0.999)).rgb
+                );
+                float lumaB = luma(rgbB);
+                if (lumaB < lumaMin || lumaB > lumaMax) {
+                    return rgbA;
+                }
+                return rgbB;
+            }
+
             void main() {
                 vec3 linearScene;
                 if (uPostFxPulse > 0.01) {
                     vec2 dir = vUv - vec2(0.5);
                     vec2 shift = dir * (uPostFxPulse * 0.018);
                     float r = texture(uSceneTex, clamp(vUv + shift, 0.001, 0.999)).r;
-                    float g = texture(uSceneTex, vUv).g;
+                    float g = sampleFxaa(vUv).g;
                     float b = texture(uSceneTex, clamp(vUv - shift, 0.001, 0.999)).b;
                     vec3 radial = texture(uSceneTex, clamp(vUv - dir * (uPostFxPulse * 0.028), 0.001, 0.999)).rgb;
                     linearScene = mix(vec3(r, g, b), radial, 0.35) * uHdrDecodeScale;
                 } else {
-                    linearScene = texture(uSceneTex, vUv).rgb * uHdrDecodeScale;
+                    linearScene = sampleFxaa(vUv) * uHdrDecodeScale;
                 }
 
                 float styleBloom = uBloomStrength + uPostFxPulse * 0.50;
@@ -737,12 +924,29 @@ class BloomCompositeShader {
                     styleBloom *= 1.28;
                     exposure = 1.26;
                 }
-                vec3 linearBloom = texture(uBloomTex, vUv).rgb * uHdrDecodeScale * styleBloom;
+                vec3 tightBloom = texture(uBloomTex, vUv).rgb;
+                vec3 wideBloom = (uWideBloomWeight > 0.001) ? texture(uBloomWideTex, vUv).rgb : vec3(0.0);
+                vec3 linearBloom = (tightBloom + wideBloom * uWideBloomWeight) * uHdrDecodeScale * styleBloom;
                 vec3 hdr = (linearScene + linearBloom) * exposure;
                 vec3 mapped = acesFilm(hdr);
-                if (uVisualStyle == 2) {
-                    mapped = pow(mapped, vec3(1.04));
+
+                // Subtle split-tone color grading tuned per VisualStyle
+                float lum = luma(mapped);
+                float shadowMask = 1.0 - smoothstep(0.0, 0.45, lum);
+                float highlightMask = smoothstep(0.50, 1.0, lum);
+                if (uVisualStyle == 0) {
+                    mapped += vec3(-0.012, 0.004, 0.024) * shadowMask * 0.55;
+                    mapped += vec3(0.024, 0.014, -0.008) * highlightMask * 0.55;
+                } else if (uVisualStyle == 1) {
+                    mapped += vec3(-0.006, 0.002, 0.016) * shadowMask * 0.42;
+                    mapped += vec3(0.018, 0.012, -0.004) * highlightMask * 0.45;
+                    mapped = mix(vec3(lum), mapped, 1.07);
+                } else {
+                    mapped = pow(max(mapped, vec3(0.0)), vec3(1.04));
+                    mapped += vec3(-0.014, 0.008, 0.032) * shadowMask * 0.65;
+                    mapped += vec3(0.030, 0.010, 0.022) * highlightMask * 0.50;
                 }
+
                 // Subtle cinematic radial vignette (keeps arena borders grounded without crushing shadows)
                 float radialDist = length(vUv - vec2(0.5));
                 float vignette = smoothstep(1.15, 0.38, radialDist);

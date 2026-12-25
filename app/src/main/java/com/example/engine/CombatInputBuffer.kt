@@ -192,6 +192,13 @@ class ComboTrialTracker {
         justClearedFrames = 0
     }
 
+    fun selectTrial(index: Int) {
+        if (trials.isEmpty()) return
+        trialIndex = index.coerceIn(0, trials.lastIndex)
+        completedSteps = 0
+        justClearedFrames = 0
+    }
+
     fun onTick(p1ComboCount: Int) {
         if (justClearedFrames > 0) {
             justClearedFrames--

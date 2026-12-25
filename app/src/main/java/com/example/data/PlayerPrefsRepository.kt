@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ArcadeProgress
 import com.example.model.CardBorderId
+import com.example.model.ChallengeTowerCatalog
 import com.example.model.CloudProfileSnapshot
 import com.example.model.ColorblindPaletteId
 import com.example.model.ControlBindings
@@ -83,6 +84,21 @@ class PlayerPrefsRepository(private val context: Context) {
         val SURVIVAL_SEEN_STAGES = stringPreferencesKey("survival_seen_stages")
 
         val CLEARED_COMBO_TRIALS = stringSetPreferencesKey("cleared_combo_trials")
+        val TOURNAMENT_CROWNS = intPreferencesKey("tournament_crowns")
+        val TOURNAMENT_ACTIVE_BRACKET = stringPreferencesKey("tournament_active_bracket")
+        val TOURNAMENT_BO5_FINAL = booleanPreferencesKey("tournament_bo5_final")
+        val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
+        val UNLOCKED_MILESTONES = stringSetPreferencesKey("unlocked_milestones")
+        val UNLOCKED_CODEX_ENDINGS = stringSetPreferencesKey("unlocked_codex_endings")
+        val TOWER_STARS = stringPreferencesKey("tower_stars")
+        val DAILY_TOWER_BOUNTY_CLAIMED = stringPreferencesKey("daily_tower_bounty_claimed")
+        val LOADOUT_PRESETS = stringPreferencesKey("fighter_loadout_presets")
+        val ENFORCE_MASTERY_LOCKS = booleanPreferencesKey("enforce_mastery_locks")
+        val TOWER_BEST_TIMES = stringPreferencesKey("tower_best_times")
+        val DRILL_BEST_STREAKS = stringPreferencesKey("drill_best_streaks")
+        val REPLAY_BOOKMARKS = stringPreferencesKey("replay_bookmarks")
+        val WEEKLY_QUEST_STATE = stringPreferencesKey("weekly_quest_state")
+        val FAVORITE_STAGES = stringPreferencesKey("favorite_stages")
 
         val CUSTOM_TOUCH_LAYOUT = stringPreferencesKey("custom_touch_layout")
         val TOUCH_SNAP_GRID = booleanPreferencesKey("touch_snap_grid")
@@ -115,6 +131,7 @@ class PlayerPrefsRepository(private val context: Context) {
         fun survivalBestKey(fighterId: String) = intPreferencesKey("survival_best_$fighterId")
         fun h2hWinsKey(pairKey: String) = intPreferencesKey("h2h_wins_$pairKey")
         fun h2hLossesKey(pairKey: String) = intPreferencesKey("h2h_losses_$pairKey")
+        fun masteryXpKey(fighterId: String) = intPreferencesKey("fighter_mastery_xp_$fighterId")
     }
 
     val settingsFlow: Flow<GameSettings> = context.aetherDataStore.data.map { prefs ->
@@ -225,6 +242,75 @@ class PlayerPrefsRepository(private val context: Context) {
     val clearedComboTrialsFlow: Flow<Set<String>> = context.aetherDataStore.data.map { prefs ->
         prefs[Keys.CLEARED_COMBO_TRIALS] ?: emptySet()
     }
+
+    val tournamentCrownsFlow: Flow<Int> = context.aetherDataStore.data.map { prefs ->
+        (prefs[Keys.TOURNAMENT_CROWNS] ?: 0).coerceAtLeast(0)
+    }.distinctUntilChanged()
+
+    val tournamentActiveBracketFlow: Flow<String?> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.TOURNAMENT_ACTIVE_BRACKET]
+    }.distinctUntilChanged()
+
+    val tournamentBestOfFinalFlow: Flow<Boolean> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.TOURNAMENT_BO5_FINAL] ?: false
+    }.distinctUntilChanged()
+
+    val tutorialCompletedFlow: Flow<Boolean> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.TUTORIAL_COMPLETED] ?: false
+    }.distinctUntilChanged()
+
+    val fighterMasteryXpFlow: Flow<Map<String, Int>> = context.aetherDataStore.data.map { prefs ->
+        buildMap {
+            for (f in FighterCatalog.fighters) {
+                val xp = (prefs[Keys.masteryXpKey(f.id)] ?: 0).coerceAtLeast(0)
+                if (xp > 0) put(f.id, xp)
+            }
+        }
+    }.distinctUntilChanged()
+
+    val unlockedMilestonesFlow: Flow<Set<String>> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.UNLOCKED_MILESTONES] ?: emptySet()
+    }.distinctUntilChanged()
+
+    val unlockedCodexEndingsFlow: Flow<Set<String>> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.UNLOCKED_CODEX_ENDINGS] ?: emptySet()
+    }.distinctUntilChanged()
+
+    val towerStarsFlow: Flow<Map<Int, Int>> = context.aetherDataStore.data.map { prefs ->
+        ChallengeTowerCatalog.decodeTowerStars(prefs[Keys.TOWER_STARS])
+    }.distinctUntilChanged()
+
+    val dailyTowerBountyClaimedDateFlow: Flow<String> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.DAILY_TOWER_BOUNTY_CLAIMED] ?: ""
+    }.distinctUntilChanged()
+
+    val loadoutPresetsFlow: Flow<List<com.example.model.FighterLoadoutPreset>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.FighterLoadoutPreset.decodeList(prefs[Keys.LOADOUT_PRESETS])
+    }.distinctUntilChanged()
+
+    val enforceMasteryLocksFlow: Flow<Boolean> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.ENFORCE_MASTERY_LOCKS] ?: false
+    }.distinctUntilChanged()
+
+    val towerBestTimesFlow: Flow<Map<Int, Int>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.TowerBestTimesCodec.decode(prefs[Keys.TOWER_BEST_TIMES])
+    }.distinctUntilChanged()
+
+    val drillBestStreaksFlow: Flow<Map<com.example.model.TrainingDummyPreset, Int>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.DrillBestStreaksCodec.decode(prefs[Keys.DRILL_BEST_STREAKS])
+    }.distinctUntilChanged()
+
+    val replayBookmarksFlow: Flow<Map<String, List<Int>>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.ReplayBookmarksCodec.decode(prefs[Keys.REPLAY_BOOKMARKS])
+    }.distinctUntilChanged()
+
+    val weeklyQuestRawFlow: Flow<String> = context.aetherDataStore.data.map { prefs ->
+        prefs[Keys.WEEKLY_QUEST_STATE] ?: ""
+    }.distinctUntilChanged()
+
+    val favoriteStagesFlow: Flow<Set<String>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.FavoriteStagesCodec.decode(prefs[Keys.FAVORITE_STAGES])
+    }.distinctUntilChanged()
 
     val dailyProgressFlow: Flow<DailyChallengeProgress> = context.aetherDataStore.data.map { prefs ->
         DailyChallengeProgress(
@@ -378,6 +464,145 @@ class PlayerPrefsRepository(private val context: Context) {
         }
     }
 
+    suspend fun recordTournamentCrown() {
+        context.aetherDataStore.edit { prefs ->
+            val current = (prefs[Keys.TOURNAMENT_CROWNS] ?: 0).coerceAtLeast(0)
+            prefs[Keys.TOURNAMENT_CROWNS] = (current + 1).coerceAtMost(10_000)
+        }
+    }
+
+    suspend fun saveUnlockedMilestones(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        context.aetherDataStore.edit { prefs ->
+            val current = prefs[Keys.UNLOCKED_MILESTONES] ?: emptySet()
+            val merged = (current + ids)
+            if (merged != current) {
+                prefs[Keys.UNLOCKED_MILESTONES] = merged
+            }
+        }
+    }
+
+    suspend fun saveActiveTournamentBracket(serialized: String?) {
+        context.aetherDataStore.edit { prefs ->
+            if (serialized.isNullOrBlank()) {
+                prefs.remove(Keys.TOURNAMENT_ACTIVE_BRACKET)
+            } else {
+                prefs[Keys.TOURNAMENT_ACTIVE_BRACKET] = serialized
+            }
+        }
+    }
+
+    suspend fun setTournamentBestOfFinal(enabled: Boolean) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.TOURNAMENT_BO5_FINAL] = enabled
+        }
+    }
+
+    suspend fun setTutorialCompleted(completed: Boolean) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.TUTORIAL_COMPLETED] = completed
+        }
+    }
+
+    suspend fun addFighterMasteryXp(fighterId: String, amount: Int) {
+        if (fighterId.isBlank() || amount <= 0) return
+        context.aetherDataStore.edit { prefs ->
+            val key = Keys.masteryXpKey(fighterId)
+            val current = (prefs[key] ?: 0).coerceAtLeast(0)
+            prefs[key] = (current + amount).coerceAtMost(com.example.model.FighterMasteryCatalog.MAX_XP_PER_FIGHTER)
+        }
+    }
+
+    suspend fun unlockCodexEnding(fighterId: String) {
+        if (fighterId.isBlank()) return
+        context.aetherDataStore.edit { prefs ->
+            val current = prefs[Keys.UNLOCKED_CODEX_ENDINGS] ?: emptySet()
+            if (fighterId !in current) {
+                prefs[Keys.UNLOCKED_CODEX_ENDINGS] = current + fighterId
+            }
+        }
+    }
+
+    suspend fun markDailyTowerBountyClaimed(dateKey: String) {
+        if (dateKey.isBlank()) return
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.DAILY_TOWER_BOUNTY_CLAIMED] = dateKey
+        }
+    }
+
+    suspend fun saveLoadoutPresets(presets: List<com.example.model.FighterLoadoutPreset>) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.LOADOUT_PRESETS] = com.example.model.FighterLoadoutPreset.encodeList(presets)
+        }
+    }
+
+    suspend fun setEnforceMasteryLocks(enabled: Boolean) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.ENFORCE_MASTERY_LOCKS] = enabled
+        }
+    }
+
+    suspend fun recordTowerFloorBestTime(floor: Int, elapsedSeconds: Int) {
+        if (floor !in 1..ChallengeTowerCatalog.floors.size || elapsedSeconds <= 0) return
+        context.aetherDataStore.edit { prefs ->
+            val current = com.example.model.TowerBestTimesCodec.decode(prefs[Keys.TOWER_BEST_TIMES]).toMutableMap()
+            val prev = current[floor]
+            if (prev == null || elapsedSeconds < prev) {
+                current[floor] = elapsedSeconds
+                prefs[Keys.TOWER_BEST_TIMES] = com.example.model.TowerBestTimesCodec.encode(current)
+            }
+        }
+    }
+
+    suspend fun recordDrillBestStreak(preset: com.example.model.TrainingDummyPreset, streak: Int) {
+        if (streak <= 0) return
+        context.aetherDataStore.edit { prefs ->
+            val current = com.example.model.DrillBestStreaksCodec.decode(prefs[Keys.DRILL_BEST_STREAKS]).toMutableMap()
+            val prev = current[preset] ?: 0
+            if (streak > prev) {
+                current[preset] = streak
+                prefs[Keys.DRILL_BEST_STREAKS] = com.example.model.DrillBestStreaksCodec.encode(current)
+            }
+        }
+    }
+
+    suspend fun saveReplayBookmarks(bookmarks: Map<String, List<Int>>) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.REPLAY_BOOKMARKS] = com.example.model.ReplayBookmarksCodec.encode(bookmarks)
+        }
+    }
+
+    suspend fun saveWeeklyQuestRaw(encoded: String) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.WEEKLY_QUEST_STATE] = encoded
+        }
+    }
+
+    suspend fun saveFavoriteStages(stageIds: Set<String>) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.FAVORITE_STAGES] = com.example.model.FavoriteStagesCodec.encode(stageIds)
+        }
+    }
+
+    suspend fun clearAllDrillBestStreaks() {
+        context.aetherDataStore.edit { prefs ->
+            prefs.remove(Keys.DRILL_BEST_STREAKS)
+        }
+    }
+
+    suspend fun recordTowerFloorStars(floor: Int, stars: Int) {
+        if (floor !in 1..ChallengeTowerCatalog.floors.size || stars <= 0) return
+        val clamped = stars.coerceIn(1, ChallengeTowerCatalog.MAX_STARS_PER_FLOOR)
+        context.aetherDataStore.edit { prefs ->
+            val current = ChallengeTowerCatalog.decodeTowerStars(prefs[Keys.TOWER_STARS]).toMutableMap()
+            val prev = current[floor] ?: 0
+            if (clamped > prev) {
+                current[floor] = clamped
+                prefs[Keys.TOWER_STARS] = ChallengeTowerCatalog.encodeTowerStars(current)
+            }
+        }
+    }
+
     suspend fun saveDailyProgress(progress: DailyChallengeProgress) {
         context.aetherDataStore.edit { prefs ->
             prefs[Keys.DAILY_LAST_COMPLETED] = progress.lastCompletedDateKey
@@ -424,6 +649,32 @@ class PlayerPrefsRepository(private val context: Context) {
             }
             val currentTrials = prefs[Keys.CLEARED_COMBO_TRIALS] ?: emptySet()
             prefs[Keys.CLEARED_COMBO_TRIALS] = currentTrials + merged.clearedComboTrials
+            if (merged.tournamentCrowns > (prefs[Keys.TOURNAMENT_CROWNS] ?: 0)) {
+                prefs[Keys.TOURNAMENT_CROWNS] = merged.tournamentCrowns.coerceIn(0, 10_000)
+            }
+            if (merged.unlockedMilestones.isNotEmpty()) {
+                val currentMilestones = prefs[Keys.UNLOCKED_MILESTONES] ?: emptySet()
+                prefs[Keys.UNLOCKED_MILESTONES] = currentMilestones + merged.unlockedMilestones
+            }
+            merged.fighterMasteryXp.forEach { (fighterId, xp) ->
+                val key = Keys.masteryXpKey(fighterId)
+                val bounded = xp.coerceIn(0, com.example.model.FighterMasteryCatalog.MAX_XP_PER_FIGHTER)
+                if (bounded > (prefs[key] ?: 0)) prefs[key] = bounded
+            }
+            if (merged.unlockedCodexEndings.isNotEmpty()) {
+                val currentEndings = prefs[Keys.UNLOCKED_CODEX_ENDINGS] ?: emptySet()
+                prefs[Keys.UNLOCKED_CODEX_ENDINGS] = currentEndings + merged.unlockedCodexEndings
+            }
+            if (merged.towerStars.isNotEmpty()) {
+                val currentStars = ChallengeTowerCatalog.decodeTowerStars(prefs[Keys.TOWER_STARS]).toMutableMap()
+                merged.towerStars.forEach { (floor, stars) ->
+                    val clamped = stars.coerceIn(0, ChallengeTowerCatalog.MAX_STARS_PER_FLOOR)
+                    if (clamped > (currentStars[floor] ?: 0)) {
+                        currentStars[floor] = clamped
+                    }
+                }
+                prefs[Keys.TOWER_STARS] = ChallengeTowerCatalog.encodeTowerStars(currentStars)
+            }
             merged.fighterRecords.forEach { (fighterId, rec) ->
                 val wKey = Keys.winsKey(fighterId)
                 val lKey = Keys.lossesKey(fighterId)

@@ -19,6 +19,15 @@ object BundledArtCatalog {
     fun heroKeyArtRes(): Int = R.drawable.img_clash_hero_1797428214737
 
     @DrawableRes
+    fun vsClashBgRes(): Int = R.drawable.img_vs_clash_arena_bg_1798016241982
+
+    @DrawableRes
+    fun tournamentBannerRes(): Int = R.drawable.img_banner_tournament_1798016242755
+
+    @DrawableRes
+    fun trainingLabBannerRes(): Int = R.drawable.img_banner_training_lab_1798016241142
+
+    @DrawableRes
     fun fighterPortraitRes(fighterId: String): Int? = when (fighterId) {
         FEATURED_P1_ID -> R.drawable.img_portrait_seraph_1797428216657
         FEATURED_P2_ID -> R.drawable.img_portrait_titan_1797428219631

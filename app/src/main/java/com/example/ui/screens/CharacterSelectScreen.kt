@@ -77,6 +77,7 @@ import com.example.model.Difficulty
 import com.example.model.FighterCatalog
 import com.example.model.FighterRecord
 import com.example.model.FighterSpec
+import com.example.model.AiRivalStyle
 import com.example.model.GameMode
 import com.example.ui.components.FighterPortraitVisual
 import com.example.ui.components.FighterSlotChip
@@ -105,9 +106,11 @@ fun CharacterSelectScreen(
     p2: FighterSpec,
     difficulty: Difficulty,
     isP2Human: Boolean = false,
+    isSpectatorMode: Boolean = false,
     records: Map<String, FighterRecord> = emptyMap(),
     survivalPerFighterBest: Map<String, Int> = emptyMap(),
     clearedTrials: Set<String> = emptySet(),
+    fighterMasteryXp: Map<String, Int> = emptyMap(),
     customPortraits: Map<String, Bitmap> = emptyMap(),
     previewAction: ActionType = ActionType.IDLE,
     scoutingState: ScoutingUiState = ScoutingUiState.Idle,
@@ -115,6 +118,15 @@ fun CharacterSelectScreen(
     onSelectP2: (FighterSpec) -> Unit,
     onSwapFighters: () -> Unit = {},
     onToggleP2Human: (Boolean) -> Unit = {},
+    onToggleSpectatorMode: (Boolean) -> Unit = {},
+    aiRivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
+    onSelectAiRivalStyle: (AiRivalStyle) -> Unit = {},
+    p1AiRivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
+    onSelectP1AiRivalStyle: (AiRivalStyle) -> Unit = {},
+    loadoutPresets: List<com.example.model.FighterLoadoutPreset> = emptyList(),
+    onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
+    onGenerateChallengeCode: () -> String = { "" },
+    onImportChallengeCode: (String) -> Boolean = { false },
     onChangeDifficulty: (Difficulty) -> Unit,
     onTurntableFocus: (FighterSpec) -> Unit,
     onRequestScouting: () -> Unit = {},
@@ -129,15 +141,22 @@ fun CharacterSelectScreen(
     var selectingP2 by remember { mutableStateOf(false) }
     var showScoutPanel by remember { mutableStateOf(false) }
     var showFrameDataSheet by remember { mutableStateOf(false) }
-    BackHandler(enabled = showScoutPanel || showFrameDataSheet) {
-        if (showFrameDataSheet) {
+    var showChallengeCodeDialog by remember { mutableStateOf(false) }
+    var codeInputText by remember { mutableStateOf("") }
+    var codeStatusText by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = showScoutPanel || showFrameDataSheet || showChallengeCodeDialog) {
+        if (showChallengeCodeDialog) {
+            showChallengeCodeDialog = false
+        } else if (showFrameDataSheet) {
             showFrameDataSheet = false
         } else if (showScoutPanel) {
             showScoutPanel = false
             onDismissScouting()
         }
     }
-    val isSingleFighterMode = gameMode == GameMode.ARCADE || gameMode == GameMode.SURVIVAL
+    val isSingleFighterMode = gameMode == GameMode.ARCADE ||
+        gameMode == GameMode.SURVIVAL ||
+        gameMode == GameMode.TOURNAMENT
     val effectiveP2Human = isP2Human && gameMode == GameMode.VERSUS
     val isSelectingP2 = selectingP2 && !isSingleFighterMode
     val p2RoleLabel = if (effectiveP2Human) {
@@ -528,14 +547,15 @@ fun CharacterSelectScreen(
                         if (gameMode == GameMode.VERSUS) {
                             val cpuCd = stringResource(R.string.cs_opponent_toggle_cpu_cd)
                             val p2Cd = stringResource(R.string.cs_opponent_toggle_p2_cd)
+                            val cpuActive = !effectiveP2Human && !isSpectatorMode
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = if (!effectiveP2Human) AetherCyan.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (!effectiveP2Human) AetherCyan else ObsidianOutline),
+                                    color = if (cpuActive) AetherCyan.copy(alpha = 0.22f) else ObsidianElevated,
+                                    border = BorderStroke(1.dp, if (cpuActive) AetherCyan else ObsidianOutline),
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1f)
@@ -543,13 +563,16 @@ fun CharacterSelectScreen(
                                         .menuFocusableCard(accent = AetherCyan, shape = MaterialTheme.shapes.small)
                                         .semantics { contentDescription = cpuCd }
                                         .testTag("versus_mode_cpu_button")
-                                        .clickable { onToggleP2Human(false) }
+                                        .clickable {
+                                            onToggleSpectatorMode(false)
+                                            onToggleP2Human(false)
+                                        }
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                                         Text(
                                             text = stringResource(R.string.cs_opponent_cpu),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (!effectiveP2Human) AetherCyan else TextSecondary,
+                                            color = if (cpuActive) AetherCyan else TextSecondary,
                                             maxLines = 1
                                         )
                                     }
@@ -564,15 +587,165 @@ fun CharacterSelectScreen(
                                         .menuFocusableCard(accent = CrimsonStrike, shape = MaterialTheme.shapes.small)
                                         .semantics { contentDescription = p2Cd }
                                         .testTag("versus_mode_p2_button")
-                                        .clickable { onToggleP2Human(true) }
+                                        .clickable {
+                                            onToggleSpectatorMode(false)
+                                            onToggleP2Human(true)
+                                        }
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                                         Text(
                                             text = stringResource(R.string.cs_opponent_p2),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = if (effectiveP2Human) CrimsonStrike else TextSecondary,
                                             maxLines = 1
                                         )
+                                    }
+                                }
+                                Surface(
+                                    color = if (isSpectatorMode) VioletPlasma.copy(alpha = 0.22f) else ObsidianElevated,
+                                    border = BorderStroke(1.dp, if (isSpectatorMode) VioletPlasma else ObsidianOutline),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .menuFocusableCard(accent = VioletPlasma, shape = MaterialTheme.shapes.small)
+                                        .semantics { contentDescription = "Watch CPU vs CPU exhibition match" }
+                                        .testTag("versus_mode_cpu_vs_cpu_button")
+                                        .clickable { onToggleSpectatorMode(!isSpectatorMode) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.cs_opponent_cpu_vs_cpu),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isSpectatorMode) VioletPlasma else TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (!effectiveP2Human) {
+                                if (isSpectatorMode) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "P1 AI:",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                            color = AetherCyan,
+                                            modifier = Modifier.padding(end = 2.dp)
+                                        )
+                                        AiRivalStyle.entries.forEach { style ->
+                                            val selectedStyle = style == p1AiRivalStyle
+                                            Surface(
+                                                color = if (selectedStyle) AetherCyan.copy(alpha = 0.22f) else ObsidianElevated,
+                                                border = BorderStroke(1.dp, if (selectedStyle) AetherCyan else ObsidianOutline),
+                                                shape = MaterialTheme.shapes.small,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .menuFocusableCard(accent = AetherCyan, shape = MaterialTheme.shapes.small)
+                                                    .testTag("p1_ai_rival_style_${style.name.lowercase()}")
+                                                    .clickable { onSelectP1AiRivalStyle(style) }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                                    Text(
+                                                        text = style.shortLabel,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (selectedStyle) AetherCyan else TextSecondary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isSpectatorMode) "P2 AI:" else "AI:",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(end = 2.dp)
+                                    )
+                                    AiRivalStyle.entries.forEach { style ->
+                                        val selectedStyle = style == aiRivalStyle
+                                        Surface(
+                                            color = if (selectedStyle) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
+                                            border = BorderStroke(1.dp, if (selectedStyle) SolarGold else ObsidianOutline),
+                                            shape = MaterialTheme.shapes.small,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .menuFocusableCard(accent = SolarGold, shape = MaterialTheme.shapes.small)
+                                                .testTag("ai_rival_style_${style.name.lowercase()}")
+                                                .clickable { onSelectAiRivalStyle(style) }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                                Text(
+                                                    text = style.shortLabel,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (selectedStyle) SolarGold else TextSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = VioletPlasma.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.7f)),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("cs_challenge_code_button")
+                                        .clickable {
+                                            codeInputText = onGenerateChallengeCode()
+                                            codeStatusText = "Generated share code for this matchup"
+                                            showChallengeCodeDialog = true
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                        Text(
+                                            text = "CODE SHARE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = VioletPlasma,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                loadoutPresets.forEach { preset ->
+                                    Surface(
+                                        color = ObsidianElevated,
+                                        border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.65f)),
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("cs_loadout_${preset.id}")
+                                            .clickable { onApplyLoadoutPreset(preset) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                            Text(
+                                                text = preset.label.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = EmeraldGuard,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -674,7 +847,8 @@ fun CharacterSelectScreen(
                                     },
                                     modifier = Modifier.weight(1f),
                                     p2BadgeLabel = p2RoleLabel,
-                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0
+                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0,
+                                    masteryXp = fighterMasteryXp[f.id] ?: 0
                                 )
                             }
                         }
@@ -701,7 +875,8 @@ fun CharacterSelectScreen(
                                     },
                                     modifier = Modifier.weight(1f),
                                     p2BadgeLabel = p2RoleLabel,
-                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0
+                                    survivalBestStreak = survivalPerFighterBest[f.id] ?: 0,
+                                    masteryXp = fighterMasteryXp[f.id] ?: 0
                                 )
                             }
                             repeat(rosterColumns - rowFighters.size) {
@@ -723,6 +898,80 @@ fun CharacterSelectScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         StatMeter("SPEED", activeFighter.statSpeed, activeFighter.accentColor)
                         StatMeter("REACH", activeFighter.statReach, activeFighter.accentColor)
+                    }
+                }
+
+                // Live Fighter Mastery progress bar
+                val activeMastery = remember(activeFighter.id, fighterMasteryXp) {
+                    com.example.model.FighterMasteryCatalog.computeMastery(fighterMasteryXp[activeFighter.id] ?: 0)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("select_fighter_mastery_bar"),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "MASTERY LV ${activeMastery.level} • ${activeMastery.rank.label.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = SolarGold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${activeMastery.xpIntoLevel}/${activeMastery.xpForNextLevel} XP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(activeMastery.progressFraction)
+                                .background(SolarGold, RoundedCornerShape(3.dp))
+                        )
+                    }
+                }
+
+                if (gameMode != GameMode.TRAINING) {
+                    val tip = remember(p1.id, p2.id) {
+                        com.example.model.FighterMatchupTipsCatalog.tipFor(p1, p2)
+                    }
+                    Surface(
+                        color = ObsidianElevated.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("select_matchup_tip_card")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                            Text(
+                                text = "TIP: ${tip.headline} (${tip.dangerRange})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+                                color = AetherCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = tip.advice,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -765,7 +1014,11 @@ fun CharacterSelectScreen(
                 Button(
                     onClick = onProceed,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (gameMode == GameMode.SURVIVAL) EmeraldGuard else AetherCyan,
+                        containerColor = when (gameMode) {
+                            GameMode.SURVIVAL -> EmeraldGuard
+                            GameMode.TOURNAMENT -> SolarGold
+                            else -> AetherCyan
+                        },
                         contentColor = ObsidianVoid
                     ),
                     shape = MaterialTheme.shapes.medium,
@@ -780,6 +1033,8 @@ fun CharacterSelectScreen(
                         text = when (gameMode) {
                             GameMode.ARCADE -> "START ARCADE GAUNTLET"
                             GameMode.SURVIVAL -> stringResource(R.string.mode_survival_start)
+                            GameMode.TOURNAMENT -> "ENTER TOURNAMENT"
+                            GameMode.CHALLENGE_TOWER -> "OPEN TOWER"
                             GameMode.VERSUS, GameMode.TRAINING -> "SELECT ARENA"
                         },
                         style = MaterialTheme.typography.labelLarge
@@ -813,6 +1068,64 @@ fun CharacterSelectScreen(
             FrameDataSideSheet(
                 fighter = activeFighter,
                 onClose = { showFrameDataSheet = false }
+            )
+        }
+
+        if (showChallengeCodeDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showChallengeCodeDialog = false },
+                containerColor = ObsidianSurface,
+                title = {
+                    Text(
+                        text = "MATCHUP CHALLENGE CODE",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = VioletPlasma
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Share this code or paste a rival's code to load exact fighters, stage, AI styles, and rules.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = codeInputText,
+                            onValueChange = { codeInputText = it },
+                            singleLine = true,
+                            label = { Text("Code (AC1|...)") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("cs_challenge_code_input")
+                        )
+                        codeStatusText?.let { status ->
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if ("Invalid" in status) CrimsonStrike else EmeraldGuard
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val ok = onImportChallengeCode(codeInputText)
+                            codeStatusText = if (ok) "Code applied!" else "Invalid code format (expected AC1|...)"
+                            if (ok) showChallengeCodeDialog = false
+                        },
+                        modifier = Modifier.testTag("cs_challenge_code_apply_button")
+                    ) {
+                        Text("APPLY CODE")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { showChallengeCodeDialog = false }
+                    ) {
+                        Text("CLOSE", color = TextSecondary)
+                    }
+                }
             )
         }
     }

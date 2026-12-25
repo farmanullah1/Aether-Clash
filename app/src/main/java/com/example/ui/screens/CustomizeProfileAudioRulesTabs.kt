@@ -65,7 +65,14 @@ import java.util.Locale
 fun CustomizeProfileTab(
     customization: PlayerCustomization,
     onUpdate: ((PlayerCustomization) -> PlayerCustomization) -> Unit,
-    onOpenCloudHub: () -> Unit
+    onOpenCloudHub: () -> Unit,
+    peakMasteryLevel: Int = 1,
+    enforceMasteryLocks: Boolean = false,
+    onToggleEnforceMasteryLocks: (Boolean) -> Unit = {},
+    loadoutPresets: List<com.example.model.FighterLoadoutPreset> = emptyList(),
+    onSaveLoadoutPreset: (String) -> Unit = {},
+    onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
+    onDeleteLoadoutPreset: (String) -> Unit = {}
 ) {
     var draftName by remember(customization.playerCallsign) { mutableStateOf(customization.playerCallsign) }
     val hasError = draftName.contains('@') || draftName.trim().isEmpty() || draftName.trim().length > 24
@@ -119,17 +126,46 @@ fun CustomizeProfileTab(
             }
         }
 
-        SectionHeader(stringResource(R.string.customize_section_title))
+        SectionHeader("${stringResource(R.string.customize_section_title)} • PEAK LV $peakMasteryLevel")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Enforce Mastery Unlock Locks",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            androidx.compose.material3.Switch(
+                checked = enforceMasteryLocks,
+                onCheckedChange = onToggleEnforceMasteryLocks,
+                modifier = Modifier.testTag("customize_enforce_locks_switch")
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
             verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
         ) {
-            PlayerTitleId.entries.forEach { title ->
+            PlayerTitleId.entries.forEachIndexed { idx, title ->
+                val reqLv = when (idx) {
+                    2 -> 4
+                    4 -> 8
+                    else -> 1
+                }
+                val unlocked = peakMasteryLevel >= reqLv
+                val blocked = enforceMasteryLocks && !unlocked
+                val chipLabel = when {
+                    reqLv <= 1 -> title.displayLabel
+                    unlocked -> "${title.displayLabel} • ★"
+                    blocked -> "${title.displayLabel} 🔒 LV $reqLv"
+                    else -> "${title.displayLabel} (LV $reqLv)"
+                }
                 OptionPillChip(
-                    label = title.displayLabel,
+                    label = chipLabel,
                     selected = title == customization.titleId,
                     tag = "customize_title_${title.name.lowercase()}",
-                    onClick = { onUpdate { it.copy(titleId = title) } }
+                    onClick = { if (!blocked) onUpdate { it.copy(titleId = title) } }
                 )
             }
         }
@@ -139,12 +175,19 @@ fun CustomizeProfileTab(
             horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
             verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
         ) {
-            PlayerBadgeId.entries.forEach { badge ->
+            PlayerBadgeId.entries.forEachIndexed { idx, badge ->
+                val reqLv = when (idx) {
+                    1 -> 2
+                    3 -> 15
+                    else -> 1
+                }
+                val unlocked = peakMasteryLevel >= reqLv
+                val blocked = enforceMasteryLocks && !unlocked
                 val selected = badge == customization.badgeId
                 Surface(
-                    onClick = { onUpdate { it.copy(badgeId = badge) } },
+                    onClick = { if (!blocked) onUpdate { it.copy(badgeId = badge) } },
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(56.dp)
                         .testTag("customize_badge_${badge.name.lowercase()}"),
                     shape = MaterialTheme.shapes.small,
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else ObsidianElevated,
@@ -153,12 +196,29 @@ fun CustomizeProfileTab(
                         if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline
                     )
                 ) {
-                    Icon(
-                        imageVector = badgeIconFor(badge),
-                        contentDescription = badge.displayLabel,
-                        tint = if (selected) MaterialTheme.colorScheme.primary else TextSecondary,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = badgeIconFor(badge),
+                            contentDescription = badge.displayLabel,
+                            tint = when {
+                                selected -> MaterialTheme.colorScheme.primary
+                                blocked -> TextSecondary.copy(alpha = 0.4f)
+                                else -> TextSecondary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (reqLv > 1) {
+                            Text(
+                                text = if (unlocked) "★" else "LV$reqLv",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (unlocked) MaterialTheme.colorScheme.primary else TextSecondary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -168,14 +228,83 @@ fun CustomizeProfileTab(
             horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
             verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
         ) {
-            CardBorderId.entries.forEach { border ->
+            CardBorderId.entries.forEachIndexed { idx, border ->
+                val reqLv = when (idx) {
+                    2 -> 6
+                    3 -> 10
+                    else -> 1
+                }
+                val unlocked = peakMasteryLevel >= reqLv
+                val blocked = enforceMasteryLocks && !unlocked
+                val borderLabel = when {
+                    reqLv <= 1 -> border.displayLabel
+                    unlocked -> "${border.displayLabel} • ★"
+                    blocked -> "${border.displayLabel} 🔒 LV $reqLv"
+                    else -> "${border.displayLabel} (LV $reqLv)"
+                }
                 ColorSwatchChip(
-                    label = border.displayLabel,
+                    label = borderLabel,
                     swatch = Color(border.colorHex),
                     selected = border == customization.cardBorderId,
                     tag = "customize_border_${border.name.lowercase()}",
-                    onClick = { onUpdate { it.copy(cardBorderId = border) } }
+                    onClick = { if (!blocked) onUpdate { it.copy(cardBorderId = border) } }
                 )
+            }
+        }
+
+        SectionHeader("FIGHTER LOADOUT PRESETS (${loadoutPresets.size}/${com.example.model.FighterLoadoutPreset.MAX_PRESETS})")
+        var presetDraftName by remember { mutableStateOf("") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = presetDraftName,
+                onValueChange = { presetDraftName = it.take(18) },
+                label = { Text("Preset name") },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("customize_loadout_name_input")
+            )
+            Button(
+                onClick = {
+                    onSaveLoadoutPreset(presetDraftName)
+                    presetDraftName = ""
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = ObsidianVoid),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("customize_save_loadout_button")
+            ) {
+                Text("SAVE")
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
+            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+        ) {
+            loadoutPresets.forEach { preset ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OptionPillChip(
+                        label = "${preset.label} • ${preset.aiRivalStyle.shortLabel}",
+                        selected = false,
+                        tag = "customize_apply_loadout_${preset.id}",
+                        onClick = { onApplyLoadoutPreset(preset) }
+                    )
+                    OutlinedButton(
+                        onClick = { onDeleteLoadoutPreset(preset.id) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("customize_delete_loadout_${preset.id}")
+                    ) {
+                        Text("×")
+                    }
+                }
             }
         }
     }

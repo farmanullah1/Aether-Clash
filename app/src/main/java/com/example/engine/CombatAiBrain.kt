@@ -1,6 +1,7 @@
 package com.example.engine
 
 import com.example.model.ActionType
+import com.example.model.AiRivalStyle
 import com.example.model.Difficulty
 import com.example.model.FighterState
 import com.example.model.GameMode
@@ -16,12 +17,14 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
     private var cachedInput = PlayerInputState()
     private var wasRecoveringFromHitOrKnockdown = false
     private var randomGuardHigh = true
+    private val habitTracker = AdaptiveAiTracker()
 
     fun reset() {
         decisionCooldown = 0
         cachedInput = PlayerInputState()
         wasRecoveringFromHitOrKnockdown = false
         randomGuardHigh = true
+        habitTracker.reset()
     }
 
     fun computeInput(
@@ -31,11 +34,13 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
         frameTick: Long,
         p1: FighterState,
         p2: FighterState,
-        projectiles: List<ProjectileState>
+        projectiles: List<ProjectileState>,
+        rivalStyle: AiRivalStyle = AiRivalStyle.BALANCED
     ): PlayerInputState {
         if (mode == GameMode.TRAINING) {
             return computeTrainingDummyInput(preset, frameTick, p1, p2)
         }
+        habitTracker.observe(p1)
 
         if (decisionCooldown > 0) {
             decisionCooldown--
@@ -57,7 +62,15 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
         val zDist = abs(p1.z - p2.z)
         val towardP1 = sign(p1.x - p2.x)
         val r = rng.nextFloat()
-        val profile = AiFighterProfile.forStyle(p2.fighter.specialStyle)
+        val baseProfile = AiFighterProfile.forStyle(p2.fighter.specialStyle)
+        val styleModProfile = baseProfile.copy(
+            rushLightBias = (baseProfile.rushLightBias + rivalStyle.rushDelta).coerceIn(0.12f, 0.85f),
+            specialPokeBias = (baseProfile.specialPokeBias + rivalStyle.zoneDelta).coerceIn(0.08f, 0.88f),
+            grabBias = (baseProfile.grabBias + rivalStyle.grabDelta).coerceIn(0.06f, 0.82f),
+            antiAirBias = (baseProfile.antiAirBias + rivalStyle.antiAirDelta).coerceIn(0.05f, 0.65f),
+            blockPatienceDelta = (baseProfile.blockPatienceDelta + rivalStyle.blockDelta).coerceIn(-0.28f, 0.34f)
+        )
+        val profile = habitTracker.adaptProfile(styleModProfile, difficulty)
         val effectiveBlockChance = (difficulty.blockChance + profile.blockPatienceDelta).coerceIn(0.08f, 0.85f)
 
         // Defensive Aether Burst combo-breaker on Hard when caught in a combo
@@ -226,6 +239,49 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
                     PlayerInputState(lightPressed = true)
                 } else {
                     PlayerInputState()
+                }
+            }
+            TrainingDummyPreset.DRILL_DEFENSE -> {
+                val towardP1 = sign(p1.x - p2.x)
+                val step = frameTick % 90L
+                when {
+                    dist > 1.85f -> PlayerInputState(moveX = towardP1 * 0.85f)
+                    step == 10L -> PlayerInputState(lightPressed = true)
+                    step == 26L -> PlayerInputState(heavyPressed = true)
+                    step == 52L -> PlayerInputState(crouchHeld = true, lightPressed = true)
+                    else -> PlayerInputState(blockHeld = step in 68L..85L)
+                }
+            }
+            TrainingDummyPreset.DRILL_ANTI_AIR -> {
+                val towardP1 = sign(p1.x - p2.x)
+                val cycle = frameTick % 78L
+                when {
+                    !p2.isGrounded && dist < 2.0f && cycle in 24L..30L -> PlayerInputState(heavyPressed = true)
+                    p2.isGrounded && cycle == 18L && dist in 1.2f..3.6f -> PlayerInputState(moveX = towardP1 * 0.9f, jumpPressed = true)
+                    p2.isGrounded && dist > 3.2f -> PlayerInputState(moveX = towardP1 * 0.7f)
+                    p2.isGrounded && dist < 1.2f -> PlayerInputState(moveX = -towardP1 * 0.75f)
+                    else -> PlayerInputState()
+                }
+            }
+            TrainingDummyPreset.DRILL_WHIFF_PUNISH -> {
+                val towardP1 = sign(p1.x - p2.x)
+                val cycle = frameTick % 96L
+                when {
+                    cycle < 28L && dist < 2.5f -> PlayerInputState(moveX = -towardP1 * 0.65f)
+                    cycle < 28L && dist > 3.0f -> PlayerInputState(moveX = towardP1 * 0.65f)
+                    cycle == 34L -> PlayerInputState(heavyPressed = true)
+                    cycle == 70L && p2.stamina >= 30f -> PlayerInputState(specialPressed = true)
+                    else -> PlayerInputState()
+                }
+            }
+            TrainingDummyPreset.DRILL_PARRY -> {
+                val towardP1 = sign(p1.x - p2.x)
+                val cycle = frameTick % 68L
+                when {
+                    dist > 2.0f -> PlayerInputState(moveX = towardP1 * 0.85f)
+                    cycle == 16L -> PlayerInputState(heavyPressed = true)
+                    cycle == 50L -> PlayerInputState(heavyPressed = true)
+                    else -> PlayerInputState()
                 }
             }
         }

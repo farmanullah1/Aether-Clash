@@ -35,7 +35,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Whatshot
+import com.example.model.StageFilterMode
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +77,7 @@ import com.example.ui.components.computeAdaptiveGridColumns
 import com.example.ui.components.menuFocusableCard
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
+import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
@@ -93,10 +98,15 @@ fun StageSelectScreen(
     onDismissScouting: () -> Unit = {},
     onOpenArtStudio: (StageSpec) -> Unit = {},
     onStartFight: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    favoriteStageIds: Set<String> = emptySet(),
+    onToggleFavoriteStage: (String) -> Unit = {},
+    stageHazardsEnabled: Boolean = true,
+    onToggleStageHazards: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     var showScoutPanel by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf(StageFilterMode.ALL) }
     BackHandler(enabled = showScoutPanel) {
         showScoutPanel = false
         onDismissScouting()
@@ -248,53 +258,139 @@ fun StageSelectScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 13 Stages Grid: Featured full-width Ruined Sector banner above adaptive classic grid (4 cols on wide landscape)
-            val featuredStage = remember {
-                StageCatalog.stages.firstOrNull { it.id == BundledArtCatalog.FEATURED_STAGE_ID }
+            // Filter Chips + Quick Hazard Toggle Pill
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StageFilterMode.entries.forEach { mode ->
+                    val active = mode == activeFilter
+                    val accent = if (mode == StageFilterMode.FAVORITES) SolarGold else AetherCyan
+                    Surface(
+                        color = if (active) accent.copy(alpha = 0.22f) else ObsidianSurface.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, if (active) accent else ObsidianOutline),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("stage_filter_${mode.name.lowercase()}")
+                            .clickable { activeFilter = mode }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) accent else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                val hazardColor = if (stageHazardsEnabled) CrimsonStrike else EmeraldGuard
+                Surface(
+                    color = hazardColor.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, hazardColor.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("stage_quick_hazards_toggle")
+                        .clickable { onToggleStageHazards(!stageHazardsEnabled) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Filled.Whatshot, contentDescription = "Toggle stage hazards", tint = hazardColor, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = if (stageHazardsEnabled) "HAZARDS: ON" else "HAZARDS: OFF",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = hazardColor,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
-            val classicStages = remember {
-                StageCatalog.stages.filter { it.id != BundledArtCatalog.FEATURED_STAGE_ID }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val filteredStages = remember(activeFilter, favoriteStageIds) {
+                StageCatalog.stages.filter { st ->
+                    when (activeFilter) {
+                        StageFilterMode.ALL -> true
+                        StageFilterMode.STANDARD -> st.mechanic.hazardType == EnvironmentHazardType.NONE && st.mechanic.gravity <= -0.024f
+                        StageFilterMode.HAZARDS -> st.mechanic.hazardType != EnvironmentHazardType.NONE
+                        StageFilterMode.LOW_GRAVITY -> st.mechanic.gravity > -0.024f
+                        StageFilterMode.FAVORITES -> st.id in favoriteStageIds
+                    }
+                }
+            }
+            val featuredStage = remember(filteredStages) {
+                filteredStages.firstOrNull { it.id == BundledArtCatalog.FEATURED_STAGE_ID }
+            }
+            val classicStages = remember(filteredStages) {
+                filteredStages.filter { it.id != BundledArtCatalog.FEATURED_STAGE_ID }
             }
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val stageColumns = computeAdaptiveGridColumns(
-                    availableWidthDp = maxWidth.value,
-                    minCellWidthDp = 175f,
-                    spacingDp = 10f
-                )
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(stageColumns),
-                    contentPadding = PaddingValues(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (featuredStage != null) {
-                        item(key = featuredStage.id, span = { GridItemSpan(maxLineSpan) }) {
+                if (filteredStages.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (activeFilter == StageFilterMode.FAVORITES) {
+                                "No favorite arenas yet — tap ★ on any stage card."
+                            } else {
+                                "No arenas match this filter."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                } else {
+                    val stageColumns = computeAdaptiveGridColumns(
+                        availableWidthDp = maxWidth.value,
+                        minCellWidthDp = 175f,
+                        spacingDp = 10f
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(stageColumns),
+                        contentPadding = PaddingValues(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (featuredStage != null) {
+                            item(key = featuredStage.id, span = { GridItemSpan(maxLineSpan) }) {
+                                StageSelectCard(
+                                    stage = featuredStage,
+                                    isSelected = featuredStage.id == selectedStage.id,
+                                    savedBackdrop = customStageArt[featuredStage.id],
+                                    cardHeight = 112.dp,
+                                    isFeatured = true,
+                                    isFavorite = featuredStage.id in favoriteStageIds,
+                                    onToggleFavorite = { onToggleFavoriteStage(featuredStage.id) },
+                                    onClick = { onSelectStage(featuredStage) }
+                                )
+                            }
+                        }
+                        items(classicStages, key = { it.id }) { stage ->
                             StageSelectCard(
-                                stage = featuredStage,
-                                isSelected = featuredStage.id == selectedStage.id,
-                                savedBackdrop = customStageArt[featuredStage.id],
-                                cardHeight = 112.dp,
-                                isFeatured = true,
-                                onClick = { onSelectStage(featuredStage) }
+                                stage = stage,
+                                isSelected = stage.id == selectedStage.id,
+                                savedBackdrop = customStageArt[stage.id],
+                                cardHeight = 96.dp,
+                                isFeatured = false,
+                                isFavorite = stage.id in favoriteStageIds,
+                                onToggleFavorite = { onToggleFavoriteStage(stage.id) },
+                                onClick = { onSelectStage(stage) }
                             )
                         }
-                    }
-                    items(classicStages, key = { it.id }) { stage ->
-                        StageSelectCard(
-                            stage = stage,
-                            isSelected = stage.id == selectedStage.id,
-                            savedBackdrop = customStageArt[stage.id],
-                            cardHeight = 96.dp,
-                            isFeatured = false,
-                            onClick = { onSelectStage(stage) }
-                        )
                     }
                 }
             }
@@ -321,6 +417,8 @@ private fun StageSelectCard(
     savedBackdrop: Bitmap?,
     cardHeight: Dp,
     isFeatured: Boolean,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val bundledBackdrop = remember(stage.id) { BundledArtCatalog.stageBackdropRes(stage.id) }
@@ -466,6 +564,20 @@ private fun StageSelectCard(
                     color = if (isFeatured) Color.White.copy(alpha = 0.90f) else TextSecondary,
                     maxLines = if (isFeatured) 1 else 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .testTag("stage_fav_${stage.id}")
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    contentDescription = if (isFavorite) "Unfavorite arena" else "Favorite arena",
+                    tint = if (isFavorite) SolarGold else Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

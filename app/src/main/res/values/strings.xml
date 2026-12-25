@@ -20,6 +20,7 @@
     <!-- Local 2-player Versus -->
     <string name="cs_opponent_cpu">VS CPU</string>
     <string name="cs_opponent_p2">VS P2</string>
+    <string name="cs_opponent_cpu_vs_cpu">CPU VS CPU</string>
     <string name="cs_opponent_toggle_cpu_cd">Play against CPU opponent</string>
     <string name="cs_opponent_toggle_p2_cd">Play local 2-player versus</string>
     <string name="cs_slot_p2_human">P2</string>
@@ -230,12 +231,18 @@
     <string name="cloud_board_arcade">ARCADE</string>
     <string name="cloud_board_survival">SURVIVAL</string>
     <string name="cloud_board_daily">DAILY</string>
+    <string name="cloud_board_crowns">CROWNS</string>
+    <string name="cloud_board_mastery">MASTERY</string>
+    <string name="cloud_board_tower">TOWER</string>
     <string name="cloud_board_empty">No ranked entries on this board yet. Sync your progress to post the first score!</string>
     <string name="cloud_board_signed_out_hint">Sign in with Google above to view global leaderboard rankings.</string>
     <string name="cloud_rank_you">YOUR RANK</string>
     <string name="cloud_score_arcade">%1$d PTS</string>
     <string name="cloud_score_survival">%1$d WAVES</string>
     <string name="cloud_score_daily">%1$d DAYS</string>
+    <string name="cloud_score_crowns">%1$d ♛</string>
+    <string name="cloud_score_mastery">%1$d XP</string>
+    <string name="cloud_score_tower">%1$d ★</string>
     <string name="cloud_local_summary">LOCAL BEST • ARCADE %1$d • SURVIVAL %2$dW • DAILY %3$dD</string>
     <string name="settings_cloud_section">ACCOUNT &amp; CLOUD SYNC</string>
     <string name="settings_cloud_open">OPEN CLOUD &amp; LEADERBOARDS</string>

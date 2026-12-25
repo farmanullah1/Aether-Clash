@@ -109,6 +109,18 @@ class TrainingRecorder(
         mode = TrainingRecorderMode.IDLE
     }
 
+    fun clearActiveSlot() {
+        slots[activeSlot].clear()
+        if (playbackSlot == activeSlot) {
+            playhead = 0
+        }
+        if (mode == TrainingRecorderMode.RECORDING || (mode == TrainingRecorderMode.PLAYING && !isRandomPlayback)) {
+            mode = TrainingRecorderMode.IDLE
+        } else if (isRandomPlayback && !hasAnyRecordedSlot) {
+            stop()
+        }
+    }
+
     fun toggleRecording(): TrainingRecorderMode {
         if (mode == TrainingRecorderMode.RECORDING) {
             stop()

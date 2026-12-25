@@ -61,6 +61,21 @@ class UiFlowsSmokeTest {
 
                 composeRule.onNodeWithTag("menu_settings_button").assertExists().performClick()
                 pumpFrames(350L)
+                if (runCatching {
+                        composeRule.onNodeWithTag("settings_hazards_switch").assertExists()
+                    }.isFailure
+                ) {
+                    composeRule.onRoot().performTouchInput {
+                        val start = Offset(centerX, bottom * 0.78f)
+                        down(start)
+                        moveBy(Offset(0f, -height * 0.35f))
+                        advanceEventTime(250L)
+                        up()
+                    }
+                    pumpFrames(350L)
+                    composeRule.onNodeWithTag("menu_settings_button").assertExists().performClick()
+                    pumpFrames(350L)
+                }
 
                 composeRule.onNodeWithTag("settings_hazards_switch").assertExists()
                 composeRule.onRoot().performTouchInput {
@@ -114,6 +129,22 @@ class UiFlowsSmokeTest {
 
                 composeRule.onNodeWithTag("menu_controls_button").assertExists().performClick()
                 pumpFrames(300L)
+                if (runCatching {
+                        composeRule.onNodeWithTag("controls_guide_modal").assertExists()
+                    }.isFailure
+                ) {
+                    // On compact/shorter viewports, swipe the menu column down and retry tap
+                    composeRule.onRoot().performTouchInput {
+                        val start = Offset(centerX, bottom * 0.78f)
+                        down(start)
+                        moveBy(Offset(0f, -height * 0.35f))
+                        advanceEventTime(250L)
+                        up()
+                    }
+                    pumpFrames(350L)
+                    composeRule.onNodeWithTag("menu_controls_button").assertExists().performClick()
+                    pumpFrames(300L)
+                }
                 composeRule.onNodeWithTag("controls_guide_modal").assertExists()
 
                 composeRule.onNodeWithTag("controls_guide_close_button").assertExists().performClick()

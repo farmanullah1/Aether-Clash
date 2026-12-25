@@ -37,12 +37,15 @@ import com.example.model.HeadToHeadRecord
 import com.example.model.HitSparkEvent
 import com.example.model.MatchPhase
 import com.example.model.MatchTelemetry
+import com.example.model.MilestoneCatalog
+import com.example.model.MilestoneSpec
 import com.example.model.PlayerCustomization
 import com.example.model.ScreenRoute
 import com.example.model.StageCatalog
 import com.example.model.StageSpec
 import com.example.model.SurvivalProgress
 import com.example.model.TouchLayoutPreset
+import com.example.model.TournamentBracketState
 import com.example.model.TrainingDummyPreset
 import com.example.model.TrainingRecorderMode
 import com.example.model.VisualStyle
@@ -56,6 +59,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -85,7 +89,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val vfxEvents: SharedFlow<CombatVfxEvent> = _vfxEvents.asSharedFlow()
 
     private val engine = CombatEngine(
-        onSfx = { sfx -> audioEngine.playSfx(sfx) },
+        onSfx = { sfx ->
+            val comboHint = when (sfx) {
+                SfxType.HIT_LIGHT, SfxType.HIT_HEAVY, SfxType.COUNTER_HIT -> {
+                    val s = _combatSnapshot.value
+                    maxOf(s?.p1?.comboCount ?: 0, s?.p2?.comboCount ?: 0)
+                }
+                else -> 0
+            }
+            audioEngine.playSfx(sfx, comboHint)
+        },
         onAnnounce = { msg -> audioEngine.announce(msg) },
         onSpark = { spark -> _sparkEvents.tryEmit(spark) },
         onVfx = { vfx -> _vfxEvents.tryEmit(vfx) }
@@ -120,6 +133,315 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val clearedComboTrials: StateFlow<Set<String>> = prefsRepo.clearedComboTrialsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val tournamentCrowns: StateFlow<Int> = prefsRepo.tournamentCrownsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val tournamentBestOfFinal: StateFlow<Boolean> = prefsRepo.tournamentBestOfFinalFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val tutorialCompleted: StateFlow<Boolean> = prefsRepo.tutorialCompletedFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val fighterMasteryXp: StateFlow<Map<String, Int>> = prefsRepo.fighterMasteryXpFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _lastMasteryXpAwarded = MutableStateFlow(0)
+    val lastMasteryXpAwarded: StateFlow<Int> = _lastMasteryXpAwarded.asStateFlow()
+
+    val unlockedMilestones: StateFlow<Set<String>> = prefsRepo.unlockedMilestonesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val unlockedCodexEndings: StateFlow<Set<String>> = prefsRepo.unlockedCodexEndingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val towerStars: StateFlow<Map<Int, Int>> = prefsRepo.towerStarsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _isSpectatorMode = MutableStateFlow(false)
+    val isSpectatorMode: StateFlow<Boolean> = _isSpectatorMode.asStateFlow()
+
+    private val _aiRivalStyle = MutableStateFlow(com.example.model.AiRivalStyle.BALANCED)
+    val aiRivalStyle: StateFlow<com.example.model.AiRivalStyle> = _aiRivalStyle.asStateFlow()
+
+    private val _p1AiRivalStyle = MutableStateFlow(com.example.model.AiRivalStyle.BALANCED)
+    val p1AiRivalStyle: StateFlow<com.example.model.AiRivalStyle> = _p1AiRivalStyle.asStateFlow()
+
+    private val _spectatorSpeed = MutableStateFlow(1)
+    val spectatorSpeed: StateFlow<Int> = _spectatorSpeed.asStateFlow()
+
+    private val _dailyTowerBounty = MutableStateFlow(
+        com.example.model.DailyTowerBountyCatalog.specForEpochMillis(System.currentTimeMillis())
+    )
+    val dailyTowerBounty: StateFlow<com.example.model.DailyTowerBountySpec> = _dailyTowerBounty.asStateFlow()
+
+    val dailyTowerBountyClaimedDate: StateFlow<String> = prefsRepo.dailyTowerBountyClaimedDateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    val loadoutPresets: StateFlow<List<com.example.model.FighterLoadoutPreset>> = prefsRepo.loadoutPresetsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val enforceMasteryLocks: StateFlow<Boolean> = prefsRepo.enforceMasteryLocksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val towerBestTimes: StateFlow<Map<Int, Int>> = prefsRepo.towerBestTimesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val drillBestStreaks: StateFlow<Map<TrainingDummyPreset, Int>> = prefsRepo.drillBestStreaksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val replayBookmarks: StateFlow<Map<String, List<Int>>> = prefsRepo.replayBookmarksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val weeklyQuestRaw: StateFlow<String> = prefsRepo.weeklyQuestRawFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    val favoriteStageIds: StateFlow<Set<String>> = prefsRepo.favoriteStagesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    private val _lastMatchPersonalBests = MutableStateFlow(com.example.model.PersonalBestFlags())
+    val lastMatchPersonalBests: StateFlow<com.example.model.PersonalBestFlags> = _lastMatchPersonalBests.asStateFlow()
+
+    private val _lastActiveReplayId = MutableStateFlow("")
+    val lastActiveReplayId: StateFlow<String> = _lastActiveReplayId.asStateFlow()
+
+    fun toggleFavoriteStage(stageId: String) {
+        playUiClick()
+        val cur = favoriteStageIds.value.toMutableSet()
+        if (!cur.add(stageId)) cur.remove(stageId)
+        viewModelScope.launch { prefsRepo.saveFavoriteStages(cur) }
+    }
+
+    fun resetCurrentDrillScorecard() {
+        playUiClick()
+        _combatSnapshot.value = engine.resetDrillScorecard()
+    }
+
+    fun resetAllDrillBestStreaks() {
+        playUiClick()
+        viewModelScope.launch { prefsRepo.clearAllDrillBestStreaks() }
+    }
+
+    fun openCharacterSelectFromPause() {
+        playUiClick()
+        stopCombatLoop()
+        _route.value = ScreenRoute.CHARACTER_SELECT
+    }
+
+    fun openStageSelectFromPause() {
+        playUiClick()
+        stopCombatLoop()
+        _route.value = ScreenRoute.STAGE_SELECT
+    }
+
+    fun currentWeeklyWeekKey(): String =
+        com.example.model.WeeklyQuestCatalog.utcWeekKeyFromEpochMillis(System.currentTimeMillis())
+
+    fun claimWeeklyQuest(spec: com.example.model.WeeklyQuestSpec, fighterId: String = _selectedP1.value.id) {
+        playUiClick()
+        viewModelScope.launch {
+            val weekKey = currentWeeklyWeekKey()
+            val cur = com.example.model.WeeklyQuestState.decode(weeklyQuestRaw.value, weekKey)
+            if (cur.isCompleted(spec) && !cur.isClaimed(spec)) {
+                val updated = cur.copy(claimedQuestIds = cur.claimedQuestIds + spec.id)
+                prefsRepo.saveWeeklyQuestRaw(updated.encode())
+                prefsRepo.addFighterMasteryXp(fighterId, spec.bonusMasteryXp)
+            }
+        }
+    }
+
+    fun claimAllWeeklyQuests(fighterId: String = _selectedP1.value.id) {
+        playUiClick()
+        viewModelScope.launch {
+            val weekKey = currentWeeklyWeekKey()
+            val cur = com.example.model.WeeklyQuestState.decode(weeklyQuestRaw.value, weekKey)
+            val claimable = com.example.model.WeeklyQuestCatalog.questsForWeek(weekKey)
+                .filter { cur.isCompleted(it) && !cur.isClaimed(it) }
+            if (claimable.isNotEmpty()) {
+                val totalXp = claimable.sumOf { it.bonusMasteryXp }
+                val updated = cur.copy(claimedQuestIds = cur.claimedQuestIds + claimable.map { it.id })
+                prefsRepo.saveWeeklyQuestRaw(updated.encode())
+                prefsRepo.addFighterMasteryXp(fighterId, totalXp)
+            }
+        }
+    }
+
+    fun toggleReplayBookmark(replayId: String, frameIndex: Int) {
+        if (replayId.isBlank() || frameIndex < 0) return
+        playUiClick()
+        val cur = replayBookmarks.value.toMutableMap()
+        val list = cur[replayId].orEmpty().toMutableList()
+        val nearbyIdx = list.indexOfFirst { kotlin.math.abs(it - frameIndex) <= 15 }
+        if (nearbyIdx >= 0) {
+            list.removeAt(nearbyIdx)
+        } else {
+            list.add(frameIndex)
+        }
+        val normalized = list.distinct().sorted().take(com.example.model.ReplayBookmarksCodec.MAX_BOOKMARKS_PER_REPLAY)
+        if (normalized.isEmpty()) cur.remove(replayId) else cur[replayId] = normalized
+        viewModelScope.launch { prefsRepo.saveReplayBookmarks(cur) }
+    }
+
+    fun toggleCurrentReplayBookmark() {
+        val id = activeReplayTape?.metadata?.id ?: return
+        toggleReplayBookmark(id, _replayFrameIndex.value)
+    }
+
+    fun activeReplayId(): String = activeReplayTape?.metadata?.id ?: ""
+
+    fun seekReplayToFrame(targetFrame: Int) {
+        val tape = activeReplayTape ?: return
+        val clamped = targetFrame.coerceIn(0, tape.metadata.totalFrames.coerceAtLeast(0))
+        val p1 = FighterCatalog.byId(tape.metadata.p1FighterId)
+        val p2 = FighterCatalog.byId(tape.metadata.p2FighterId)
+        val st = StageCatalog.byId(tape.metadata.stageId)
+        val startHp = if (tape.metadata.mode == GameMode.SURVIVAL) {
+            (tape.metadata.p1StartHealthFraction * p1.maxHealth).coerceIn(1f, p1.maxHealth)
+        } else {
+            null
+        }
+        val replayRules = CustomMatchRuleset.decodeCompact(tape.metadata.customRulesetCompact)
+        engine.startMatch(
+            p1Fighter = p1,
+            p2Fighter = p2,
+            stageSpec = st,
+            gameMode = tape.metadata.mode,
+            aiDifficulty = tape.metadata.difficulty,
+            hazardsEnabled = tape.metadata.stageHazardsEnabled,
+            dummyPreset = TrainingDummyPreset.STAND,
+            showHitboxes = _settings.value.trainingShowHitboxes,
+            isP2Human = true,
+            roundsToWin = if (tape.metadata.mode == GameMode.SURVIVAL) 1 else replayRules.roundsToWin,
+            p1StartingHealth = startHp,
+            p1StartingMeter = tape.metadata.p1StartMeter,
+            isReplayMode = true,
+            customRuleset = replayRules
+        )
+        replayCursorFrame = 0
+        for (i in 0 until clamped) {
+            val rf = tape.frameAt(i)
+            engine.step(rf.toP1Input(), rf.toP2Input())
+            replayCursorFrame++
+        }
+        _replayFrameIndex.value = replayCursorFrame
+        _combatSnapshot.value = engine.step(MatchReplayTape.EMPTY_FRAME.toP1Input(), MatchReplayTape.EMPTY_FRAME.toP2Input())
+    }
+
+    fun setAiRivalStyle(style: com.example.model.AiRivalStyle) {
+        playUiClick()
+        _aiRivalStyle.value = style
+    }
+
+    fun setP1AiRivalStyle(style: com.example.model.AiRivalStyle) {
+        playUiClick()
+        _p1AiRivalStyle.value = style
+    }
+
+    fun toggleSpectatorSpeed() {
+        playUiClick()
+        _spectatorSpeed.value = if (_spectatorSpeed.value == 1) 2 else 1
+    }
+
+    fun setEnforceMasteryLocks(enabled: Boolean) {
+        playUiClick()
+        viewModelScope.launch { prefsRepo.setEnforceMasteryLocks(enabled) }
+    }
+
+    fun saveCurrentLoadoutPreset(label: String, fighterId: String) {
+        playUiClick()
+        val cust = _customization.value
+        val skin = cust.skinFor(fighterId)
+        val preset = com.example.model.FighterLoadoutPreset(
+            id = "lp_${System.currentTimeMillis() % 1000000}",
+            label = label.trim().take(18).ifBlank { "Preset ${loadoutPresets.value.size + 1}" },
+            fighterSkin = skin,
+            vfxHue = cust.vfxHue,
+            aiRivalStyle = _aiRivalStyle.value
+        )
+        val updated = (loadoutPresets.value + preset).takeLast(com.example.model.FighterLoadoutPreset.MAX_PRESETS)
+        viewModelScope.launch { prefsRepo.saveLoadoutPresets(updated) }
+    }
+
+    fun deleteLoadoutPreset(presetId: String) {
+        playUiClick()
+        val updated = loadoutPresets.value.filterNot { it.id == presetId }
+        viewModelScope.launch { prefsRepo.saveLoadoutPresets(updated) }
+    }
+
+    fun applyLoadoutPreset(preset: com.example.model.FighterLoadoutPreset, fighterId: String) {
+        playUiClick()
+        _aiRivalStyle.value = preset.aiRivalStyle
+        updateCustomization { cur ->
+            val nextSkins = cur.fighterSkins.toMutableMap().apply { put(fighterId, preset.fighterSkin) }
+            cur.copy(fighterSkins = nextSkins, vfxHue = preset.vfxHue)
+        }
+    }
+
+    fun generateMatchupChallengeCode(): String =
+        com.example.model.MatchupChallengeCode(
+            p1FighterId = _selectedP1.value.id,
+            p2FighterId = _selectedP2.value.id,
+            stageId = _selectedStage.value.id,
+            difficulty = _settings.value.difficulty,
+            p1RivalStyle = _p1AiRivalStyle.value,
+            p2RivalStyle = _aiRivalStyle.value,
+            ruleset = _customization.value.matchRuleset
+        ).encode()
+
+    fun applyMatchupChallengeCode(raw: String): Boolean {
+        val decoded = com.example.model.MatchupChallengeCode.decode(raw) ?: return false
+        playUiClick()
+        _gameMode.value = GameMode.VERSUS
+        _isP2Human.value = false
+        _selectedP1.value = FighterCatalog.byId(decoded.p1FighterId)
+        _selectedP2.value = FighterCatalog.byId(decoded.p2FighterId)
+        _selectedStage.value = StageCatalog.byId(decoded.stageId)
+        _p1AiRivalStyle.value = decoded.p1RivalStyle
+        _aiRivalStyle.value = decoded.p2RivalStyle
+        updateDifficulty(decoded.difficulty)
+        updateCustomization { it.copy(matchRuleset = decoded.ruleset.sanitized) }
+        return true
+    }
+
+    fun prepareQuickMatch(): Triple<FighterSpec, FighterSpec, StageSpec> {
+        playUiClick()
+        val fighters = FighterCatalog.fighters
+        val f1 = fighters.random()
+        val f2 = fighters.filter { it.id != f1.id }.randomOrNull() ?: f1
+        val stg = StageCatalog.stages.random()
+        _gameMode.value = GameMode.VERSUS
+        _isP2Human.value = false
+        _isSpectatorMode.value = false
+        _selectedP1.value = f1
+        _selectedP2.value = f2
+        _selectedStage.value = stg
+        return Triple(f1, f2, stg)
+    }
+
+    private val _activeTowerFloor = MutableStateFlow(com.example.model.ChallengeTowerCatalog.floors.first())
+    val activeTowerFloor: StateFlow<com.example.model.TowerFloorSpec> = _activeTowerFloor.asStateFlow()
+
+    private val _lastTowerStarsEarned = MutableStateFlow(0)
+    val lastTowerStarsEarned: StateFlow<Int> = _lastTowerStarsEarned.asStateFlow()
+
+    val milestones: StateFlow<List<MilestoneSpec>> = combine(
+        tournamentCrowns,
+        clearedComboTrials,
+        survivalProgress,
+        fighterRecords,
+        headToHeadRecords
+    ) { crowns, trials, survival, records, h2h ->
+        MilestoneCatalog.evaluate(
+            tournamentCrowns = crowns,
+            clearedTrialsCount = trials.size,
+            survivalBestStreak = survival.bestStreak,
+            fighterRecords = records,
+            headToHead = h2h
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _tournamentBracket = MutableStateFlow(TournamentBracketState())
+    val tournamentBracket: StateFlow<TournamentBracketState> = _tournamentBracket.asStateFlow()
 
     val dailyProgress: StateFlow<DailyChallengeProgress> = prefsRepo.dailyProgressFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, DailyChallengeProgress())
@@ -271,6 +593,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     pitch = loaded.announcerPitch,
                     speed = loaded.announcerSpeed
                 )
+            }
+        }
+        viewModelScope.launch {
+            val savedRaw = prefsRepo.tournamentActiveBracketFlow.first()
+            val restored = TournamentBracketState.deserialize(savedRaw)
+            if (restored != null && _tournamentBracket.value.playerFighterId.isBlank()) {
+                _tournamentBracket.value = restored
             }
         }
     }
@@ -445,12 +774,42 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun setP2Human(enabled: Boolean) {
         playUiClick()
         _isP2Human.value = enabled && _gameMode.value == GameMode.VERSUS
+        if (_isP2Human.value) _isSpectatorMode.value = false
+    }
+
+    fun setSpectatorMode(enabled: Boolean) {
+        playUiClick()
+        _isSpectatorMode.value = enabled && _gameMode.value == GameMode.VERSUS
+        if (_isSpectatorMode.value) _isP2Human.value = false
+    }
+
+    fun openChallengeTower() {
+        playUiClick()
+        _route.value = ScreenRoute.CHALLENGE_TOWER
+    }
+
+    fun openCareerHub() {
+        playUiClick()
+        _route.value = ScreenRoute.CAREER_HUB
+    }
+
+    fun startTowerFloor(floorSpec: com.example.model.TowerFloorSpec) {
+        playUiClick()
+        _gameMode.value = GameMode.CHALLENGE_TOWER
+        _isP2Human.value = false
+        _isSpectatorMode.value = false
+        _activeTowerFloor.value = floorSpec
+        _lastTowerStarsEarned.value = 0
+        _selectedP2.value = FighterCatalog.byId(floorSpec.opponentId)
+        _selectedStage.value = StageCatalog.byId(floorSpec.stageId)
+        startMatch()
     }
 
     fun prepareFeaturedClash() {
         playUiClick()
         _gameMode.value = GameMode.VERSUS
         _isP2Human.value = false
+        _isSpectatorMode.value = false
         _selectedP1.value = FighterCatalog.byId(BundledArtCatalog.FEATURED_P1_ID)
         _selectedP2.value = FighterCatalog.byId(BundledArtCatalog.FEATURED_P2_ID)
         _selectedStage.value = StageCatalog.byId(BundledArtCatalog.FEATURED_STAGE_ID)
@@ -464,6 +823,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         playUiClick()
         _gameMode.value = mode
         _isP2Human.value = false
+        _isSpectatorMode.value = false
         _arcadeStageIndex.value = 0
         _lastCompletedArcadeScore.value = 0
         _lastCompletedArcadeStreak.value = 0
@@ -652,6 +1012,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             dailyCurrentStreak = daily.currentStreak,
             dailyBestStreak = daily.bestStreak,
             dailyLastCompletedDateKey = daily.lastCompletedDateKey,
+            tournamentCrowns = tournamentCrowns.value,
+            unlockedMilestones = unlockedMilestones.value + MilestoneCatalog.unlockedIds(
+                tournamentCrowns = tournamentCrowns.value,
+                clearedTrialsCount = clearedComboTrials.value.size,
+                survivalBestStreak = survival.bestStreak,
+                fighterRecords = fighterRecords.value,
+                headToHead = headToHeadRecords.value
+            ),
+            fighterMasteryXp = fighterMasteryXp.value,
+            unlockedCodexEndings = unlockedCodexEndings.value,
+            towerStars = towerStars.value,
             customization = cust
         )
     }
@@ -812,6 +1183,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         refreshSavedReplays()
     }
 
+    fun toggleReplayFavorite(replayId: String) {
+        viewModelScope.launch {
+            replayRepo.toggleFavorite(replayId)
+            refreshSavedReplays()
+        }
+    }
+
+    fun markTutorialCompleted() {
+        viewModelScope.launch {
+            prefsRepo.setTutorialCompleted(true)
+        }
+    }
+
     private fun advanceReplayOneFrame(): Boolean {
         val tape = activeReplayTape ?: return false
         if (replayCursorFrame >= tape.metadata.totalFrames) {
@@ -864,7 +1248,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             survivalPendingMatchup = null
             survivalPendingForP1Id = ""
         }
-        val isSingleFighter = _gameMode.value == GameMode.ARCADE || _gameMode.value == GameMode.SURVIVAL
+        val isSingleFighter = _gameMode.value == GameMode.ARCADE ||
+            _gameMode.value == GameMode.SURVIVAL ||
+            _gameMode.value == GameMode.TOURNAMENT ||
+            _gameMode.value == GameMode.CHALLENGE_TOWER
         if (_selectedP2.value.id == fighter.id && isSingleFighter) {
             _selectedP2.value = FighterCatalog.fighters.first { it.id != fighter.id }
         }
@@ -890,7 +1277,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun swapFighters() {
-        if (_gameMode.value == GameMode.ARCADE || _gameMode.value == GameMode.SURVIVAL) return
+        if (_gameMode.value == GameMode.ARCADE || _gameMode.value == GameMode.SURVIVAL || _gameMode.value == GameMode.TOURNAMENT || _gameMode.value == GameMode.CHALLENGE_TOWER) return
         playUiClick()
         cancelTurntablePreview()
         val prevP1 = _selectedP1.value
@@ -1127,9 +1514,82 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _combatSnapshot.value = engine.toggleTrainingRandomPlayback()
     }
 
+    fun clearTrainingSlot() {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        p2Latch.reset()
+        _combatSnapshot.value = engine.clearTrainingSlot()
+    }
+
+    fun startTournament(playerFighterId: String = _selectedP1.value.id) {
+        playUiClick()
+        _gameMode.value = GameMode.TOURNAMENT
+        _isP2Human.value = false
+        val p1 = FighterCatalog.byId(playerFighterId)
+        _selectedP1.value = p1
+        val bracket = TournamentBracketState.create(
+            playerFighterId = p1.id,
+            allFighterIds = FighterCatalog.fighters.map { it.id },
+            allStageIds = StageCatalog.stages.map { it.id },
+            bestOfFinal = tournamentBestOfFinal.value
+        )
+        _tournamentBracket.value = bracket
+        viewModelScope.launch {
+            prefsRepo.saveActiveTournamentBracket(bracket.serialize())
+        }
+        bracket.currentPlayerMatch()?.let { m ->
+            _selectedP2.value = FighterCatalog.byId(m.opponentOf(p1.id))
+            _selectedStage.value = StageCatalog.byId(m.stageId)
+        }
+        _route.value = ScreenRoute.TOURNAMENT_BRACKET
+    }
+
+    fun setTournamentBestOfFinal(enabled: Boolean) {
+        playUiClick()
+        val updated = _tournamentBracket.value.copy(bestOfFinal = enabled)
+        _tournamentBracket.value = updated
+        viewModelScope.launch {
+            prefsRepo.setTournamentBestOfFinal(enabled)
+            if (updated.isActive) {
+                prefsRepo.saveActiveTournamentBracket(updated.serialize())
+            }
+        }
+    }
+
+    fun openTournamentBracket() {
+        playUiClick()
+        cancelTurntablePreview()
+        stopCombatLoop()
+        if (_tournamentBracket.value.playerFighterId.isBlank()) {
+            startTournament(_selectedP1.value.id)
+        } else {
+            _gameMode.value = GameMode.TOURNAMENT
+            _route.value = ScreenRoute.TOURNAMENT_BRACKET
+        }
+    }
+
+    fun prepareCurrentTournamentMatch(): Triple<FighterSpec, FighterSpec, StageSpec>? {
+        val bracket = _tournamentBracket.value
+        val active = bracket.currentPlayerMatch() ?: return null
+        val p1 = FighterCatalog.byId(bracket.playerFighterId)
+        val p2 = FighterCatalog.byId(active.opponentOf(p1.id))
+        val stage = StageCatalog.byId(active.stageId)
+        _gameMode.value = GameMode.TOURNAMENT
+        _isP2Human.value = false
+        _selectedP1.value = p1
+        _selectedP2.value = p2
+        _selectedStage.value = stage
+        return Triple(p1, p2, stage)
+    }
+
     fun cycleComboTrial() {
         playUiClick()
         _combatSnapshot.value = engine.cycleComboTrial()
+    }
+
+    fun selectComboTrial(index: Int) {
+        playUiClick()
+        _combatSnapshot.value = engine.selectComboTrial(index)
     }
 
     fun resetTrainingLab() {
@@ -1173,6 +1633,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 consumeSurvivalMatchup(_selectedP1.value, resetRun = true)
                 startMatch()
             }
+            GameMode.TOURNAMENT -> {
+                startTournament(_selectedP1.value.id)
+            }
+            GameMode.CHALLENGE_TOWER -> {
+                _route.value = ScreenRoute.CHALLENGE_TOWER
+            }
             GameMode.VERSUS, GameMode.TRAINING -> {
                 _route.value = ScreenRoute.STAGE_SELECT
             }
@@ -1193,31 +1659,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _lastCompletedArcadeStreak.value = 0
         val mode = _gameMode.value
         val isSurvival = mode == GameMode.SURVIVAL
-        val p2Human = _isP2Human.value && mode == GameMode.VERSUS
+        val isTower = mode == GameMode.CHALLENGE_TOWER
+        val towerFloor = _activeTowerFloor.value
+        val spectator = _isSpectatorMode.value && mode == GameMode.VERSUS
+        val p2Human = _isP2Human.value && mode == GameMode.VERSUS && !spectator
         if (!p2Human && _isP2Human.value) {
             _isP2Human.value = false
         }
-        val effectiveDifficulty = if (isSurvival) {
-            val prevDiff = if (_survivalWave.value > 1) {
-                SurvivalDifficultyScaler.resolve(
+        val effectiveDifficulty = when {
+            isTower -> towerFloor.difficulty
+            isSurvival -> {
+                val prevDiff = if (_survivalWave.value > 1) {
+                    SurvivalDifficultyScaler.resolve(
+                        _settings.value.difficulty,
+                        _survivalWave.value - 1,
+                        _settings.value.survivalDifficultyRamp
+                    )
+                } else {
+                    _settings.value.difficulty
+                }
+                val currDiff = SurvivalDifficultyScaler.resolve(
                     _settings.value.difficulty,
-                    _survivalWave.value - 1,
+                    _survivalWave.value,
                     _settings.value.survivalDifficultyRamp
                 )
-            } else {
+                _survivalTierEscalated.value = _survivalWave.value > 1 && currDiff != prevDiff
+                currDiff
+            }
+            else -> {
+                _survivalTierEscalated.value = false
                 _settings.value.difficulty
             }
-            val currDiff = SurvivalDifficultyScaler.resolve(
-                _settings.value.difficulty,
-                _survivalWave.value,
-                _settings.value.survivalDifficultyRamp
-            )
-            _survivalTierEscalated.value = _survivalWave.value > 1 && currDiff != prevDiff
-            currDiff
-        } else {
-            _survivalTierEscalated.value = false
-            _settings.value.difficulty
         }
+        if (!isSurvival) _survivalTierEscalated.value = false
         _activeSurvivalDifficulty.value = effectiveDifficulty
         activeReplayTape = null
         _lastMatchReplaySaved.value = false
@@ -1233,10 +1707,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             activeDailyModifier = null
             isDailySurvivalRun = false
         }
-        val activeRuleset = if (mode == GameMode.VERSUS || mode == GameMode.TRAINING) {
-            _customization.value.matchRuleset
-        } else {
-            CustomMatchRuleset.STANDARD
+        val activeRuleset = when {
+            isTower -> towerFloor.toRuleset()
+            mode == GameMode.VERSUS || mode == GameMode.TRAINING -> _customization.value.matchRuleset
+            else -> CustomMatchRuleset.STANDARD
         }
         val initialSnap = engine.startMatch(
             p1Fighter = _selectedP1.value,
@@ -1248,11 +1722,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             dummyPreset = _trainingDummyPreset.value,
             showHitboxes = _settings.value.trainingShowHitboxes,
             isP2Human = p2Human,
-            roundsToWin = if (isSurvival) 1 else activeRuleset.roundsToWin,
+            roundsToWin = when {
+                isSurvival -> 1
+                isTower -> towerFloor.roundsToWin
+                mode == GameMode.TOURNAMENT -> _tournamentBracket.value.roundsToWinForCurrentRound(activeRuleset.roundsToWin)
+                else -> activeRuleset.roundsToWin
+            },
             p1StartingHealth = if (isSurvival) survivalPendingP1Health else null,
             p1StartingMeter = if (isSurvival) survivalPendingP1Meter else 0f,
             dailyModifier = activeDailyModifier,
-            customRuleset = activeRuleset
+            customRuleset = activeRuleset,
+            isSpectatorMode = spectator,
+            p2RivalStyle = if (mode == GameMode.VERSUS && !p2Human) _aiRivalStyle.value else com.example.model.AiRivalStyle.BALANCED,
+            p1RivalStyle = if (spectator) _p1AiRivalStyle.value else com.example.model.AiRivalStyle.BALANCED,
+            towerFloorNumber = if (isTower) towerFloor.floor else 0
         )
         _combatSnapshot.value = initialSnap
         _lastTelemetry.value = null
@@ -1309,6 +1792,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     _survivalLastClearedStreak.value = 0
                 }
                 consumeSurvivalMatchup(_selectedP1.value, resetRun = !won)
+            }
+            GameMode.TOURNAMENT -> {
+                prepareCurrentTournamentMatch() ?: return
+            }
+            GameMode.CHALLENGE_TOWER -> {
+                val won = tel?.p1Won == true
+                val curFloor = _activeTowerFloor.value.floor
+                val nextFloorNum = if (won && curFloor < com.example.model.ChallengeTowerCatalog.floors.size) {
+                    curFloor + 1
+                } else curFloor
+                val floorSpec = com.example.model.ChallengeTowerCatalog.floorByNumber(nextFloorNum)
+                _activeTowerFloor.value = floorSpec
+                _selectedP2.value = FighterCatalog.byId(floorSpec.opponentId)
+                _selectedStage.value = StageCatalog.byId(floorSpec.stageId)
             }
             GameMode.VERSUS, GameMode.TRAINING -> Unit
         }
@@ -1376,7 +1873,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal suspend fun commitMatchOutcome(tel: MatchTelemetry, currentStageIndex: Int = _arcadeStageIndex.value) {
-        if (tel.gameMode == GameMode.TRAINING) return
+        if (tel.gameMode == GameMode.TRAINING || tel.isSpectatorMode) {
+            _lastMasteryXpAwarded.value = 0
+            return
+        }
+        val xpAward = com.example.model.FighterMasteryCatalog.xpAwardForMatch(
+            won = tel.p1Won,
+            maxCombo = tel.p1MaxCombo,
+            perfectBlocks = tel.p1PerfectBlocks,
+            gameMode = tel.gameMode
+        )
+        val towerBonusXp = if (tel.gameMode == GameMode.CHALLENGE_TOWER && tel.p1Won) {
+            _activeTowerFloor.value.masteryXpBonus
+        } else 0
+        val totalAward = xpAward + towerBonusXp
+        _lastMasteryXpAwarded.value = totalAward
+        prefsRepo.addFighterMasteryXp(tel.p1FighterId, totalAward)
+        val prevXp = fighterMasteryXp.value[tel.p1FighterId] ?: 0
+        val newLevel = com.example.model.FighterMasteryCatalog.computeMastery(prevXp + totalAward).level
+        if (newLevel >= com.example.model.MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL) {
+            prefsRepo.unlockCodexEnding(tel.p1FighterId)
+        }
         if (!tel.isP2Human) {
             prefsRepo.recordMatchResult(
                 fighterId = tel.p1FighterId,
@@ -1401,6 +1918,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     if (finishedLadder) {
                         _lastCompletedArcadeScore.value = newScore
                         _lastCompletedArcadeStreak.value = newStreak
+                        prefsRepo.unlockCodexEnding(tel.p1FighterId)
                         clearActiveArcadeLadder()
                     }
                     ArcadeProgress(
@@ -1467,8 +1985,97 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     prefsRepo.clearSurvivalActiveRun()
                 }
             }
-            GameMode.VERSUS, GameMode.TRAINING -> Unit
+            GameMode.TOURNAMENT -> {
+                val earned = if (tel.p1Won) {
+                    1500 + tel.timeBonus + (tel.p1MaxCombo * 120)
+                } else {
+                    tel.p1MaxCombo * 50
+                }
+                val updated = _tournamentBracket.value.resolvePlayerMatch(tel.p1Won, earned)
+                _tournamentBracket.value = updated
+                if (updated.championWon) {
+                    prefsRepo.recordTournamentCrown()
+                    prefsRepo.saveActiveTournamentBracket(null)
+                } else if (updated.eliminated) {
+                    prefsRepo.saveActiveTournamentBracket(null)
+                } else {
+                    prefsRepo.saveActiveTournamentBracket(updated.serialize())
+                }
+            }
+            GameMode.CHALLENGE_TOWER -> {
+                if (tel.p1Won) {
+                    val maxHp = FighterCatalog.byId(tel.p1FighterId).maxHealth
+                    val stars = com.example.model.ChallengeTowerCatalog.starsForVictory(
+                        healthFraction = (tel.p1RemainingHealth / maxHp).coerceIn(0f, 1f),
+                        maxCombo = tel.p1MaxCombo
+                    )
+                    _lastTowerStarsEarned.value = stars
+                    val floorNum = _activeTowerFloor.value.floor
+                    val prevStars = towerStars.value[floorNum] ?: 0
+                    val prevBestTime = towerBestTimes.value[floorNum]
+                    val matchSecs = tel.totalMatchSeconds.coerceAtLeast(1)
+                    prefsRepo.recordTowerFloorStars(floorNum, stars)
+                    prefsRepo.recordTowerFloorBestTime(floorNum, matchSecs)
+                    val prevBestCombo = fighterRecords.value[tel.p1FighterId]?.highestCombo ?: 0
+                    _lastMatchPersonalBests.value = com.example.model.PersonalBestFlags(
+                        newBestCombo = tel.p1MaxCombo > prevBestCombo && tel.p1MaxCombo >= 3,
+                        newBestTowerTime = prevBestTime == null || matchSecs < prevBestTime,
+                        newBestTowerStars = stars > prevStars
+                    )
+                    val bounty = _dailyTowerBounty.value
+                    val today = DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis())
+                    if (floorNum == bounty.floorSpec.floor && dailyTowerBountyClaimedDate.value != today) {
+                        prefsRepo.markDailyTowerBountyClaimed(today)
+                        prefsRepo.addFighterMasteryXp(tel.p1FighterId, bounty.bonusMasteryXp)
+                    }
+                } else {
+                    _lastTowerStarsEarned.value = 0
+                    _lastMatchPersonalBests.value = com.example.model.PersonalBestFlags()
+                }
+            }
+            GameMode.VERSUS, GameMode.TRAINING -> {
+                val prevBestCombo = fighterRecords.value[tel.p1FighterId]?.highestCombo ?: 0
+                _lastMatchPersonalBests.value = com.example.model.PersonalBestFlags(
+                    newBestCombo = tel.p1MaxCombo > prevBestCombo && tel.p1MaxCombo >= 3
+                )
+            }
         }
+        if (tel.gameMode != GameMode.TRAINING && !tel.isSpectatorMode) {
+            val weekKey = currentWeeklyWeekKey()
+            val curWeekly = com.example.model.WeeklyQuestState.decode(prefsRepo.weeklyQuestRawFlow.first(), weekKey)
+            val nextMap = curWeekly.progressByType.toMutableMap()
+            if (tel.p1Won) {
+                nextMap[com.example.model.WeeklyQuestType.WIN_MATCHES] =
+                    (nextMap[com.example.model.WeeklyQuestType.WIN_MATCHES] ?: 0) + 1
+            }
+            if (tel.p1MaxCombo >= 4) {
+                nextMap[com.example.model.WeeklyQuestType.LAND_COMBOS] =
+                    (nextMap[com.example.model.WeeklyQuestType.LAND_COMBOS] ?: 0) + 1
+            }
+            if (tel.gameMode == GameMode.CHALLENGE_TOWER && tel.p1Won) {
+                nextMap[com.example.model.WeeklyQuestType.CLEAR_TOWER_FLOORS] =
+                    (nextMap[com.example.model.WeeklyQuestType.CLEAR_TOWER_FLOORS] ?: 0) + 1
+            }
+            val blocksEarned = (tel.p1BlocksSucceeded + tel.p1PerfectBlocks).coerceAtLeast(0)
+            if (blocksEarned > 0) {
+                nextMap[com.example.model.WeeklyQuestType.DEFEND_OR_PARRY] =
+                    (nextMap[com.example.model.WeeklyQuestType.DEFEND_OR_PARRY] ?: 0) + blocksEarned
+            }
+            prefsRepo.saveWeeklyQuestRaw(curWeekly.copy(progressByType = nextMap).encode())
+        }
+        val crownsNow = prefsRepo.tournamentCrownsFlow.first()
+        val trialsNow = prefsRepo.clearedComboTrialsFlow.first()
+        val survivalNow = prefsRepo.survivalProgressFlow.first()
+        val recordsNow = prefsRepo.fighterRecordsFlow.first()
+        val h2hNow = prefsRepo.headToHeadRecordsFlow.first()
+        val newlyUnlocked = MilestoneCatalog.unlockedIds(
+            tournamentCrowns = crownsNow,
+            clearedTrialsCount = trialsNow.size,
+            survivalBestStreak = survivalNow.bestStreak,
+            fighterRecords = recordsNow,
+            headToHead = h2hNow
+        )
+        prefsRepo.saveUnlockedMilestones(newlyUnlocked)
     }
 
     private fun startCombatLoop() {
@@ -1489,14 +2096,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val p2Human = _isP2Human.value && _gameMode.value == GameMode.VERSUS
                     val consumedP1 = p1Latch.consume()
                     val consumedP2 = if (p2Human) p2Latch.consume() else null
-                    val snap = engine.step(
+                    val speedMult = if (_isSpectatorMode.value && _spectatorSpeed.value == 2) 2 else 1
+                    var snap = engine.step(
                         p1Input = consumedP1,
                         p2Input = consumedP2
                     )
+                    if (speedMult == 2 && !snap.isPaused && snap.phase != MatchPhase.MATCH_OVER) {
+                        snap = engine.step(com.example.model.PlayerInputState(), null)
+                    }
+                    if (speedMult > 1) {
+                        snap = snap.copy(spectatorSpeed = speedMult)
+                    }
                     if (_gameMode.value != GameMode.TRAINING) {
                         replayRecorder.recordFrame(snap.roundNumber, consumedP1, engine.lastEffectiveP2Input)
                     }
                     _combatSnapshot.value = snap
+
+                    snap.drillScorecard?.let { sc ->
+                        val prevPb = drillBestStreaks.value[sc.preset] ?: 0
+                        if (sc.bestStreak > prevPb) {
+                            viewModelScope.launch {
+                                prefsRepo.recordDrillBestStreak(sc.preset, sc.bestStreak)
+                            }
+                        }
+                    }
 
                     snap.comboTrial?.let { trial ->
                         val trialId = trial.trial.id
@@ -1507,6 +2130,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         ) {
                             viewModelScope.launch {
                                 prefsRepo.markComboTrialCleared(trialId)
+                                val fighterId = _selectedP1.value.id
+                                val bonus = com.example.model.MasteryRewardCatalog.COMBO_TRIAL_MASTERY_XP_BONUS
+                                prefsRepo.addFighterMasteryXp(fighterId, bonus)
                                 val now = System.currentTimeMillis()
                                 val today = DailyChallengeCatalog.utcDateKeyFromEpochMillis(now)
                                 val yesterday = DailyChallengeCatalog.previousUtcDateKey(now)
@@ -1524,11 +2150,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     val lowHp = snap.p1.healthFraction < 0.35f || snap.p2.healthFraction < 0.35f
+                    val criticalHp = snap.p1.healthFraction < 0.25f || snap.p2.healthFraction < 0.25f
                     val highCombo = snap.p1.comboCount >= 3 || snap.p2.comboCount >= 3
                     val finalRound = snap.roundNumber >= 3 || (snap.p1.roundsWon == 1 && snap.p2.roundsWon == 1)
                     var tension = if (_gameMode.value == GameMode.TRAINING) 0.28f else 0.38f
                     if (finalRound) tension += 0.20f
                     if (lowHp) tension += 0.22f
+                    if (criticalHp) tension += 0.14f
                     if (highCombo || snap.ultimateCutInFrames > 0 || snap.p1.isUltimateReady) tension += 0.16f
                     audioEngine.musicIntensity = tension.coerceIn(0.28f, 1.0f)
 

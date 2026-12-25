@@ -79,13 +79,18 @@ service cloud.firestore {
              data.dailyCurrentStreak is int && data.dailyCurrentStreak >= 0 && data.dailyCurrentStreak <= 5000 &&
              data.dailyBestStreak is int && data.dailyBestStreak >= 0 && data.dailyBestStreak <= 5000 &&
              (!('dailyLastCompletedDateKey' in data) || (data.dailyLastCompletedDateKey is string && data.dailyLastCompletedDateKey.size() <= 10)) &&
+             (!('tournamentCrowns' in data) || (data.tournamentCrowns is int && data.tournamentCrowns >= 0 && data.tournamentCrowns <= 10000)) &&
+             (!('unlockedMilestones' in data) || (data.unlockedMilestones is list && data.unlockedMilestones.size() <= 50 && (data.unlockedMilestones.size() == 0 || data.unlockedMilestones[0] is string))) &&
+             (!('fighterMasteryXp' in data) || (data.fighterMasteryXp is map && data.fighterMasteryXp.size() <= 32)) &&
+             (!('unlockedCodexEndings' in data) || (data.unlockedCodexEndings is list && data.unlockedCodexEndings.size() <= 32 && (data.unlockedCodexEndings.size() == 0 || data.unlockedCodexEndings[0] is string))) &&
+             (!('towerStars' in data) || (data.towerStars is map && data.towerStars.size() <= 20)) &&
              (!('customization' in data) || isValidCustomization(data.customization)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
 
     function isValidBoardType(boardType) {
-      return boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK'];
+      return boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK', 'TOURNAMENT_CROWNS', 'TOTAL_MASTERY_XP', 'TOWER_STARS'];
     }
 
     function isValidBoardScore(boardType, score) {
@@ -93,7 +98,10 @@ service cloud.firestore {
              score >= 0 &&
              ((boardType == 'ARCADE_BEST' && score <= 10000000) ||
               (boardType == 'SURVIVAL_BEST' && score <= 10000) ||
-              (boardType == 'DAILY_STREAK' && score <= 5000));
+              (boardType == 'DAILY_STREAK' && score <= 5000) ||
+              (boardType == 'TOURNAMENT_CROWNS' && score <= 10000) ||
+              (boardType == 'TOTAL_MASTERY_XP' && score <= 5000000) ||
+              (boardType == 'TOWER_STARS' && score <= 60));
     }
 
     function isValidLeaderboardEntry(data) {
@@ -129,7 +137,9 @@ service cloud.firestore {
                          'survivalBestStreak', 'survivalBestFighterId',
                          'survivalPerFighterBest', 'clearedComboTrials',
                          'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
-                         'dailyLastCompletedDateKey', 'customization',
+                         'dailyLastCompletedDateKey', 'tournamentCrowns',
+                         'unlockedMilestones', 'fighterMasteryXp',
+                         'unlockedCodexEndings', 'towerStars', 'customization',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming());
@@ -144,7 +154,9 @@ service cloud.firestore {
                          'survivalBestStreak', 'survivalBestFighterId',
                          'survivalPerFighterBest', 'clearedComboTrials',
                          'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
-                         'dailyLastCompletedDateKey', 'customization', 'updatedAt'
+                         'dailyLastCompletedDateKey', 'tournamentCrowns',
+                         'unlockedMilestones', 'fighterMasteryXp',
+                         'unlockedCodexEndings', 'towerStars', 'customization', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(userId);
@@ -154,7 +166,7 @@ service cloud.firestore {
     match /leaderboards/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId);
       allow list: if isSignedIn() &&
-                     resource.data.boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK'];
+                     resource.data.boardType in ['ARCADE_BEST', 'SURVIVAL_BEST', 'DAILY_STREAK', 'TOURNAMENT_CROWNS', 'TOTAL_MASTERY_XP', 'TOWER_STARS'];
 
       allow create: if isSignedIn() &&
                        isValidId(entryId) &&

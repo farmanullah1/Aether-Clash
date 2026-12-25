@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +69,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +106,8 @@ import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
+import com.example.model.HapticFeedbackPolicy
+import com.example.model.HapticImpactKind
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 import com.example.ui.theme.accentColor
@@ -131,16 +137,20 @@ fun CombatHudOverlay(
     onTrainingPresetChange: (TrainingDummyPreset) -> Unit = {},
     onToggleHitboxes: (Boolean) -> Unit = {},
     onCycleComboTrial: () -> Unit = {},
+    onSelectComboTrial: (Int) -> Unit = {},
     onResetTraining: () -> Unit = {},
     onToggleTrainingRecord: () -> Unit = {},
     onToggleTrainingPlayback: () -> Unit = {},
     onSelectTrainingSlot: (Int) -> Unit = {},
     onToggleTrainingRandomPlayback: () -> Unit = {},
+    onClearTrainingSlot: () -> Unit = {},
     survivalWave: Int = 1,
     survivalDifficulty: Difficulty = Difficulty.NORMAL,
+    tournamentRoundLabel: String? = null,
     clearedTrials: Set<String> = emptySet(),
     onVisualStyleChange: (VisualStyle) -> Unit = {},
     onTogglePause: () -> Unit,
+    onToggleSpectatorSpeed: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenTouchEditor: () -> Unit = {},
     onRestart: () -> Unit,
@@ -155,25 +165,43 @@ fun CombatHudOverlay(
     onReplaySelectSpeed: (Float) -> Unit = {},
     onReplayJumpRound: (Int) -> Unit = {},
     onExitReplay: () -> Unit = {},
-    customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
+    customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD,
+    drillBestStreaks: Map<TrainingDummyPreset, Int> = emptyMap(),
+    replayBookmarks: List<Int> = emptyList(),
+    onToggleReplayBookmark: () -> Unit = {},
+    onReplaySeekFrame: (Int) -> Unit = {},
+    onResetDrillScorecard: () -> Unit = {},
+    onResetAllDrillBestStreaks: () -> Unit = {},
+    onSwapFighter: () -> Unit = {},
+    onSwapStage: () -> Unit = {}
 ) {
     var showFrameDataSheet by remember { mutableStateOf(false) }
     var showControlsGuide by remember { mutableStateOf(false) }
+    var showTrialBrowser by remember { mutableStateOf(false) }
     val combatColors = LocalCombatColors.current
 
     val haptic = LocalHapticFeedback.current
+    val hapticPolicy = remember { HapticFeedbackPolicy() }
     val currentHapticsEnabled by rememberUpdatedState(settings.hapticsEnabled)
     val calloutText = snapshot.calloutText
     val calloutKey = calloutHapticKey(calloutText, snapshot.calloutFrames, snapshot.frameTick)
     LaunchedEffect(calloutKey) {
-        if (currentHapticsEnabled && calloutKey != null && calloutText != null && (
-                "COUNTER" in calloutText || "PARRY" in calloutText ||
-                    "GUARD BREAK" in calloutText || "TECH" in calloutText ||
-                    "BURST" in calloutText || "PERFECT" in calloutText ||
-                    "WALL" in calloutText || "CLASH" in calloutText
-                )
-        ) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (calloutKey != null && calloutText != null) {
+            val kind = when {
+                "K.O." in calloutText || "KO" in calloutText -> HapticImpactKind.KO_IMPACT
+                "GUARD BREAK" in calloutText -> HapticImpactKind.GUARD_BREAK
+                "PARRY" in calloutText || "PERFECT" in calloutText -> HapticImpactKind.PARRY_RING
+                "COUNTER" in calloutText || "BURST" in calloutText || "WALL" in calloutText || "CLASH" in calloutText -> HapticImpactKind.HEAVY_THUD
+                "TECH" in calloutText -> HapticImpactKind.LIGHT_TAP
+                else -> null
+            }
+            if (kind != null && hapticPolicy.shouldTrigger(kind, System.currentTimeMillis(), currentHapticsEnabled)) {
+                val feedbackType = when (kind) {
+                    HapticImpactKind.LIGHT_TAP, HapticImpactKind.UI_CONFIRM -> HapticFeedbackType.TextHandleMove
+                    else -> HapticFeedbackType.LongPress
+                }
+                haptic.performHapticFeedback(feedbackType)
+            }
         }
     }
 
@@ -309,6 +337,7 @@ fun CombatHudOverlay(
                                 1.5.dp,
                                 when {
                                     gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.75f)
+                                    gameMode == GameMode.TOURNAMENT -> SolarGold.copy(alpha = 0.85f)
                                     gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.8f)
                                     else -> ObsidianOutline
                                 }
@@ -337,14 +366,18 @@ fun CombatHudOverlay(
                                         stringResource(R.string.hud_survival_wave, survivalWave),
                                         survivalDifficulty.label.uppercase().take(4)
                                     )
-                                    GameMode.VERSUS -> "R${snapshot.roundNumber}"
+                                    GameMode.TOURNAMENT -> "R${snapshot.roundNumber} • ${(tournamentRoundLabel ?: "TRN").take(3)}"
+                                    GameMode.CHALLENGE_TOWER -> "R${snapshot.roundNumber} • TWR"
+                                    GameMode.VERSUS -> if (snapshot.isSpectatorMode) "CPU•R${snapshot.roundNumber}" else "R${snapshot.roundNumber}"
                                 }
                                 Text(
                                     text = roundLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when {
                                         gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold
+                                        gameMode == GameMode.TOURNAMENT || gameMode == GameMode.CHALLENGE_TOWER -> SolarGold
                                         gameMode == GameMode.SURVIVAL -> EmeraldGuard
+                                        snapshot.isSpectatorMode -> VioletPlasma
                                         else -> TextSecondary
                                     },
                                     maxLines = 1
@@ -377,6 +410,199 @@ fun CombatHudOverlay(
                     )
                 }
 
+                if (snapshot.isSpectatorMode) {
+                    Surface(
+                        color = VioletPlasma.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, VioletPlasma),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_spectator_badge")
+                    ) {
+                        Text(
+                            text = "SPECTATOR • CPU VS CPU • ${snapshot.spectatorSpeed}x",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (snapshot.activeTowerFloorNumber > 0) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_tower_modifiers_row"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = SolarGold.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, SolarGold),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "TOWER F${snapshot.activeTowerFloorNumber}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+                                color = SolarGold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        snapshot.activeTowerModifiers.forEach { mod ->
+                            Surface(
+                                color = VioletPlasma.copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.85f)),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = mod.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (snapshot.parryTimingTicks > 0) {
+                    val parryFraction = (snapshot.parryTimingTicks / 28f).coerceIn(0f, 1f)
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.86f),
+                        border = BorderStroke(1.dp, EmeraldGuard),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_parry_timing_gauge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "PARRY WINDOW",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                color = EmeraldGuard
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(5.dp)
+                                    .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(parryFraction)
+                                        .height(5.dp)
+                                        .background(EmeraldGuard, RoundedCornerShape(3.dp))
+                                )
+                            }
+                        }
+                    }
+                } else if (snapshot.p1.action == com.example.model.ActionType.HITSTUN && snapshot.p1.isBurstReady && !snapshot.isSpectatorMode) {
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.86f),
+                        border = BorderStroke(1.dp, AetherCyan),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_burst_breaker_prompt")
+                    ) {
+                        Text(
+                            text = "BURST READY • BREAK COMBO",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                            color = AetherCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                snapshot.drillScorecard?.let { sc ->
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.88f),
+                        border = BorderStroke(1.2.dp, if (sc.lastSuccessFrames > 0) EmeraldGuard else AetherCyan.copy(alpha = 0.78f)),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_drill_scorecard")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = sc.goalHint.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = if (sc.lastSuccessFrames > 0) EmeraldGuard else AetherCyan,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "HIT ${sc.landed}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                color = Color.White
+                            )
+                            Text(
+                                text = "STREAK ${sc.streak}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = SolarGold
+                            )
+                            Text(
+                                text = "BEST ${sc.bestStreak}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = TextSecondary
+                            )
+                            val savedPb = maxOf(drillBestStreaks[sc.preset] ?: 0, sc.bestStreak)
+                            if (savedPb > 0) {
+                                Text(
+                                    text = "PB $savedPb",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                    color = EmeraldGuard
+                                )
+                            }
+                            Text(
+                                text = "RST",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                color = AetherCyan,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hud_drill_reset_button")
+                                    .clickable(onClick = onResetDrillScorecard)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                            if (savedPb > 0) {
+                                Text(
+                                    text = "CLR PB",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = CrimsonStrike,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("hud_drill_clear_pb_button")
+                                        .clickable(onClick = onResetAllDrillBestStreaks)
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (snapshot.p1.comboCount >= 2 && snapshot.comboDamageScalingPct < 100) {
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.78f)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_combo_scaling_badge")
+                    ) {
+                        Text(
+                            text = "${snapshot.p1.comboCount} HIT • SCALE ${snapshot.comboDamageScalingPct}%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                            color = SolarGold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 snapshot.dailyModifier?.let { mod ->
                     Surface(
                         color = ObsidianSurface.copy(alpha = 0.88f),
@@ -435,6 +661,7 @@ fun CombatHudOverlay(
                             isRandomPlayback = snapshot.trainingRandomPlayback,
                             onSelectSlot = onSelectTrainingSlot,
                             onToggleRandomPlayback = onToggleTrainingRandomPlayback,
+                            onClearSlot = onClearTrainingSlot,
                             modifier = Modifier
                                 .weight(1f, fill = false)
                                 .padding(horizontal = 6.dp)
@@ -468,9 +695,159 @@ fun CombatHudOverlay(
                             TrainingComboTrialCard(
                                 trialState = trialState,
                                 clearedTrialIds = clearedTrials,
-                                onCycleTrial = onCycleComboTrial
+                                onCycleTrial = onCycleComboTrial,
+                                onOpenBrowser = { showTrialBrowser = true }
                             )
                         }
+                    }
+                    snapshot.frameMeter?.let { meter ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        com.example.ui.components.TrainingFrameMeterBar(
+                            frameMeter = meter,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 520.dp)
+                        )
+                    }
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("hud_training_dps_meter")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "COMBO ${snapshot.trainingComboDamage.toInt()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                color = AetherCyan
+                            )
+                            Text(
+                                text = "PEAK ${snapshot.trainingPeakComboDamage.toInt()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = SolarGold
+                            )
+                            Text(
+                                text = com.example.model.formatTrainingDps(snapshot.trainingComboDps),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = EmeraldGuard
+                            )
+                        }
+                    }
+                } else if (snapshot.isReplayMode && snapshot.inputHistory.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        TrainingInputHistoryTape(entries = snapshot.inputHistory)
+                    }
+                }
+            }
+
+            // Round 1 Fighter Intro Quote Cut-In (non-blocking during MatchPhase.INTRO)
+            if (snapshot.phase == com.example.model.MatchPhase.INTRO && snapshot.roundNumber == 1 && !snapshot.isReplayMode) {
+                val activeMods = if (snapshot.activeTowerModifiers.isNotEmpty()) snapshot.activeTowerModifiers else customRuleset.modifiers
+                val hasAlert = snapshot.stageHazardsActive || activeMods.isNotEmpty() || snapshot.dailyModifier != null
+                if (hasAlert) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 86.dp, start = 16.dp, end = 16.dp)
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("hud_prematch_alert_banner"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (snapshot.stageHazardsActive) {
+                            Surface(
+                                color = CrimsonStrike.copy(alpha = 0.28f),
+                                border = BorderStroke(1.2.dp, CrimsonStrike),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "HAZARD: ${snapshot.stage.mechanic.hazardType.label.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        snapshot.dailyModifier?.let { dm ->
+                            Surface(
+                                color = SolarGold.copy(alpha = 0.24f),
+                                border = BorderStroke(1.2.dp, SolarGold),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "DAILY: ${dm.label.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                    color = SolarGold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        activeMods.forEach { m ->
+                            Surface(
+                                color = VioletPlasma.copy(alpha = 0.28f),
+                                border = BorderStroke(1.2.dp, VioletPlasma),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "MOD: ${m.label.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                val p1Quote = remember(snapshot.p1.fighter.id) {
+                    com.example.model.FighterDialogueCatalog.forFighter(snapshot.p1.fighter.id).introLine
+                }
+                val p2Quote = remember(snapshot.p2.fighter.id) {
+                    com.example.model.FighterDialogueCatalog.forFighter(snapshot.p2.fighter.id).introLine
+                }
+                val showP2 = snapshot.introProgress >= 0.50f
+                val speaker = if (showP2) snapshot.p2.fighter else snapshot.p1.fighter
+                val quoteText = if (showP2) p2Quote else p1Quote
+                val accent = if (showP2) CrimsonStrike else AetherCyan
+                Surface(
+                    color = ObsidianVoid.copy(alpha = 0.86f),
+                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 52.dp, start = 16.dp, end = 16.dp)
+                        .widthIn(max = 520.dp)
+                        .testTag("round_intro_quote_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = speaker.name.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "\"$quoteText\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -544,8 +921,128 @@ fun CombatHudOverlay(
                     onJumpRound = onReplayJumpRound,
                     onToggleHitboxes = { onToggleHitboxes(!settings.trainingShowHitboxes) },
                     onExit = onExitReplay,
+                    bookmarkFrames = replayBookmarks,
+                    onToggleBookmark = onToggleReplayBookmark,
+                    onJumpBookmark = onReplaySeekFrame,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+            } else if (snapshot.isSpectatorMode) {
+                val p1HpPct = (snapshot.p1.healthFraction * 100f).toInt().coerceIn(0, 100)
+                val p2HpPct = (snapshot.p2.healthFraction * 100f).toInt().coerceIn(0, 100)
+                val p1MtrPct = snapshot.p1.ultimateMeter.toInt().coerceIn(0, 100)
+                val p2MtrPct = snapshot.p2.ultimateMeter.toInt().coerceIn(0, 100)
+                val distMeters = kotlin.math.abs(snapshot.p1.x - snapshot.p2.x)
+                Surface(
+                    color = ObsidianVoid.copy(alpha = 0.88f),
+                    border = BorderStroke(1.2.dp, VioletPlasma.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp, start = 12.dp, end = 12.dp)
+                        .testTag("spectator_control_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(
+                                text = "P1 ${snapshot.p1.fighter.name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = AetherCyan,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "HP $p1HpPct% • MTR $p1MtrPct%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            color = ObsidianElevated,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, ObsidianOutline)
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1fm", distMeters),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = SolarGold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                maxLines = 1
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "P2 ${snapshot.p2.fighter.name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = CrimsonStrike,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "HP $p2HpPct% • MTR $p2MtrPct%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            color = if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.24f) else ObsidianElevated,
+                            border = BorderStroke(1.dp, if (snapshot.spectatorSpeed == 2) SolarGold else ObsidianOutline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("spectator_speed_button")
+                                .clickable(onClick = onToggleSpectatorSpeed)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "${snapshot.spectatorSpeed}x",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (snapshot.spectatorSpeed == 2) SolarGold else Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            color = VioletPlasma.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, VioletPlasma),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("spectator_pause_button")
+                                .clickable(onClick = onTogglePause)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "PAUSE",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = VioletPlasma,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            color = CrimsonStrike.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.8f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("spectator_exit_button")
+                                .clickable(onClick = onExitToMenu)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "EXIT",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = CrimsonStrike,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (settings.customTouchLayout.hasCustomPlacements) {
                 CustomPlacedTouchControls(
                     p1 = snapshot.p1,
@@ -625,6 +1122,8 @@ fun CombatHudOverlay(
                 onOpenSettings = onOpenSettings,
                 onOpenTouchEditor = onOpenTouchEditor,
                 onVisualStyleChange = onVisualStyleChange,
+                onSwapFighter = onSwapFighter,
+                onSwapStage = onSwapStage,
                 onRestart = onRestart,
                 onExitToMenu = onExitToMenu
             )
@@ -632,6 +1131,16 @@ fun CombatHudOverlay(
 
         if (showControlsGuide) {
             ControlsGuideModal(onClose = { showControlsGuide = false })
+        }
+
+        if (showTrialBrowser) {
+            com.example.ui.components.ComboTrialBrowserModal(
+                fighter = snapshot.p1.fighter,
+                activeTrialIndex = snapshot.comboTrial?.trialIndex ?: 0,
+                clearedTrialIds = clearedTrials,
+                onSelectTrial = onSelectComboTrial,
+                onClose = { showTrialBrowser = false }
+            )
         }
 
         // Slide-over Frame Data & Move-List Sheet (backed by CombatFrameDataCatalog)
@@ -643,6 +1152,7 @@ fun CombatHudOverlay(
         ) {
             FrameDataSideSheet(
                 fighter = snapshot.p1.fighter,
+                opponentFighter = snapshot.p2.fighter,
                 onClose = { showFrameDataSheet = false }
             )
         }
@@ -659,9 +1169,14 @@ private fun PauseModalOverlay(
     onOpenSettings: () -> Unit,
     onOpenTouchEditor: () -> Unit,
     onVisualStyleChange: (VisualStyle) -> Unit,
+    onSwapFighter: () -> Unit = {},
+    onSwapStage: () -> Unit = {},
     onRestart: () -> Unit,
     onExitToMenu: () -> Unit
 ) {
+    val matchupTip = remember(snapshot.p1.fighter.id, snapshot.p2.fighter.id) {
+        com.example.model.FighterMatchupTipsCatalog.tipFor(snapshot.p1.fighter, snapshot.p2.fighter)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -699,6 +1214,31 @@ private fun PauseModalOverlay(
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
+                Surface(
+                    color = ObsidianElevated,
+                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pause_matchup_tip_card")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                        Text(
+                            text = "${matchupTip.headline} • ${matchupTip.dangerRange.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = AetherCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = matchupTip.advice,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Button(
                     onClick = onTogglePause,
@@ -787,6 +1327,33 @@ private fun PauseModalOverlay(
                         style = MaterialTheme.typography.labelSmall,
                         color = AetherCyan
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSwapFighter,
+                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("pause_swap_fighter_button")
+                    ) {
+                        Text("FIGHTER", style = MaterialTheme.typography.labelSmall, color = SolarGold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onSwapStage,
+                        border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.72f)),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("pause_swap_stage_button")
+                    ) {
+                        Text("ARENA", style = MaterialTheme.typography.labelSmall, color = EmeraldGuard, maxLines = 1)
+                    }
                 }
                 Button(
                     onClick = onRestart,

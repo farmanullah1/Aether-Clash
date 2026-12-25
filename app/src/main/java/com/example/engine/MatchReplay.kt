@@ -109,7 +109,8 @@ data class MatchReplayMetadata(
     val grade: String,
     val totalFrames: Int,
     val roundStartFrames: List<Int> = listOf(0),
-    val customRulesetCompact: String = ""
+    val customRulesetCompact: String = "",
+    val isFavorite: Boolean = false
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 1
@@ -163,6 +164,9 @@ data class MatchReplayTape(
         appendLine("rs=${m.roundStartFrames.joinToString(",")}")
         if (m.customRulesetCompact.isNotBlank()) {
             appendLine("rsc=${escape(m.customRulesetCompact)}")
+        }
+        if (m.isFavorite) {
+            appendLine("fav=true")
         }
         appendLine("RUNS")
         for (run in runs) {
@@ -239,7 +243,8 @@ data class MatchReplayTape(
                 grade = unescape(header["grade"] ?: "B"),
                 totalFrames = computedTotal,
                 roundStartFrames = roundStarts,
-                customRulesetCompact = header["rsc"]?.let { unescape(it) }.orEmpty()
+                customRulesetCompact = header["rsc"]?.let { unescape(it) }.orEmpty(),
+                isFavorite = header["fav"]?.toBooleanStrictOrNull() ?: false
             )
             MatchReplayTape(metadata = metadata, runs = runs)
         }.getOrNull()

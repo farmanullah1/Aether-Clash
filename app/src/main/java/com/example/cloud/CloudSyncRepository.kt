@@ -96,6 +96,13 @@ class CloudSyncRepository(
                 "dailyCurrentStreak" to merged.dailyCurrentStreak.coerceIn(0, 5_000),
                 "dailyBestStreak" to merged.dailyBestStreak.coerceIn(0, 5_000),
                 "dailyLastCompletedDateKey" to merged.dailyLastCompletedDateKey.take(10),
+                "tournamentCrowns" to merged.tournamentCrowns.coerceIn(0, 10_000),
+                "unlockedMilestones" to merged.unlockedMilestones.take(50),
+                "fighterMasteryXp" to merged.fighterMasteryXp.entries.take(32)
+                    .associate { (k, v) -> k.take(40) to v.coerceIn(0, 500_000) },
+                "unlockedCodexEndings" to merged.unlockedCodexEndings.take(32),
+                "towerStars" to merged.towerStars.entries.take(20)
+                    .associate { (floor, stars) -> floor.toString() to stars.coerceIn(0, 3) },
                 "customization" to serializeCustomizationMap(c),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -144,6 +151,44 @@ class CloudSyncRepository(
                     borderColorId = c.cardBorderId
                 )
             }
+            if (merged.tournamentCrowns > 0) {
+                upsertLeaderboardRow(
+                    uid = uid,
+                    boardType = LeaderboardBoardType.TOURNAMENT_CROWNS,
+                    displayName = merged.displayName,
+                    fighterId = merged.survivalBestFighterId.ifBlank { "seraph" },
+                    score = merged.tournamentCrowns.toLong(),
+                    titleId = c.titleId,
+                    badgeId = c.badgeId,
+                    borderColorId = c.cardBorderId
+                )
+            }
+            if (merged.totalMasteryXp > 0) {
+                val topFighterId = merged.fighterMasteryXp.maxByOrNull { it.value }?.key
+                    ?: merged.survivalBestFighterId.ifBlank { "seraph" }
+                upsertLeaderboardRow(
+                    uid = uid,
+                    boardType = LeaderboardBoardType.TOTAL_MASTERY_XP,
+                    displayName = merged.displayName,
+                    fighterId = topFighterId,
+                    score = merged.totalMasteryXp.toLong(),
+                    titleId = c.titleId,
+                    badgeId = c.badgeId,
+                    borderColorId = c.cardBorderId
+                )
+            }
+            if (merged.totalTowerStars > 0) {
+                upsertLeaderboardRow(
+                    uid = uid,
+                    boardType = LeaderboardBoardType.TOWER_STARS,
+                    displayName = merged.displayName,
+                    fighterId = merged.survivalBestFighterId.ifBlank { "seraph" },
+                    score = merged.totalTowerStars.toLong(),
+                    titleId = c.titleId,
+                    badgeId = c.badgeId,
+                    borderColorId = c.cardBorderId
+                )
+            }
             Result.success(merged)
         } catch (e: CancellationException) {
             throw e
@@ -171,6 +216,9 @@ class CloudSyncRepository(
             LeaderboardBoardType.ARCADE_BEST -> score.coerceIn(0L, 10_000_000L)
             LeaderboardBoardType.SURVIVAL_BEST -> score.coerceIn(0L, 10_000L)
             LeaderboardBoardType.DAILY_STREAK -> score.coerceIn(0L, 5_000L)
+            LeaderboardBoardType.TOURNAMENT_CROWNS -> score.coerceIn(0L, 10_000L)
+            LeaderboardBoardType.TOTAL_MASTERY_XP -> score.coerceIn(0L, 5_000_000L)
+            LeaderboardBoardType.TOWER_STARS -> score.coerceIn(0L, 60L)
         }
         if (!snap.exists()) {
             docRef.set(
@@ -282,6 +330,8 @@ class CloudSyncRepository(
 
         val rawTrials = doc.get("clearedComboTrials") as? List<*> ?: emptyList<Any>()
         val trials = rawTrials.mapNotNull { it as? String }.toSet()
+        val rawMilestones = doc.get("unlockedMilestones") as? List<*> ?: emptyList<Any>()
+        val milestones = rawMilestones.mapNotNull { it as? String }.toSet()
         val safeDisplayName = sanitizeDisplayName(doc.getString("displayName"))
         val rawCust = doc.get("customization") as? Map<String, Any?> ?: emptyMap()
         val customization = if (rawCust.isEmpty()) {
@@ -306,6 +356,22 @@ class CloudSyncRepository(
             )
         }
 
+        val rawMastery = doc.get("fighterMasteryXp") as? Map<String, Any?> ?: emptyMap()
+        val masteryMap = rawMastery.mapNotNull { (k, v) ->
+            val n = (v as? Number)?.toInt() ?: return@mapNotNull null
+            k to n.coerceIn(0, 500_000)
+        }.toMap()
+
+        val rawEndings = doc.get("unlockedCodexEndings") as? List<*> ?: emptyList<Any>()
+        val endings = rawEndings.mapNotNull { it as? String }.toSet()
+
+        val rawTowerStars = doc.get("towerStars") as? Map<String, Any?> ?: emptyMap()
+        val towerStarsMap = rawTowerStars.mapNotNull { (k, v) ->
+            val floor = k.toIntOrNull() ?: return@mapNotNull null
+            val stars = (v as? Number)?.toInt() ?: return@mapNotNull null
+            if (floor in 1..20 && stars in 1..3) floor to stars else null
+        }.toMap()
+
         return CloudProfileSnapshot(
             displayName = safeDisplayName,
             arcadeBestScore = (doc.getLong("arcadeBestScore") ?: 0L).toInt(),
@@ -317,6 +383,11 @@ class CloudSyncRepository(
             dailyCurrentStreak = (doc.getLong("dailyCurrentStreak") ?: 0L).toInt(),
             dailyBestStreak = (doc.getLong("dailyBestStreak") ?: 0L).toInt(),
             dailyLastCompletedDateKey = doc.getString("dailyLastCompletedDateKey").orEmpty(),
+            tournamentCrowns = (doc.getLong("tournamentCrowns") ?: 0L).toInt().coerceIn(0, 10_000),
+            unlockedMilestones = milestones,
+            fighterMasteryXp = masteryMap,
+            unlockedCodexEndings = endings,
+            towerStars = towerStarsMap,
             customization = customization
         )
     }

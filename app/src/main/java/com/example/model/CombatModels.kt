@@ -2,6 +2,8 @@ package com.example.model
 
 enum class GameMode(val label: String, val subtitle: String) {
     ARCADE("ARCADE", "4-Match Championship Gauntlet"),
+    TOURNAMENT("TOURNAMENT", "8-Fighter Elimination Bracket"),
+    CHALLENGE_TOWER("TOWER", "10 Escalating Modifier Floors"),
     SURVIVAL("SURVIVAL", "Endless Waves & HP Carry-Over"),
     VERSUS("VERSUS", "1v1 Tactical Duel"),
     TRAINING("TRAINING", "Infinite Timer & Auto-Regen")
@@ -37,7 +39,11 @@ enum class TrainingDummyPreset(val label: String) {
     RANDOM_BLOCK("Random Guard"),
     JUMP("Jump"),
     WAKEUP_SWEEP("Wakeup Sweep"),
-    COUNTER_ATTACK("Counter")
+    COUNTER_ATTACK("Counter"),
+    DRILL_DEFENSE("Drill: Block"),
+    DRILL_ANTI_AIR("Drill: Anti-Air"),
+    DRILL_WHIFF_PUNISH("Drill: Whiff"),
+    DRILL_PARRY("Drill: Parry")
 }
 
 enum class TrainingRecorderMode {
@@ -115,7 +121,10 @@ enum class ScreenRoute {
     SETTINGS,
     REPLAY_THEATER,
     CLOUD_HUB,
-    CUSTOMIZE_STUDIO
+    CUSTOMIZE_STUDIO,
+    TOURNAMENT_BRACKET,
+    CHALLENGE_TOWER,
+    CAREER_HUB
 }
 
 enum class CameraCueType {
@@ -716,6 +725,7 @@ data class MatchTelemetry(
     val p2BlocksSucceeded: Int = 0,
     val p2WhiffedAttacks: Int = 0,
     val isP2Human: Boolean = false,
+    val isSpectatorMode: Boolean = false,
     val p1RemainingHealth: Float = 0f,
     val p1RemainingMeter: Float = 0f
 )
@@ -760,7 +770,19 @@ data class CombatSnapshot(
     val trainingSlotCounts: List<Int> = listOf(0, 0, 0),
     val trainingRandomPlayback: Boolean = false,
     val dailyModifier: DailyModifier? = null,
-    val isReplayMode: Boolean = false
+    val isReplayMode: Boolean = false,
+    val isSpectatorMode: Boolean = false,
+    val frameMeter: FrameMeterState? = null,
+    val activeTowerFloorNumber: Int = 0,
+    val activeTowerModifiers: Set<MatchModifier> = emptySet(),
+    val drillScorecard: TrainingDrillScorecard? = null,
+    val parryTimingTicks: Int = 0,
+    val spectatorSpeed: Int = 1,
+    val comboDamageScalingPct: Int = 100,
+    val stageHazardsActive: Boolean = false,
+    val trainingComboDamage: Float = 0f,
+    val trainingPeakComboDamage: Float = 0f,
+    val trainingComboDps: Float = 0f
 ) {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = System.identityHashCode(this)

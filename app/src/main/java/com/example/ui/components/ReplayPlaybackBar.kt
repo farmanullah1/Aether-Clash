@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +55,10 @@ fun ReplayPlaybackBar(
     onJumpRound: (Int) -> Unit,
     onToggleHitboxes: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bookmarkFrames: List<Int> = emptyList(),
+    onToggleBookmark: () -> Unit = {},
+    onJumpBookmark: (Int) -> Unit = {}
 ) {
     Surface(
         color = ObsidianSurface.copy(alpha = 0.94f),
@@ -126,6 +131,31 @@ fun ReplayPlaybackBar(
                 tag = "replay_toggle_hitboxes_button",
                 onClick = onToggleHitboxes
             )
+            val isNearBookmark = bookmarkFrames.any { kotlin.math.abs(it - currentFrame) <= 15 }
+            ReplayChipButton(
+                label = if (isNearBookmark) "MARKED" else "BOOKMARK",
+                accent = SolarGold,
+                active = isNearBookmark,
+                tag = "replay_toggle_bookmark_button",
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isNearBookmark) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = "Toggle keyframe bookmark",
+                        tint = if (isNearBookmark) SolarGold else TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                onClick = onToggleBookmark
+            )
+            bookmarkFrames.forEachIndexed { idx, bmFrame ->
+                ReplayChipButton(
+                    label = "★${idx + 1}",
+                    accent = SolarGold,
+                    active = kotlin.math.abs(bmFrame - currentFrame) <= 15,
+                    tag = "replay_jump_bookmark_$idx",
+                    onClick = { onJumpBookmark(bmFrame) }
+                )
+            }
             Text(
                 text = stringResource(R.string.replay_frame_counter, currentFrame, totalFrames),
                 style = MaterialTheme.typography.labelMedium,

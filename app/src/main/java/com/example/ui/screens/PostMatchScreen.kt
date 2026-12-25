@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,11 +58,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ai.CoachMessage
 import com.example.ai.CoachUiState
+import com.example.ai.RecapCardData
+import com.example.ai.shareMatchRecapCard
 import com.example.model.ArcadeProgress
 import com.example.model.FighterCatalog
 import com.example.model.FighterRecord
@@ -78,6 +83,9 @@ import com.example.model.GameMode
 import com.example.model.MatchTelemetry
 import com.example.model.StageCatalog
 import com.example.model.SurvivalProgress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.ui.components.FighterPortraitVisual
 import com.example.ui.components.menuFocusableCard
 import com.example.ui.components.shouldStackPanes
@@ -115,8 +123,23 @@ fun PostMatchScreen(
     survivalLastClearedStreak: Int = 0,
     survivalCarryHealthFraction: Float = 1f,
     replaySaved: Boolean = false,
-    onSaveReplay: (String) -> Unit = {}
+    onSaveReplay: (String) -> Unit = {},
+    onViewBracket: () -> Unit = {},
+    playerCallsign: String = "Challenger",
+    playerTitleLabel: String = "Aether Contender",
+    tournamentCrowns: Int = 0,
+    p1MasteryXp: Int = 0,
+    masteryXpAwarded: Int = 0,
+    activeTowerFloorNumber: Int = 1,
+    lastTowerStarsEarned: Int = 0,
+    onOpenTower: () -> Unit = {},
+    isDailyTowerBounty: Boolean = false,
+    onRetryTowerBounty: () -> Unit = {},
+    personalBests: com.example.model.PersonalBestFlags = com.example.model.PersonalBestFlags()
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharingRecap by remember { mutableStateOf(false) }
     BackHandler(onBack = onMainMenu)
 
     LaunchedEffect(telemetry) {
@@ -184,7 +207,134 @@ fun PostMatchScreen(
                                 .verticalScroll(rememberScrollState())
                         }
                     ) {
-                    if (isArcadeChampion) {
+                    if (personalBests.hasAny) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp)
+                                .testTag("post_match_pb_badges_row"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (personalBests.newBestCombo) {
+                                Surface(
+                                    color = SolarGold.copy(alpha = 0.2f),
+                                    border = BorderStroke(1.dp, SolarGold),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "★ NEW COMBO PB",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                        color = SolarGold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (personalBests.newBestTowerTime) {
+                                Surface(
+                                    color = AetherCyan.copy(alpha = 0.2f),
+                                    border = BorderStroke(1.dp, AetherCyan),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "⏱ NEW TOWER PB TIME",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                        color = AetherCyan,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (personalBests.newBestTowerStars) {
+                                Surface(
+                                    color = EmeraldGuard.copy(alpha = 0.2f),
+                                    border = BorderStroke(1.dp, EmeraldGuard),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "★ NEW TOWER STARS",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                        color = EmeraldGuard,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (telemetry.isSpectatorMode) {
+                        val winnerName = if (telemetry.p1Won) p1.name.uppercase() else p2.name.uppercase()
+                        Surface(
+                            color = VioletPlasma.copy(alpha = 0.16f),
+                            border = BorderStroke(1.5.dp, VioletPlasma),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .testTag("spectator_recap_banner")
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = "$winnerName WINS EXHIBITION",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = VioletPlasma
+                                )
+                                Text(
+                                    text = "EXHIBITION • CPU VS CPU • STATS UNCHANGED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    } else if (telemetry.gameMode == GameMode.CHALLENGE_TOWER) {
+                        val towerAccent = if (telemetry.p1Won) SolarGold else CrimsonStrike
+                        val starsEarned = if (telemetry.p1Won) lastTowerStarsEarned.coerceIn(1, 3) else 0
+                        Surface(
+                            color = towerAccent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.5.dp, towerAccent),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .testTag("tower_recap_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (telemetry.p1Won) {
+                                            "FLOOR $activeTowerFloorNumber CLEARED"
+                                        } else {
+                                            "FLOOR $activeTowerFloorNumber FAILED"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = towerAccent
+                                    )
+                                    Text(
+                                        text = if (telemetry.p1Won) {
+                                            "Earned $starsEarned/3 ★ • +$masteryXpAwarded Mastery XP"
+                                        } else {
+                                            "Adjust your strategy and retry Floor $activeTowerFloorNumber"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    for (s in 1..3) {
+                                        Text(
+                                            text = if (s <= starsEarned) "★" else "☆",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = if (s <= starsEarned) SolarGold else TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (isArcadeChampion) {
                         Surface(
                             color = SolarGold.copy(alpha = 0.16f),
                             border = BorderStroke(1.5.dp, SolarGold),
@@ -224,6 +374,15 @@ fun PostMatchScreen(
                                         text = "Score: $displayScore • Best: $displayBest • Streak: $displayStreak • Time +${telemetry.timeBonus}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White
+                                    )
+                                    val endingText = remember(p1.id) {
+                                        com.example.model.FighterDialogueCatalog.forFighter(p1.id).arcadeEnding
+                                    }
+                                    Text(
+                                        text = endingText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SolarGold.copy(alpha = 0.92f),
+                                        modifier = Modifier.padding(top = 4.dp)
                                     )
                                 }
                             }
@@ -399,6 +558,67 @@ fun PostMatchScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val winner = if (telemetry.p1Won) p1 else p2
+                    val victoryQuote = remember(winner.id) {
+                        com.example.model.FighterDialogueCatalog.forFighter(winner.id).victoryQuote
+                    }
+                    val masteryInfo = remember(p1MasteryXp) {
+                        com.example.model.FighterMasteryCatalog.computeMastery(p1MasteryXp)
+                    }
+                    val rankColor = Color(masteryInfo.rank.colorHex)
+                    Surface(
+                        color = ObsidianElevated.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, rankColor.copy(alpha = 0.65f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("post_match_mastery_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${winner.name.uppercase()}: \"$victoryQuote\"",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${p1.name.uppercase()} • LV ${masteryInfo.level} ${masteryInfo.rank.label}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = rankColor
+                                )
+                                if (masteryXpAwarded > 0) {
+                                    Text(
+                                        text = "+${masteryXpAwarded} XP",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = EmeraldGuard
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .background(ObsidianVoid, RoundedCornerShape(3.dp))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(masteryInfo.progressFraction)
+                                        .background(rankColor, RoundedCornerShape(3.dp))
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Telemetry grid
@@ -454,10 +674,15 @@ fun PostMatchScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = onRematchOrNext,
+                        onClick = when {
+                            telemetry.gameMode == GameMode.TOURNAMENT -> onViewBracket
+                            telemetry.gameMode == GameMode.CHALLENGE_TOWER && telemetry.p1Won && activeTowerFloorNumber >= com.example.model.ChallengeTowerCatalog.floors.size -> onOpenTower
+                            else -> onRematchOrNext
+                        },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = when {
-                                isArcadeNext -> SolarGold
+                                telemetry.isSpectatorMode -> VioletPlasma
+                                isArcadeNext || telemetry.gameMode == GameMode.TOURNAMENT || (telemetry.gameMode == GameMode.CHALLENGE_TOWER && telemetry.p1Won) -> SolarGold
                                 isSurvivalWin -> EmeraldGuard
                                 else -> AetherCyan
                             },
@@ -470,10 +695,18 @@ fun PostMatchScreen(
                             .menuFocusableCard(accent = Color.White, shape = RoundedCornerShape(10.dp))
                             .testTag("post_match_rematch_button")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Icon(
+                            if (telemetry.gameMode == GameMode.TOURNAMENT || telemetry.gameMode == GameMode.CHALLENGE_TOWER) Icons.Filled.EmojiEvents else Icons.Filled.Refresh,
+                            contentDescription = null
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = when {
+                                telemetry.isSpectatorMode -> "RUN EXHIBITION AGAIN"
+                                telemetry.gameMode == GameMode.TOURNAMENT -> "VIEW BRACKET"
+                                telemetry.gameMode == GameMode.CHALLENGE_TOWER && telemetry.p1Won && activeTowerFloorNumber < com.example.model.ChallengeTowerCatalog.floors.size -> "NEXT FLOOR (${activeTowerFloorNumber + 1})"
+                                telemetry.gameMode == GameMode.CHALLENGE_TOWER && telemetry.p1Won -> "TOWER LADDER"
+                                telemetry.gameMode == GameMode.CHALLENGE_TOWER -> "RETRY FLOOR $activeTowerFloorNumber"
                                 isArcadeNext -> "NEXT ARCADE CHALLENGER"
                                 isArcadeChampion -> "NEW ARCADE RUN"
                                 telemetry.gameMode == GameMode.ARCADE && !telemetry.p1Won -> "RETRY ARCADE"
@@ -485,6 +718,41 @@ fun PostMatchScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (telemetry.gameMode == GameMode.CHALLENGE_TOWER) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (activeTowerFloorNumber < com.example.model.ChallengeTowerCatalog.floors.size && telemetry.p1Won) {
+                                OutlinedButton(
+                                    onClick = onOpenTower,
+                                    border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("post_tower_ladder_button")
+                                ) {
+                                    Text("TOWER LADDER", style = MaterialTheme.typography.labelSmall, color = SolarGold, maxLines = 1)
+                                }
+                            }
+                            if (isDailyTowerBounty) {
+                                OutlinedButton(
+                                    onClick = onRetryTowerBounty,
+                                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.8f)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("post_retry_bounty_button")
+                                ) {
+                                    Text("RETRY BOUNTY", style = MaterialTheme.typography.labelSmall, color = AetherCyan, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -615,6 +883,48 @@ fun PostMatchScreen(
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (replaySaved) EmeraldGuard else AetherCyan,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (sharingRecap) return@OutlinedButton
+                                sharingRecap = true
+                                val cardData = RecapCardData(
+                                    telemetry = telemetry,
+                                    matchGrade = matchGrade,
+                                    accuracyPercent = accuracyPercent,
+                                    callsign = playerCallsign,
+                                    titleLabel = playerTitleLabel,
+                                    score = if (completedArcadeScore > 0) completedArcadeScore else arcadeProgress.score,
+                                    tournamentCrowns = tournamentCrowns
+                                )
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        shareMatchRecapCard(context, cardData)
+                                    }
+                                    sharingRecap = false
+                                }
+                            },
+                            enabled = !sharingRecap,
+                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.85f)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("post_share_recap_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Share match recap card",
+                                tint = SolarGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "SHARE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarGold,
                                 maxLines = 1
                             )
                         }

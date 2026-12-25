@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -136,10 +137,29 @@ fun MainMenuScreen(
     onOpenReplays: () -> Unit = {},
     onOpenCloud: () -> Unit = {},
     customization: PlayerCustomization = PlayerCustomization(),
-    onOpenCustomize: () -> Unit = {}
+    onOpenCustomize: () -> Unit = {},
+    tournamentCrowns: Int = 0,
+    activeTournamentRoundLabel: String? = null,
+    onContinueTournament: () -> Unit = {},
+    tutorialCompleted: Boolean = false,
+    onCompleteTutorial: () -> Unit = {},
+    towerStarsCount: Int = 0,
+    onOpenChallengeTower: () -> Unit = {},
+    onOpenCareerHub: () -> Unit = {},
+    onQuickMatch: () -> Unit = {},
+    dailyBountyFloorNumber: Int = 0,
+    dailyBountyClaimed: Boolean = false,
+    onOpenDailyBounty: () -> Unit = {},
+    loadoutPresets: List<com.example.model.FighterLoadoutPreset> = emptyList(),
+    onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
+    unclaimedWeeklyQuestsCount: Int = 0
 ) {
     var showControlsGuide by remember { mutableStateOf(false) }
-    BackHandler(enabled = showControlsGuide) { showControlsGuide = false }
+    var showTutorialModal by remember { mutableStateOf(false) }
+    var activeMenuTab by remember { mutableStateOf("ALL") }
+    BackHandler(enabled = showControlsGuide || showTutorialModal) {
+        if (showTutorialModal) showTutorialModal = false else showControlsGuide = false
+    }
 
     val totalCareerWins = remember(fighterRecords) { fighterRecords.values.sumOf { it.wins } }
     val totalTrialsCount = remember { FighterCatalog.fighters.sumOf { ComboTrialsCatalog.trialsFor(it).size } }
@@ -253,6 +273,28 @@ fun MainMenuScreen(
                         )
                         NavigationRailItem(
                             selected = false,
+                            onClick = onOpenChallengeTower,
+                            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = "Challenge Tower") },
+                            label = { Text("Tower", maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_tower")
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenCareerHub,
+                            icon = { Icon(Icons.Filled.ViewInAr, contentDescription = "Career & Codex") },
+                            label = { Text("Career", maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_career")
+                        )
+                        NavigationRailItem(
+                            selected = false,
                             onClick = onOpenSettings,
                             icon = { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.nav_settings)) },
                             label = { Text(stringResource(R.string.nav_settings), maxLines = 1) },
@@ -280,7 +322,11 @@ fun MainMenuScreen(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = "3D COMBAT • ${totalCareerWins}W CAREER • $totalTrialsCleared/$totalTrialsCount TRIALS",
+                        text = if (tournamentCrowns > 0) {
+                            "${totalCareerWins}W • $tournamentCrowns CROWNS • $totalTrialsCleared/$totalTrialsCount TRIALS"
+                        } else {
+                            "3D COMBAT • ${totalCareerWins}W CAREER • $totalTrialsCleared/$totalTrialsCount TRIALS"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = AetherCyan,
                         maxLines = 1,
@@ -320,7 +366,156 @@ fun MainMenuScreen(
                         .clickable(onClick = onOpenCustomize)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    color = CrimsonStrike.copy(alpha = 0.22f),
+                    border = BorderStroke(1.2.dp, CrimsonStrike.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .menuFocusableCard(accent = CrimsonStrike, shape = RoundedCornerShape(10.dp))
+                        .testTag("menu_quick_match_button")
+                        .clickable(onClick = onQuickMatch)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Launch quick match",
+                                tint = CrimsonStrike
+                            )
+                            Column {
+                                Text(
+                                    text = "QUICK MATCH",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Random fighters & arena • 1-tap clash",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Text(
+                            text = "PLAY →",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = SolarGold
+                        )
+                    }
+                }
+
+                if (dailyBountyFloorNumber > 0 || loadoutPresets.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dailyBountyFloorNumber > 0) {
+                            val accent = if (dailyBountyClaimed) EmeraldGuard else SolarGold
+                            Surface(
+                                color = accent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("menu_daily_bounty_pill")
+                                    .clickable(onClick = onOpenDailyBounty)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EmojiEvents,
+                                        contentDescription = "Daily tower bounty",
+                                        tint = accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (dailyBountyClaimed) "BOUNTY F$dailyBountyFloorNumber ✓" else "BOUNTY F$dailyBountyFloorNumber • +200 XP",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = accent,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        loadoutPresets.forEach { preset ->
+                            Surface(
+                                color = ObsidianSurface.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.65f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("menu_loadout_chip_${preset.id}")
+                                    .clickable { onApplyLoadoutPreset(preset) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                    Text(
+                                        text = "⚡ ${preset.label.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("ALL", "MODES", "HUB", "LAB").forEach { tabKey ->
+                        val active = activeMenuTab == tabKey
+                        Surface(
+                            color = if (active) AetherCyan.copy(alpha = 0.2f) else ObsidianSurface.copy(alpha = 0.8f),
+                            border = BorderStroke(1.dp, if (active) AetherCyan else ObsidianOutline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("menu_category_${tabKey.lowercase()}")
+                                .clickable { activeMenuTab = tabKey }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = tabKey,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) AetherCyan else TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val showModes = activeMenuTab == "ALL" || activeMenuTab == "MODES"
+                val showHub = activeMenuTab == "ALL" || activeMenuTab == "HUB"
+                val showLab = activeMenuTab == "ALL" || activeMenuTab == "LAB"
 
                 val arcadeSub = buildString {
                     append(GameMode.ARCADE.subtitle)
@@ -349,6 +544,17 @@ fun MainMenuScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
+                if (activeTournamentRoundLabel != null) {
+                    MenuActionTile(
+                        title = "CONTINUE TOURNAMENT",
+                        subtitle = "Saved bracket • $activeTournamentRoundLabel",
+                        icon = Icons.Filled.EmojiEvents,
+                        accent = SolarGold,
+                        tag = "menu_continue_tournament_button",
+                        onClick = onContinueTournament
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 if (survivalProgress.hasActiveRun) {
                     val resumeFighterName = remember(survivalProgress.activeFighterId) {
                         FighterCatalog.byId(survivalProgress.activeFighterId).name.uppercase()
@@ -369,15 +575,34 @@ fun MainMenuScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                MenuActionTile(
-                    title = GameMode.ARCADE.label,
-                    subtitle = arcadeSub,
-                    icon = Icons.Filled.EmojiEvents,
-                    accent = SolarGold,
-                    tag = "menu_arcade_button",
-                    onClick = { onSelectMode(GameMode.ARCADE) }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                if (showModes) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = GameMode.ARCADE.label,
+                                subtitle = arcadeSub,
+                                icon = Icons.Filled.EmojiEvents,
+                                accent = SolarGold,
+                                tag = "menu_arcade_button",
+                                onClick = { onSelectMode(GameMode.ARCADE) }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = GameMode.TOURNAMENT.label,
+                                subtitle = if (tournamentCrowns > 0) "$tournamentCrowns Crowns • 8-Seed" else "8-Fighter Bracket",
+                                icon = Icons.Filled.EmojiEvents,
+                                accent = AetherCyan,
+                                tag = "menu_tournament_button",
+                                onClick = { onSelectMode(GameMode.TOURNAMENT) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 val survivalSub = if (survivalProgress.bestStreak > 0) {
                     val bestName = remember(survivalProgress.bestFighterId) {
                         survivalProgress.bestFighterId
@@ -392,92 +617,141 @@ fun MainMenuScreen(
                 } else {
                     stringResource(R.string.mode_survival_no_best)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        MenuActionTile(
-                            title = GameMode.SURVIVAL.label,
-                            subtitle = survivalSub,
-                            icon = Icons.Filled.LocalFireDepartment,
-                            accent = EmeraldGuard,
-                            tag = "menu_survival_button",
-                            onClick = { onSelectMode(GameMode.SURVIVAL) }
-                        )
+                if (showModes) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = GameMode.SURVIVAL.label,
+                                subtitle = survivalSub,
+                                icon = Icons.Filled.LocalFireDepartment,
+                                accent = EmeraldGuard,
+                                tag = "menu_survival_button",
+                                onClick = { onSelectMode(GameMode.SURVIVAL) }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = GameMode.VERSUS.label,
+                                subtitle = GameMode.VERSUS.subtitle,
+                                icon = Icons.Filled.SportsMma,
+                                accent = CrimsonStrike,
+                                tag = "menu_versus_button",
+                                onClick = { onSelectMode(GameMode.VERSUS) }
+                            )
+                        }
                     }
-                    Box(modifier = Modifier.weight(1f)) {
-                        MenuActionTile(
-                            title = GameMode.VERSUS.label,
-                            subtitle = GameMode.VERSUS.subtitle,
-                            icon = Icons.Filled.SportsMma,
-                            accent = CrimsonStrike,
-                            tag = "menu_versus_button",
-                            onClick = { onSelectMode(GameMode.VERSUS) }
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        MenuActionTile(
-                            title = GameMode.TRAINING.label,
-                            subtitle = "Practice & combos",
-                            icon = Icons.Filled.FitnessCenter,
-                            accent = AetherCyan,
-                            tag = "menu_training_button",
-                            onClick = { onSelectMode(GameMode.TRAINING) }
-                        )
+                if (showLab) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = GameMode.TRAINING.label,
+                                subtitle = "Practice & combos",
+                                icon = Icons.Filled.FitnessCenter,
+                                accent = AetherCyan,
+                                tag = "menu_training_button",
+                                onClick = { onSelectMode(GameMode.TRAINING) }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.78f)) {
+                            MenuActionTile(
+                                title = "SETTINGS",
+                                subtitle = "Audio & GFX",
+                                icon = Icons.Filled.Settings,
+                                accent = TextSecondary,
+                                tag = "menu_settings_button",
+                                onClick = onOpenSettings
+                            )
+                        }
                     }
-                    Box(modifier = Modifier.weight(0.78f)) {
-                        MenuActionTile(
-                            title = "SETTINGS",
-                            subtitle = "Audio & GFX",
-                            icon = Icons.Filled.Settings,
-                            accent = TextSecondary,
-                            tag = "menu_settings_button",
-                            onClick = onOpenSettings
-                        )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = "ART STUDIO",
+                                subtitle = "Nano Banana 3",
+                                icon = Icons.Filled.Palette,
+                                accent = VioletPlasma,
+                                tag = "menu_art_studio_button",
+                                onClick = onOpenArtStudio
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.86f)) {
+                            MenuActionTile(
+                                title = "CONTROLS",
+                                subtitle = "Moves & burst",
+                                icon = Icons.Filled.SportsEsports,
+                                accent = AetherCyan,
+                                tag = "menu_controls_button",
+                                onClick = { showControlsGuide = true }
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        MenuActionTile(
-                            title = "ART STUDIO",
-                            subtitle = "Nano Banana 3",
-                            icon = Icons.Filled.Palette,
-                            accent = VioletPlasma,
-                            tag = "menu_art_studio_button",
-                            onClick = onOpenArtStudio
-                        )
+                if (showModes || showHub) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = "TOWER",
+                                subtitle = if (towerStarsCount > 0) "$towerStarsCount/60 ★ • 20 Floors" else "20 Modifier Floors",
+                                icon = Icons.Filled.EmojiEvents,
+                                accent = CrimsonStrike,
+                                tag = "menu_tower_button",
+                                onClick = onOpenChallengeTower
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = "CAREER & CODEX",
+                                subtitle = if (unclaimedWeeklyQuestsCount > 0) {
+                                    "★ $unclaimedWeeklyQuestsCount Quest${if (unclaimedWeeklyQuestsCount == 1) "" else "s"} Ready!"
+                                } else {
+                                    "Stats • H2H • Endings"
+                                },
+                                icon = Icons.Filled.ViewInAr,
+                                accent = if (unclaimedWeeklyQuestsCount > 0) SolarGold else VioletPlasma,
+                                tag = "menu_career_hub_button",
+                                onClick = onOpenCareerHub
+                            )
+                        }
                     }
-                    Box(modifier = Modifier.weight(0.86f)) {
-                        MenuActionTile(
-                            title = "CONTROLS",
-                            subtitle = "Moves & burst",
-                            icon = Icons.Filled.SportsEsports,
-                            accent = AetherCyan,
-                            tag = "menu_controls_button",
-                            onClick = { showControlsGuide = true }
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                DailyChallengeCard(
-                    spec = dailyChallenge,
-                    progress = dailyProgress,
-                    countdownText = dailyCountdown,
-                    onRunComboTrial = onRunDailyCombo,
-                    onRunSurvivalWave = onRunDailySurvival
-                )
-                if (!useNavRail) {
+                if (showLab) {
+                    MenuActionTile(
+                        title = if (tutorialCompleted) "BOOTCAMP REVIEW" else "TUTORIAL BOOTCAMP",
+                        subtitle = if (tutorialCompleted) "5 lessons completed • Replay" else "Interactive 5-step beginner guide",
+                        icon = Icons.Filled.FitnessCenter,
+                        accent = EmeraldGuard,
+                        tag = "menu_tutorial_button",
+                        onClick = { showTutorialModal = true }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (showModes || showHub) {
+                    DailyChallengeCard(
+                        spec = dailyChallenge,
+                        progress = dailyProgress,
+                        countdownText = dailyCountdown,
+                        onRunComboTrial = onRunDailyCombo,
+                        onRunSurvivalWave = onRunDailySurvival
+                    )
+                }
+                if (!useNavRail && showHub) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -716,6 +990,18 @@ fun MainMenuScreen(
 
         if (showControlsGuide) {
             ControlsGuideModal(onClose = { showControlsGuide = false })
+        }
+
+        if (showTutorialModal) {
+            com.example.ui.components.OnboardingTutorialModal(
+                alreadyCompleted = tutorialCompleted,
+                onLaunchTraining = {
+                    showTutorialModal = false
+                    onSelectMode(GameMode.TRAINING)
+                },
+                onComplete = onCompleteTutorial,
+                onDismiss = { showTutorialModal = false }
+            )
         }
     }
 }

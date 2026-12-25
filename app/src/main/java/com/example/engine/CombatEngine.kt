@@ -2,6 +2,7 @@ package com.example.engine
 
 import com.example.audio.SfxType
 import com.example.model.ActionType
+import com.example.model.AiRivalStyle
 import com.example.model.CameraCueType
 import com.example.model.CombatBox
 import com.example.model.CombatBoxKind
@@ -17,6 +18,7 @@ import com.example.model.FighterCatalog
 import com.example.model.FighterSpec
 import com.example.model.FighterState
 import com.example.model.FighterTrailSample
+import com.example.model.FrameMeterBuffer
 import com.example.model.GameMode
 import com.example.model.HitSparkEvent
 import com.example.model.MatchModifier
@@ -26,6 +28,7 @@ import com.example.model.PlayerInputState
 import com.example.model.ProjectileState
 import com.example.model.SpecialStyle
 import com.example.model.StageSpec
+import com.example.model.TrainingDrillScorecard
 import com.example.model.TrainingDummyPreset
 import com.example.model.TrainingRecorderMode
 import kotlin.math.abs
@@ -52,12 +55,18 @@ class CombatEngine(
     private var trainingDummyPreset: TrainingDummyPreset = TrainingDummyPreset.STAND
     private var trainingShowHitboxes: Boolean = true
     private var p2IsHuman: Boolean = false
+    private var p1RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED
+    private var p2RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED
+    private var activeTowerFloorNumber: Int = 0
+    private var parryTimingTicks: Int = 0
+    private var drillScorecard: TrainingDrillScorecard = TrainingDrillScorecard(TrainingDummyPreset.STAND)
     private var roundsToWin: Int = 2
     private var initialP1Health: Float? = null
     private var initialP1Meter: Float = 0f
     private var dailyModifier: DailyModifier? = null
     private var activeRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
     private var replayMode: Boolean = false
+    private var spectatorMode: Boolean = false
     var lastEffectiveP2Input: PlayerInputState = PlayerInputState()
         private set
 
@@ -70,6 +79,8 @@ class CombatEngine(
     private val p1Buffer = CombatInputBuffer()
     private val p2Buffer = CombatInputBuffer()
     private val aiBrain = CombatAiBrain(aiRandom)
+    private val p1AiBrain = CombatAiBrain(Random(aiRandom.nextLong() xor 0x5A3C9E17L))
+    private val frameMeter = FrameMeterBuffer(48)
     private val trialTracker = ComboTrialTracker()
     private val trainingRecorder = TrainingRecorder()
 
@@ -99,6 +110,9 @@ class CombatEngine(
 
     private var lastFrameAdvantage = 0
     private var lastHitDamage = 0f
+    private var lastComboScalingPct = 100
+    private var trainingPeakComboDamage = 0f
+    private var trainingComboDurationFrames = 0
 
     private var nextProjectileId = 1
     private var nextSparkId = 1
@@ -158,7 +172,11 @@ class CombatEngine(
         clearTrainingRecording: Boolean = true,
         dailyModifier: DailyModifier? = null,
         isReplayMode: Boolean = false,
-        customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
+        customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD,
+        isSpectatorMode: Boolean = false,
+        p2RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
+        p1RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
+        towerFloorNumber: Int = 0
     ): CombatSnapshot {
         val safeRules = customRuleset.sanitized
         p1Spec = p1Fighter
@@ -169,9 +187,15 @@ class CombatEngine(
         stageHazardsEnabled = hazardsEnabled
         trainingDummyPreset = dummyPreset
         trainingShowHitboxes = showHitboxes
-        this.p2IsHuman = isP2Human && gameMode == GameMode.VERSUS
-        this.activeRuleset = if (gameMode == GameMode.VERSUS || gameMode == GameMode.TRAINING) safeRules else CustomMatchRuleset.STANDARD
-        this.roundsToWin = if (gameMode == GameMode.VERSUS && safeRules.roundsToWin != 2) {
+        this.spectatorMode = isSpectatorMode && gameMode == GameMode.VERSUS
+        this.p2IsHuman = isP2Human && gameMode == GameMode.VERSUS && !this.spectatorMode
+        this.p1RivalStyle = p1RivalStyle
+        this.p2RivalStyle = p2RivalStyle
+        this.activeTowerFloorNumber = if (gameMode == GameMode.CHALLENGE_TOWER) towerFloorNumber else 0
+        this.parryTimingTicks = 0
+        this.drillScorecard = TrainingDrillScorecard(dummyPreset)
+        this.activeRuleset = if (gameMode == GameMode.VERSUS || gameMode == GameMode.TRAINING || gameMode == GameMode.CHALLENGE_TOWER) safeRules else CustomMatchRuleset.STANDARD
+        this.roundsToWin = if ((gameMode == GameMode.VERSUS && safeRules.roundsToWin != 2) || gameMode == GameMode.CHALLENGE_TOWER) {
             safeRules.roundsToWin
         } else {
             roundsToWin.coerceAtLeast(1)
@@ -188,9 +212,14 @@ class CombatEngine(
         isPaused = false
         lastFrameAdvantage = 0
         lastHitDamage = 0f
+        lastComboScalingPct = 100
+        trainingPeakComboDamage = 0f
+        trainingComboDurationFrames = 0
         p1Buffer.clear()
         p2Buffer.clear()
         aiBrain.reset()
+        p1AiBrain.reset()
+        frameMeter.reset()
         if (clearTrainingRecording || gameMode != GameMode.TRAINING) {
             trainingRecorder.clear()
         } else {
@@ -219,11 +248,22 @@ class CombatEngine(
 
     fun setTrainingDummyPreset(preset: TrainingDummyPreset) {
         trainingDummyPreset = preset
+        drillScorecard = TrainingDrillScorecard(preset)
+        trainingPeakComboDamage = 0f
+        trainingComboDurationFrames = 0
         if (trainingRecorder.mode != TrainingRecorderMode.IDLE) {
             trainingRecorder.stop()
             p1Buffer.consume()
             p2Buffer.consume()
         }
+    }
+
+    fun resetDrillScorecard(): CombatSnapshot {
+        drillScorecard = TrainingDrillScorecard(trainingDummyPreset)
+        trainingPeakComboDamage = 0f
+        trainingComboDurationFrames = 0
+        triggerCallout("DRILL RESET", true, frames = 24)
+        return buildSnapshot()
     }
 
     fun selectTrainingSlot(slot: Int): CombatSnapshot {
@@ -273,6 +313,15 @@ class CombatEngine(
         return buildSnapshot()
     }
 
+    fun clearTrainingSlot(): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p2Buffer.consume()
+        val slotNum = trainingRecorder.activeSlot + 1
+        trainingRecorder.clearActiveSlot()
+        triggerCallout("S$slotNum CLEARED", true, frames = 26)
+        return buildSnapshot()
+    }
+
     fun setStageHazardsEnabled(enabled: Boolean) {
         stageHazardsEnabled = enabled
     }
@@ -286,6 +335,11 @@ class CombatEngine(
         return buildSnapshot()
     }
 
+    fun selectComboTrial(index: Int): CombatSnapshot {
+        trialTracker.selectTrial(index)
+        return buildSnapshot()
+    }
+
     fun resetTrainingPositions(): CombatSnapshot {
         if (mode != GameMode.TRAINING) return buildSnapshot()
         p1 = FighterState(fighter = p1Spec, x = -2.2f, z = 0f, facing = 1f, roundsWon = p1.roundsWon)
@@ -296,6 +350,8 @@ class CombatEngine(
         p1Buffer.consume()
         p2Buffer.consume()
         aiBrain.reset()
+        p1AiBrain.reset()
+        frameMeter.reset()
         trainingRecorder.stop()
         trialTracker.onTick(0)
         phase = MatchPhase.FIGHTING
@@ -313,6 +369,9 @@ class CombatEngine(
         transientBannerFrames = 0
         lastFrameAdvantage = 0
         lastHitDamage = 0f
+        lastComboScalingPct = 100
+        trainingPeakComboDamage = 0f
+        trainingComboDurationFrames = 0
         triggerCallout("LAB RESET", true, frames = 28)
         return buildSnapshot()
     }
@@ -350,10 +409,10 @@ class CombatEngine(
         }
         val p1StartMeter = when {
             isOpeningRound && initialP1Meter > 0f -> initialP1Meter
-            mode == GameMode.VERSUS || mode == GameMode.TRAINING -> activeRuleset.startingMeter
+            mode == GameMode.VERSUS || mode == GameMode.TRAINING || mode == GameMode.CHALLENGE_TOWER -> activeRuleset.startingMeter
             else -> 0f
         }
-        val p2StartMeter = if (mode == GameMode.VERSUS || mode == GameMode.TRAINING) {
+        val p2StartMeter = if (mode == GameMode.VERSUS || mode == GameMode.TRAINING || mode == GameMode.CHALLENGE_TOWER) {
             activeRuleset.startingMeter
         } else 0f
         p1 = FighterState(
@@ -380,6 +439,7 @@ class CombatEngine(
         p1Buffer.consume()
         p2Buffer.consume()
         aiBrain.reset()
+        p1AiBrain.reset()
         phase = MatchPhase.INTRO
         phaseFrames = INTRO_TOTAL_FRAMES
         timerFrames = if (activeRuleset.roundTimerSec == 0) 99 * 60 else activeRuleset.roundTimerSec * 60
@@ -459,7 +519,7 @@ class CombatEngine(
         frameTick++
 
         val isRecordingDummy = mode == GameMode.TRAINING && trainingRecorder.mode == TrainingRecorderMode.RECORDING
-        if (phase == MatchPhase.FIGHTING) {
+        if (phase == MatchPhase.FIGHTING && !spectatorMode) {
             if (isRecordingDummy) {
                 p2Buffer.recordPlayerInput(p1Input, frameTick, GameMode.VERSUS)
             } else {
@@ -471,6 +531,20 @@ class CombatEngine(
         }
 
         if (screenFlashFrames > 0) screenFlashFrames--
+        if (parryTimingTicks > 0) parryTimingTicks--
+        if (mode == GameMode.TRAINING) {
+            if (p1.comboCount > 0) {
+                trainingComboDurationFrames++
+                if (p1.comboDamage > trainingPeakComboDamage) {
+                    trainingPeakComboDamage = p1.comboDamage
+                }
+            } else {
+                trainingComboDurationFrames = 0
+            }
+        }
+        if (drillScorecard.lastSuccessFrames > 0) {
+            drillScorecard = drillScorecard.copy(lastSuccessFrames = drillScorecard.lastSuccessFrames - 1)
+        }
         postFxPulse = (postFxPulse * 0.88f).let { if (it < 0.01f) 0f else it }
         if (calloutFrames > 0) {
             calloutFrames--
@@ -553,7 +627,20 @@ class CombatEngine(
                     effectiveP1Input = PlayerInputState()
                     effectiveP2Input = p1Input
                 } else {
-                    effectiveP1Input = p1Input
+                    effectiveP1Input = if (spectatorMode) {
+                        p1AiBrain.computeInput(
+                            mode = GameMode.VERSUS,
+                            preset = TrainingDummyPreset.STAND,
+                            difficulty = difficulty,
+                            frameTick = frameTick,
+                            p1 = p2,
+                            p2 = p1,
+                            projectiles = projectiles,
+                            rivalStyle = p1RivalStyle
+                        )
+                    } else {
+                        p1Input
+                    }
                     effectiveP2Input = when {
                         mode == GameMode.TRAINING && trainingRecorder.mode == TrainingRecorderMode.PLAYING -> {
                             trainingRecorder.nextPlaybackFrame(p2.facing)
@@ -566,7 +653,8 @@ class CombatEngine(
                             frameTick = frameTick,
                             p1 = p1,
                             p2 = p2,
-                            projectiles = projectiles
+                            projectiles = projectiles,
+                            rivalStyle = p2RivalStyle
                         )
                     }
                 }
@@ -586,6 +674,7 @@ class CombatEngine(
                 updateProjectiles()
 
                 if (mode == GameMode.TRAINING) {
+                    frameMeter.record(p1, p2, lastFrameAdvantage)
                     if (p1.health < 1f) p1 = p1.copy(health = 1f)
                     if (p2.health < 1f) p2 = p2.copy(health = 1f)
                 } else if (p1.health <= 0f || p2.health <= 0f || timerFrames <= 0) {
@@ -603,6 +692,7 @@ class CombatEngine(
                         announcementText = if (p1Won) "${p1.fighter.name.uppercase()} WINS!" else "${p2.fighter.name.uppercase()} WINS!"
                         onAnnounce(
                             when {
+                                spectatorMode -> if (p1Won) "${p1.fighter.name} Wins!" else "${p2.fighter.name} Wins!"
                                 p2IsHuman && p1Won -> "Player 1 Wins!"
                                 p2IsHuman -> "Player 2 Wins!"
                                 p1Won -> "You Win!"
@@ -641,6 +731,7 @@ class CombatEngine(
                             p2BlocksSucceeded = p2BlocksSucceeded,
                             p2WhiffedAttacks = p2WhiffedAttacks,
                             isP2Human = p2IsHuman,
+                            isSpectatorMode = spectatorMode,
                             p1RemainingHealth = p1.health,
                             p1RemainingMeter = p1.ultimateMeter
                         )
@@ -1657,10 +1748,33 @@ class CombatEngine(
                 onSpark(HitSparkEvent(nextSparkId++, hitX, 1.18f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.4f, isBlock = true, isPerfectBlock = true))
                 emitVfx(CombatVfxType.SHOCKWAVE_RING, hitX, 1.15f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.0f)
                 emitVfx(CombatVfxType.FLOATING_TEXT, hitX, def.y + 1.95f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.1f, "PARRY!")
-                if (!attackerIsP1) p1PerfectBlocks++
+                if (!attackerIsP1) {
+                    p1PerfectBlocks++
+                    parryTimingTicks = 28
+                    if (mode == GameMode.TRAINING && (trainingDummyPreset == TrainingDummyPreset.DRILL_PARRY || trainingDummyPreset == TrainingDummyPreset.DRILL_DEFENSE)) {
+                        val nextLanded = drillScorecard.landed + 1
+                        val nextStreak = drillScorecard.streak + 1
+                        drillScorecard = drillScorecard.copy(
+                            landed = nextLanded,
+                            streak = nextStreak,
+                            bestStreak = maxOf(drillScorecard.bestStreak, nextStreak),
+                            lastSuccessFrames = 32
+                        )
+                    }
+                }
             } else {
                 onSfx(SfxType.BLOCK)
                 onSpark(HitSparkEvent(nextSparkId++, hitX, 1.15f, hitZ, floatArrayOf(0.8f, 0.9f, 1f), 0.7f, isBlock = true))
+                if (!attackerIsP1 && mode == GameMode.TRAINING && trainingDummyPreset == TrainingDummyPreset.DRILL_DEFENSE) {
+                    val nextLanded = drillScorecard.landed + 1
+                    val nextStreak = drillScorecard.streak + 1
+                    drillScorecard = drillScorecard.copy(
+                        landed = nextLanded,
+                        streak = nextStreak,
+                        bestStreak = maxOf(drillScorecard.bestStreak, nextStreak),
+                        lastSuccessFrames = 26
+                    )
+                }
             }
             if (!attackerIsP1) p1BlocksSucceeded++ else p2BlocksSucceeded++
 
@@ -1835,11 +1949,25 @@ class CombatEngine(
                 if (newCombo > p1MaxCombo) p1MaxCombo = newCombo
                 if (mode == GameMode.TRAINING) {
                     trialTracker.onAttackConnected(atk.action)
+                    val scoredAntiAir = trainingDummyPreset == TrainingDummyPreset.DRILL_ANTI_AIR && isAirborneTarget
+                    val scoredWhiff = trainingDummyPreset == TrainingDummyPreset.DRILL_WHIFF_PUNISH && def.action.isAttack &&
+                        def.actionFrame >= (def.action.startupFrames + def.action.activeFrames)
+                    if (scoredAntiAir || scoredWhiff) {
+                        val nextLanded = drillScorecard.landed + 1
+                        val nextStreak = drillScorecard.streak + 1
+                        drillScorecard = drillScorecard.copy(
+                            landed = nextLanded,
+                            streak = nextStreak,
+                            bestStreak = maxOf(drillScorecard.bestStreak, nextStreak),
+                            lastSuccessFrames = 30
+                        )
+                    }
                 }
                 val remainingAtkFrames = (atk.action.totalFrames - atk.actionFrame).coerceAtLeast(0)
                 val targetStun = if (hitResultAction == ActionType.KNOCKDOWN) ActionType.KNOCKDOWN.activeFrames else ActionType.HITSTUN.activeFrames
                 lastFrameAdvantage = targetStun - remainingAtkFrames
                 lastHitDamage = finalDmg
+                lastComboScalingPct = (comboScale * 100f).toInt().coerceIn(10, 100)
                 when (atk.action) {
                     ActionType.LIGHT_1, ActionType.LIGHT_2, ActionType.LIGHT_3, ActionType.LOW_SWEEP, ActionType.AIR_LIGHT -> p1LightHits++
                     ActionType.HEAVY, ActionType.AIR_HEAVY, ActionType.ANTI_AIR_LAUNCHER -> p1HeavyHits++
@@ -1848,6 +1976,12 @@ class CombatEngine(
                     else -> {}
                 }
             } else {
+                if (mode == GameMode.TRAINING &&
+                    (trainingDummyPreset == TrainingDummyPreset.DRILL_DEFENSE || trainingDummyPreset == TrainingDummyPreset.DRILL_PARRY) &&
+                    drillScorecard.streak > 0
+                ) {
+                    drillScorecard = drillScorecard.copy(streak = 0)
+                }
                 p2DamageDealt += finalDmg
                 when (atk.action) {
                     ActionType.LIGHT_1, ActionType.LIGHT_2, ActionType.LIGHT_3, ActionType.LOW_SWEEP, ActionType.AIR_LIGHT -> p2LightHits++
@@ -2128,7 +2262,7 @@ class CombatEngine(
         lastFrameAdvantage = lastFrameAdvantage,
         lastHitDamage = lastHitDamage,
         debugBoxes = buildDebugBoxes(),
-        inputHistory = if (mode == GameMode.TRAINING) p1Buffer.snapshotHistory() else emptyList(),
+        inputHistory = if (mode == GameMode.TRAINING || replayMode) p1Buffer.snapshotHistory() else emptyList(),
         comboTrial = trialTracker.buildState(mode),
         lastTelemetry = finalTelemetry,
         isP2Human = p2IsHuman,
@@ -2139,7 +2273,22 @@ class CombatEngine(
         trainingSlotCounts = trainingRecorder.slotFrameCounts,
         trainingRandomPlayback = trainingRecorder.isRandomPlayback,
         dailyModifier = dailyModifier,
-        isReplayMode = replayMode
+        isReplayMode = replayMode,
+        isSpectatorMode = spectatorMode,
+        frameMeter = if (mode == GameMode.TRAINING) frameMeter.snapshot() else null,
+        activeTowerFloorNumber = activeTowerFloorNumber,
+        activeTowerModifiers = if (mode == GameMode.CHALLENGE_TOWER) activeRuleset.modifiers else emptySet(),
+        drillScorecard = if (mode == GameMode.TRAINING && drillScorecard.isDrill) drillScorecard else null,
+        parryTimingTicks = parryTimingTicks,
+        comboDamageScalingPct = if (p1.comboCount > 0) lastComboScalingPct else 100,
+        stageHazardsActive = stageHazardsEnabled && stage.mechanic.hazardType != EnvironmentHazardType.NONE,
+        trainingComboDamage = if (mode == GameMode.TRAINING) p1.comboDamage else 0f,
+        trainingPeakComboDamage = if (mode == GameMode.TRAINING) trainingPeakComboDamage else 0f,
+        trainingComboDps = if (mode == GameMode.TRAINING && trainingComboDurationFrames > 0) {
+            p1.comboDamage / (trainingComboDurationFrames / 60f).coerceAtLeast(0.25f)
+        } else {
+            0f
+        }
     )
 
     companion object {

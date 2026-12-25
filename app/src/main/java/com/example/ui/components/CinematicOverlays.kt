@@ -67,9 +67,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ai.BundledArtCatalog
+import com.example.engine.AiFighterProfile
 import com.example.model.Difficulty
 import com.example.model.FighterSpec
 import com.example.model.GameMode
+import com.example.model.HeadToHeadRecord
 import com.example.model.StageSpec
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
@@ -313,6 +315,8 @@ fun VsClashBannerOverlay(
     isP2Human: Boolean = false,
     survivalDifficulty: Difficulty = Difficulty.NORMAL,
     survivalTierEscalated: Boolean = false,
+    headToHead: HeadToHeadRecord? = null,
+    tournamentRoundLabel: String? = null,
     onFinished: () -> Unit
 ) {
     var completed by remember { mutableStateOf(false) }
@@ -374,34 +378,51 @@ fun VsClashBannerOverlay(
                 onClick = finish
             )
     ) {
-        KeyArtBackdropImage(
-            customKeyArt = customKeyArt,
-            contentDescription = "Pre-match versus clash banner",
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val s = 1.02f + (1f - loadProgress.value) * 0.03f
-                    scaleX = s
-                    scaleY = s
-                }
-        )
+        if (customKeyArt != null) {
+            Image(
+                bitmap = customKeyArt.asImageBitmap(),
+                contentDescription = "Pre-match versus clash banner",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = 1.02f + (1f - loadProgress.value) * 0.03f
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
+        } else {
+            Image(
+                painter = painterResource(id = BundledArtCatalog.vsClashBgRes()),
+                contentDescription = "Pre-match versus clash banner",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = 1.02f + (1f - loadProgress.value) * 0.03f
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
+        }
 
         // Cyan-left / crimson-right clash tint over dark scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianVoid.copy(alpha = 0.62f))
+                .background(ObsidianVoid.copy(alpha = 0.56f))
                 .background(
                     Brush.horizontalGradient(
                         0.0f to AetherCyan.copy(alpha = 0.30f),
-                        0.45f to ObsidianVoid.copy(alpha = 0.25f),
-                        0.55f to ObsidianVoid.copy(alpha = 0.25f),
+                        0.45f to ObsidianVoid.copy(alpha = 0.22f),
+                        0.55f to ObsidianVoid.copy(alpha = 0.22f),
                         1.0f to CrimsonStrike.copy(alpha = 0.32f)
                     )
                 )
         )
 
-        // Diagonal clash slash spark line
+        // Diagonal clash slash spark line with kinetic embers
+        val sparkProgress = loadProgress.value
         Canvas(modifier = Modifier.fillMaxSize()) {
             val topX = size.width * 0.56f
             val bottomX = size.width * 0.44f
@@ -421,6 +442,17 @@ fun VsClashBannerOverlay(
                 end = Offset(bottomX + 8.dp.toPx(), size.height),
                 strokeWidth = 1.5.dp.toPx()
             )
+            for (i in 0..7) {
+                val baseT = ((i * 0.13f) + sparkProgress * 0.55f) % 1f
+                val sx = topX + (bottomX - topX) * baseT + kotlin.math.sin(baseT * 18f + i) * 18.dp.toPx()
+                val sy = size.height * baseT
+                val sparkColor = if (i % 2 == 0) AetherCyan else SolarGold
+                drawCircle(
+                    color = sparkColor.copy(alpha = (1f - kotlin.math.abs(baseT - 0.5f) * 1.9f).coerceIn(0f, 0.9f)),
+                    radius = (2.2f + (i % 3) * 1.1f).dp.toPx(),
+                    center = Offset(sx, sy)
+                )
+            }
         }
 
         Column(
@@ -463,12 +495,22 @@ fun VsClashBannerOverlay(
                         survivalWave,
                         survivalDifficulty.label.uppercase()
                     )
+                    GameMode.TOURNAMENT -> "TOURNAMENT • ${(tournamentRoundLabel ?: "BRACKET").uppercase()}"
+                    GameMode.CHALLENGE_TOWER -> "CHALLENGE TOWER"
                     else -> gameMode.label.uppercase()
                 }
                 val isSurvival = gameMode == GameMode.SURVIVAL
+                val isTournament = gameMode == GameMode.TOURNAMENT
                 Surface(
                     color = ObsidianSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, if (isSurvival) EmeraldGuard else ObsidianOutline),
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isTournament -> SolarGold
+                            isSurvival -> EmeraldGuard
+                            else -> ObsidianOutline
+                        }
+                    ),
                     shape = MaterialTheme.shapes.small
                 ) {
                     Text(
@@ -477,9 +519,32 @@ fun VsClashBannerOverlay(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = if (isSurvival) EmeraldGuard else Color.White,
+                        color = when {
+                            isTournament -> SolarGold
+                            isSurvival -> EmeraldGuard
+                            else -> Color.White
+                        },
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                }
+                if (headToHead != null && (headToHead.wins > 0 || headToHead.losses > 0)) {
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("vs_banner_h2h_badge")
+                    ) {
+                        Text(
+                            text = "RIVALRY ${headToHead.wins}W–${headToHead.losses}L",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = AetherCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 if (isSurvival && survivalTierEscalated) {
                     Surface(
@@ -714,8 +779,11 @@ private fun VsFighterBannerCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val archetype = remember(fighter.specialStyle) {
+                    AiFighterProfile.forStyle(fighter.specialStyle).archetypeLabel.uppercase()
+                }
                 Text(
-                    text = fighter.style.uppercase(),
+                    text = "${fighter.style.uppercase()} • $archetype",
                     style = MaterialTheme.typography.labelSmall,
                     color = fighter.accentColor,
                     maxLines = 1,

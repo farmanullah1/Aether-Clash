@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -67,6 +69,7 @@ import com.example.cloud.signOutGoogle
 import com.example.model.CloudProfileSnapshot
 import com.example.model.LeaderboardBoardType
 import com.example.model.LeaderboardEntry
+import com.example.model.MilestoneSpec
 import com.example.model.sanitizeDisplayName
 import com.example.ui.components.PlayerEmblemAvatar
 import com.example.ui.components.menuFocusableCard
@@ -97,7 +100,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 fun CloudHubScreen(
     localSnapshot: CloudProfileSnapshot,
     onApplyMerged: suspend (CloudProfileSnapshot) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    milestones: List<MilestoneSpec> = emptyList(),
+    tournamentCrowns: Int = localSnapshot.tournamentCrowns,
+    towerBestTimes: Map<Int, Int> = emptyMap(),
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap()
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -165,6 +172,8 @@ fun CloudHubScreen(
                     localSnapshot = localSnapshot,
                     authLoading = authLoading,
                     authNotice = authNotice,
+                    milestones = milestones,
+                    tournamentCrowns = tournamentCrowns,
                     onSignIn = {
                         authLoading = true
                         authNotice = null
@@ -211,6 +220,10 @@ fun CloudHubScreen(
                     syncState = syncState,
                     selectedBoard = selectedBoard,
                     boardState = boardState,
+                    milestones = milestones,
+                    tournamentCrowns = tournamentCrowns,
+                    towerBestTimes = towerBestTimes,
+                    drillBestStreaks = drillBestStreaks,
                     onSyncNow = {
                         cloudVm.syncNow(
                             localSnapshot = localSnapshot.copy(
@@ -239,6 +252,8 @@ private fun SignedOutCloudPanel(
     localSnapshot: CloudProfileSnapshot,
     authLoading: Boolean,
     authNotice: String?,
+    milestones: List<MilestoneSpec> = emptyList(),
+    tournamentCrowns: Int = 0,
     onSignIn: () -> Unit
 ) {
     Surface(
@@ -315,6 +330,12 @@ private fun SignedOutCloudPanel(
                     )
                 }
             }
+            if (milestones.isNotEmpty()) {
+                MasteryMilestonesSection(
+                    milestones = milestones,
+                    tournamentCrowns = tournamentCrowns
+                )
+            }
         }
     }
 }
@@ -327,6 +348,10 @@ private fun SignedInCloudPanel(
     syncState: CloudSyncUiState,
     selectedBoard: LeaderboardBoardType,
     boardState: LeaderboardUiState,
+    milestones: List<MilestoneSpec> = emptyList(),
+    tournamentCrowns: Int = 0,
+    towerBestTimes: Map<Int, Int> = emptyMap(),
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
     onSyncNow: () -> Unit,
     onSelectBoard: (LeaderboardBoardType) -> Unit,
     onRetryBoard: () -> Unit,
@@ -407,6 +432,16 @@ private fun SignedInCloudPanel(
                             Text(text = stringResource(R.string.cloud_sign_out), color = CrimsonText, modifier = Modifier.padding(start = 6.dp))
                         }
                     }
+                    if (milestones.isNotEmpty()) {
+                        MasteryMilestonesSection(
+                            milestones = milestones,
+                            tournamentCrowns = tournamentCrowns
+                        )
+                    }
+                    LocalSpeedrunSummaryCard(
+                        towerBestTimes = towerBestTimes,
+                        drillBestStreaks = drillBestStreaks
+                    )
                 }
             }
         }
@@ -425,8 +460,10 @@ private fun SignedInCloudPanel(
                     verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space6)
                     ) {
                         LeaderboardBoardType.entries.forEach { board ->
                             val active = board == selectedBoard
@@ -434,25 +471,28 @@ private fun SignedInCloudPanel(
                                 LeaderboardBoardType.ARCADE_BEST -> stringResource(R.string.cloud_board_arcade)
                                 LeaderboardBoardType.SURVIVAL_BEST -> stringResource(R.string.cloud_board_survival)
                                 LeaderboardBoardType.DAILY_STREAK -> stringResource(R.string.cloud_board_daily)
+                                LeaderboardBoardType.TOURNAMENT_CROWNS -> stringResource(R.string.cloud_board_crowns)
+                                LeaderboardBoardType.TOTAL_MASTERY_XP -> stringResource(R.string.cloud_board_mastery)
+                                LeaderboardBoardType.TOWER_STARS -> stringResource(R.string.cloud_board_tower)
                             }
                             Surface(
                                 color = if (active) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
                                 border = BorderStroke(AetherDimens.StrokeThin, if (active) SolarGold else ObsidianOutline),
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                                    .defaultMinSize(minWidth = 72.dp, minHeight = AetherDimens.MinTouchTarget)
                                     .minimumInteractiveComponentSize()
                                     .menuFocusableCard(accent = SolarGold, shape = MaterialTheme.shapes.small)
                                     .testTag("cloud_board_tab_${board.name.lowercase()}")
                                     .clickable { onSelectBoard(board) }
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (active) SolarGold else TextSecondary,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -511,13 +551,43 @@ private fun SignedInCloudPanel(
                                     }
                                 }
                                 val myIdx = boardState.entries.indexOfFirst { it.uid == uid }
-                                if (myIdx >= 0) {
+                                val leader = boardState.entries.firstOrNull()
+                                if (leader != null) {
                                     Spacer(modifier = Modifier.height(AetherDimens.Space4))
-                                    Text(
-                                        text = "${stringResource(R.string.cloud_rank_you)}: #${myIdx + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SolarGold
-                                    )
+                                    val myEntry = if (myIdx >= 0) boardState.entries[myIdx] else null
+                                    val leaderScore = leader.score.toInt()
+                                    val comparisonText = if (myEntry != null) {
+                                        val delta = leaderScore - myEntry.score.toInt()
+                                        if (myIdx == 0) {
+                                            "Rank #1 Leader • You: $leaderScore"
+                                        } else {
+                                            "#1: $leaderScore • You (#${myIdx + 1}): ${myEntry.score.toInt()} (Δ -$delta)"
+                                        }
+                                    } else {
+                                        "#1 Leader: $leaderScore • Sync to claim your rank"
+                                    }
+                                    Surface(
+                                        color = ObsidianElevated,
+                                        border = BorderStroke(
+                                            AetherDimens.StrokeThin,
+                                            if (myIdx == 0) SolarGold else AetherCyan.copy(alpha = 0.45f)
+                                        ),
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("cloud_rank_comparison_strip")
+                                    ) {
+                                        Text(
+                                            text = comparisonText,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = JetBrainsMonoFontFamily
+                                            ),
+                                            color = if (myIdx == 0) SolarGold else AetherCyan,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -556,6 +626,9 @@ private fun LeaderboardRow(
         LeaderboardBoardType.ARCADE_BEST -> stringResource(R.string.cloud_score_arcade, entry.score.toInt())
         LeaderboardBoardType.SURVIVAL_BEST -> stringResource(R.string.cloud_score_survival, entry.score.toInt())
         LeaderboardBoardType.DAILY_STREAK -> stringResource(R.string.cloud_score_daily, entry.score.toInt())
+        LeaderboardBoardType.TOURNAMENT_CROWNS -> stringResource(R.string.cloud_score_crowns, entry.score.toInt())
+        LeaderboardBoardType.TOTAL_MASTERY_XP -> stringResource(R.string.cloud_score_mastery, entry.score.toInt())
+        LeaderboardBoardType.TOWER_STARS -> stringResource(R.string.cloud_score_tower, entry.score.toInt())
     }
     val borderAccent = Color(entry.borderColorId.colorHex)
     Surface(
@@ -614,3 +687,144 @@ private fun LeaderboardRow(
         }
     }
 }
+
+@Composable
+private fun MasteryMilestonesSection(
+    milestones: List<MilestoneSpec>,
+    tournamentCrowns: Int
+) {
+    val unlockedCount = remember(milestones) { milestones.count { it.unlocked } }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = AetherDimens.Space8)
+            .testTag("cloud_milestones_section"),
+        verticalArrangement = Arrangement.spacedBy(AetherDimens.Space6)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space6)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = "Mastery milestones",
+                    tint = SolarGold,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "MASTERY MILESTONES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SolarGold
+                )
+            }
+            Text(
+                text = "$unlockedCount/${milestones.size} • $tournamentCrowns CROWNS",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                color = AetherCyan
+            )
+        }
+        milestones.forEach { spec ->
+            val accent = if (spec.unlocked) EmeraldGuard else AetherCyan
+            Surface(
+                color = ObsidianElevated,
+                border = BorderStroke(AetherDimens.StrokeThin, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.6f) else ObsidianOutline),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = AetherDimens.Space10, vertical = AetherDimens.Space6),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (spec.unlocked) "✓ ${spec.title}" else spec.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (spec.unlocked) EmeraldGuard else TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${spec.current.coerceAtMost(spec.target)}/${spec.target}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = accent
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(ObsidianVoid, MaterialTheme.shapes.extraSmall)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(spec.progressFraction)
+                                .background(accent, MaterialTheme.shapes.extraSmall)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalSpeedrunSummaryCard(
+    towerBestTimes: Map<Int, Int>,
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int>
+) {
+    val fastestTower = remember(towerBestTimes) {
+        towerBestTimes.entries.minByOrNull { it.value }
+    }
+    val bestDrill = remember(drillBestStreaks) {
+        drillBestStreaks.entries.filter { it.value > 0 }.maxByOrNull { it.value }
+    }
+    Surface(
+        color = ObsidianElevated,
+        border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.4f)),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cloud_local_pbs_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = "SPEEDRUN & DRILL PBs",
+                style = MaterialTheme.typography.labelSmall,
+                color = AetherCyan
+            )
+            val towerText = if (fastestTower != null) {
+                "Tower F${fastestTower.key}: ${com.example.model.TowerBestTimesCodec.formatSeconds(fastestTower.value)} (${towerBestTimes.size} floors timed)"
+            } else {
+                "Tower: No timed clears yet"
+            }
+            val drillText = if (bestDrill != null) {
+                "Drill Best: ${bestDrill.key.label} ${bestDrill.value}×"
+            } else {
+                "Drill Best: None yet"
+            }
+            Text(
+                text = "$towerText • $drillText",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+

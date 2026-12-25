@@ -52,6 +52,7 @@ class ArenaRenderer3D(
     private val sLife = FloatArray(sparkCount)
     private val sMaxLife = FloatArray(sparkCount)
     private val sSize = FloatArray(sparkCount)
+    private val sIsStreak = BooleanArray(sparkCount)
     private val sColor = Array(sparkCount) { floatArrayOf(1f, 0.8f, 0.2f) }
     private var sparkCursor = 0
 
@@ -76,9 +77,10 @@ class ArenaRenderer3D(
     private val crColor = Array(maxCracks) { floatArrayOf(1f, 0.45f, 0.1f) }
     private var crCursor = 0
 
-    // Single pre-allocated instanced buffer: 8 floats per instance (x, y, z, scale, r, g, b, alpha)
+    // Single pre-allocated instanced buffer: 10 floats per instance (x, y, z, scale, r, g, b, alpha, dirX, dirY)
+    private val instanceStrideFloats = 10
     private val maxTotalParticles = maxAmbient + sparkCount
-    private val instanceData = FloatArray(maxTotalParticles * 8)
+    private val instanceData = FloatArray(maxTotalParticles * instanceStrideFloats)
     private val instanceBuf: FloatBuffer = ByteBuffer.allocateDirect(instanceData.size * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
@@ -119,7 +121,7 @@ class ArenaRenderer3D(
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, instanceData.size * 4, null, GLES30.GL_DYNAMIC_DRAW)
-        val stride = 8 * 4
+        val stride = instanceStrideFloats * 4
         GLES30.glEnableVertexAttribArray(1)
         GLES30.glVertexAttribPointer(1, 4, GLES30.GL_FLOAT, false, stride, 0)
         GLES30.glVertexAttribDivisor(1, 1)
@@ -127,6 +129,10 @@ class ArenaRenderer3D(
         GLES30.glEnableVertexAttribArray(2)
         GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 4 * 4)
         GLES30.glVertexAttribDivisor(2, 1)
+
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 2, GLES30.GL_FLOAT, false, stride, 8 * 4)
+        GLES30.glVertexAttribDivisor(3, 1)
 
         GLES30.glBindVertexArray(0)
     }
@@ -148,6 +154,7 @@ class ArenaRenderer3D(
             sLife[idx] = sMaxLife[idx]
             val isHotCore = i == 0 || i == 1
             sSize[idx] = if (isHotCore) 3.2f else 1.7f
+            sIsStreak[idx] = true
             sColor[idx][0] = if (isHotCore) 1f else rgb[0]
             sColor[idx][1] = if (isHotCore) 0.96f else rgb[1]
             sColor[idx][2] = if (isHotCore) 0.86f else rgb[2]
@@ -170,6 +177,7 @@ class ArenaRenderer3D(
             sMaxLife[idx] = 18f + Random.nextFloat() * 8f
             sLife[idx] = sMaxLife[idx]
             sSize[idx] = 2.4f * scale
+            sIsStreak[idx] = false
             sColor[idx][0] = (rgb[0] * 0.5f + 0.45f).coerceAtMost(1f)
             sColor[idx][1] = (rgb[1] * 0.5f + 0.45f).coerceAtMost(1f)
             sColor[idx][2] = (rgb[2] * 0.5f + 0.45f).coerceAtMost(1f)
@@ -197,7 +205,7 @@ class ArenaRenderer3D(
         crZ[idx] = z
         crRot[idx] = Random.nextFloat() * 360f
         crScale[idx] = scale
-        crLife[idx] = 240f
+        crLife[idx] = 340f
         crColor[idx][0] = rgb[0]
         crColor[idx][1] = rgb[1]
         crColor[idx][2] = rgb[2]
@@ -209,7 +217,12 @@ class ArenaRenderer3D(
         for (i in 0 until sparkCount) sLife[i] = 0f
     }
 
-    fun drawSkybox(stage: StageSpec, timeSec: Float, hdrEncodeScale: Float = 1f) {
+    fun drawSkybox(
+        stage: StageSpec,
+        timeSec: Float,
+        hdrEncodeScale: Float = 1f,
+        lightShaftStrength: Float = 1f
+    ) {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         skyboxShader.use()
         GLES30.glUniform3f(skyboxShader.uTopColorLoc, stage.skyTopRgb[0], stage.skyTopRgb[1], stage.skyTopRgb[2])
@@ -224,6 +237,7 @@ class ArenaRenderer3D(
         }
         GLES30.glUniform1i(skyboxShader.uThemeModeLoc, mode)
         GLES30.glUniform1f(skyboxShader.uHdrEncodeScaleLoc, hdrEncodeScale)
+        GLES30.glUniform1f(skyboxShader.uLightShaftStrengthLoc, lightShaftStrength)
         meshes.fullscreenQuad.draw()
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
@@ -240,7 +254,10 @@ class ArenaRenderer3D(
         pointCol0: FloatArray? = null,
         pointPos1: FloatArray? = null,
         pointCol1: FloatArray? = null,
-        hdrEncodeScale: Float = 1f
+        hdrEncodeScale: Float = 1f,
+        shadowFilterMode: Int = 1,
+        groundAoStrength: Float = 0.85f,
+        rimBoostScale: Float = 1.0f
     ) {
         pbrShader.use()
         GLES30.glUniform3f(pbrShader.uCameraPosLoc, camX, camY, camZ)
@@ -280,6 +297,9 @@ class ArenaRenderer3D(
         GLES30.glUniformMatrix4fv(pbrShader.uLightSpaceMatrixLoc, 1, false, lightSpaceMatrix, 0)
         GLES30.glUniform1f(pbrShader.uShadowEnabledLoc, if (shadowEnabled && shadowMapTexId != 0) 1.0f else 0.0f)
         GLES30.glUniform1f(pbrShader.uHdrEncodeScaleLoc, hdrEncodeScale)
+        GLES30.glUniform1i(pbrShader.uShadowFilterModeLoc, shadowFilterMode)
+        GLES30.glUniform1f(pbrShader.uGroundAoStrengthLoc, groundAoStrength)
+        GLES30.glUniform1f(pbrShader.uRimBoostScaleLoc, rimBoostScale)
 
         if (shadowMapTexId != 0) {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
@@ -392,10 +412,12 @@ class ArenaRenderer3D(
         mesh.draw()
     }
 
-    fun drawStageFloorAndProps(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        val isReflective = stage.floorReflectivity > 0.45f
-        val floorAlpha = if (isReflective) 0.78f else 1.0f
-
+    fun drawStageFloorAndProps(
+        stage: StageSpec,
+        vp: FloatArray,
+        timeSec: Float,
+        floorAlpha: Float = if (stage.floorReflectivity > 0.45f) 0.78f else 1.0f
+    ) {
         drawMesh(
             mesh = meshes.floorPlane,
             tx = 0f, ty = 0f, tz = 0f,
@@ -438,18 +460,19 @@ class ArenaRenderer3D(
             for (i in 0 until maxCracks) {
                 if (crLife[i] <= 0f) continue
                 if (updatePhysics) crLife[i] -= 1f
-                val alpha = (crLife[i] / 60f).coerceIn(0f, 0.85f)
-                val s = crScale[i] * 1.9f
+                val alpha = (crLife[i] / 95f).coerceIn(0f, 0.88f)
+                val emberGlow = (crLife[i] / 220f).coerceIn(0.25f, 1.0f)
+                val s = crScale[i] * 1.95f
                 drawMesh(
                     mesh = meshes.floorPlane,
                     tx = crX[i], ty = 0.018f, tz = crZ[i],
                     rx = 0f, ry = crRot[i], rz = 0f,
                     sx = s, sy = 1f, sz = s,
                     vp = vp,
-                    baseColor = floatArrayOf(0.06f, 0.04f, 0.04f),
+                    baseColor = floatArrayOf(0.05f, 0.04f, 0.04f),
                     secondaryColor = crColor[i],
                     emissiveColor = crColor[i],
-                    emissiveStrength = 1.2f * alpha,
+                    emissiveStrength = 1.45f * alpha * emberGlow,
                     metalness = 0f, roughness = 0.9f, patternType = 6, alpha = alpha
                 )
             }
@@ -460,8 +483,8 @@ class ArenaRenderer3D(
             if (swLife[i] <= 0f) continue
             if (updatePhysics) swLife[i] -= 1f
             val t = 1f - (swLife[i] / swMaxLife[i]).coerceIn(0f, 1f)
-            val radius = swScale[i] * (0.45f + t * 2.15f)
-            val alpha = (1f - t) * (if (isBloomPass) 0.9f else 0.72f)
+            val radius = swScale[i] * (0.45f + t * 2.20f)
+            val alpha = (1f - t) * (if (isBloomPass) 0.92f else 0.74f)
             drawMesh(
                 mesh = meshes.ring,
                 tx = swX[i], ty = swY[i], tz = swZ[i],
@@ -471,9 +494,32 @@ class ArenaRenderer3D(
                 baseColor = swColor[i],
                 secondaryColor = swColor[i],
                 emissiveColor = swColor[i],
-                emissiveStrength = if (isBloomPass) 2.5f else 1.7f,
+                emissiveStrength = if (isBloomPass) 2.55f else 1.75f,
                 metalness = 0.1f, roughness = 0.2f, patternType = 4, alpha = alpha
             )
+            // Secondary crisp inner shockwave ring trailing behind outer wave
+            if (t < 0.78f) {
+                val innerT = (t / 0.78f).coerceIn(0f, 1f)
+                val innerR = radius * 0.68f
+                val innerAlpha = (1f - innerT) * (if (isBloomPass) 0.78f else 0.62f)
+                val innerCol = floatArrayOf(
+                    (swColor[i][0] * 0.6f + 0.4f).coerceAtMost(1f),
+                    (swColor[i][1] * 0.6f + 0.4f).coerceAtMost(1f),
+                    (swColor[i][2] * 0.6f + 0.4f).coerceAtMost(1f)
+                )
+                drawMesh(
+                    mesh = meshes.ring,
+                    tx = swX[i], ty = swY[i], tz = swZ[i],
+                    rx = 90f, ry = 0f, rz = -t * 110f,
+                    sx = innerR, sy = innerR, sz = 0.16f * (1f - innerT * 0.4f),
+                    vp = vp,
+                    baseColor = innerCol,
+                    secondaryColor = innerCol,
+                    emissiveColor = innerCol,
+                    emissiveStrength = if (isBloomPass) 2.95f else 2.15f,
+                    metalness = 0.15f, roughness = 0.12f, patternType = 4, alpha = innerAlpha
+                )
+            }
         }
 
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -819,7 +865,8 @@ class ArenaRenderer3D(
         dtSec: Float,
         particleScale: Float,
         updatePhysics: Boolean = true,
-        hdrEncodeScale: Float = 1f
+        hdrEncodeScale: Float = 1f,
+        sparkStreakEnabled: Boolean = true
     ) {
         if (currentStageId != stage.id) {
             currentStageId = stage.id
@@ -854,7 +901,7 @@ class ArenaRenderer3D(
                 if (px[i] > 9.5f) px[i] = -9.5f
             }
 
-            val base = instCount * 8
+            val base = instCount * instanceStrideFloats
             instanceData[base] = px[i]
             instanceData[base + 1] = py[i]
             instanceData[base + 2] = pz[i]
@@ -872,6 +919,8 @@ class ArenaRenderer3D(
                 instanceData[base + 6] = c[2]
             }
             instanceData[base + 7] = if (isShatter) 0.78f else 0.62f
+            instanceData[base + 8] = 0f
+            instanceData[base + 9] = 0f
             instCount++
         }
 
@@ -885,7 +934,7 @@ class ArenaRenderer3D(
                 svy[i] -= 0.006f
             }
             val alpha = (sLife[i] / sMaxLife[i]).coerceIn(0f, 1f)
-            val base = instCount * 8
+            val base = instCount * instanceStrideFloats
             instanceData[base] = sx[i]
             instanceData[base + 1] = sy[i]
             instanceData[base + 2] = sz[i]
@@ -894,6 +943,13 @@ class ArenaRenderer3D(
             instanceData[base + 5] = sColor[i][1]
             instanceData[base + 6] = sColor[i][2]
             instanceData[base + 7] = alpha
+            if (sparkStreakEnabled && sIsStreak[i]) {
+                instanceData[base + 8] = svx[i] * camRightX + svy[i] * camRightY + svz[i] * camRightZ
+                instanceData[base + 9] = svx[i] * camUpX + svy[i] * camUpY + svz[i] * camUpZ
+            } else {
+                instanceData[base + 8] = 0f
+                instanceData[base + 9] = 0f
+            }
             instCount++
         }
 
@@ -910,13 +966,14 @@ class ArenaRenderer3D(
         GLES30.glUniform3f(particleShader.uCamUpLoc, camUpX, camUpY, camUpZ)
         GLES30.glUniform1f(particleShader.uHdrEncodeScaleLoc, hdrEncodeScale)
 
+        val floatCount = instCount * instanceStrideFloats
         instanceBuf.clear()
-        instanceBuf.put(instanceData, 0, instCount * 8)
+        instanceBuf.put(instanceData, 0, floatCount)
         instanceBuf.position(0)
 
         GLES30.glBindVertexArray(particleVao)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
-        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, instCount * 8 * 4, instanceBuf)
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, floatCount * 4, instanceBuf)
         GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES, 0, 6, instCount)
 
         GLES30.glBindVertexArray(0)

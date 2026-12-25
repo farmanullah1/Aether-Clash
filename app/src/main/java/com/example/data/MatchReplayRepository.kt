@@ -48,6 +48,19 @@ class MatchReplayRepository(private val context: Context) {
         file.exists() && file.delete()
     }
 
+    suspend fun toggleFavorite(replayId: String): Boolean? = withContext(Dispatchers.IO) {
+        val safeId = sanitizeId(replayId)
+        val file = File(replayDir, "$safeId$REPLAY_EXT")
+        if (!file.isFile) return@withContext null
+        runCatching {
+            val tape = MatchReplayTape.decode(file.readText(Charsets.UTF_8)) ?: return@withContext null
+            val nextFav = !tape.metadata.isFavorite
+            val updated = tape.copy(metadata = tape.metadata.copy(isFavorite = nextFav))
+            file.writeText(updated.encode(), Charsets.UTF_8)
+            nextFav
+        }.getOrNull()
+    }
+
     private fun pruneOverflow() {
         val files = replayDir.listFiles { f -> f.isFile && f.name.endsWith(REPLAY_EXT) } ?: return
         if (files.size <= MAX_REPLAYS) return

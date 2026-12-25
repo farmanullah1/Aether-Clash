@@ -83,6 +83,7 @@ import com.example.ui.components.TouchLayoutEditorOverlay
 import com.example.ui.components.VsClashBannerOverlay
 import com.example.ui.screens.CharacterSelectScreen
 import com.example.ui.screens.CloudHubScreen
+import com.example.ui.screens.TournamentBracketScreen
 import com.example.ui.screens.CombatHudOverlay
 import com.example.ui.screens.CustomizeStudioScreen
 import com.example.ui.screens.MainMenuScreen
@@ -225,6 +226,26 @@ private fun AetherClashRoot(
     val arcadeProgress by gameVm.arcadeProgress.collectAsStateWithLifecycle()
     val survivalProgress by gameVm.survivalProgress.collectAsStateWithLifecycle()
     val clearedTrials by gameVm.clearedComboTrials.collectAsStateWithLifecycle()
+    val fighterMasteryXp by gameVm.fighterMasteryXp.collectAsStateWithLifecycle()
+    val lastMasteryXpAwarded by gameVm.lastMasteryXpAwarded.collectAsStateWithLifecycle()
+    val tutorialCompleted by gameVm.tutorialCompleted.collectAsStateWithLifecycle()
+    val unlockedCodexEndings by gameVm.unlockedCodexEndings.collectAsStateWithLifecycle()
+    val towerStars by gameVm.towerStars.collectAsStateWithLifecycle()
+    val isSpectatorMode by gameVm.isSpectatorMode.collectAsStateWithLifecycle()
+    val aiRivalStyle by gameVm.aiRivalStyle.collectAsStateWithLifecycle()
+    val p1AiRivalStyle by gameVm.p1AiRivalStyle.collectAsStateWithLifecycle()
+    val dailyTowerBounty by gameVm.dailyTowerBounty.collectAsStateWithLifecycle()
+    val dailyTowerBountyClaimedDate by gameVm.dailyTowerBountyClaimedDate.collectAsStateWithLifecycle()
+    val loadoutPresets by gameVm.loadoutPresets.collectAsStateWithLifecycle()
+    val enforceMasteryLocks by gameVm.enforceMasteryLocks.collectAsStateWithLifecycle()
+    val towerBestTimes by gameVm.towerBestTimes.collectAsStateWithLifecycle()
+    val drillBestStreaks by gameVm.drillBestStreaks.collectAsStateWithLifecycle()
+    val replayBookmarks by gameVm.replayBookmarks.collectAsStateWithLifecycle()
+    val weeklyQuestRaw by gameVm.weeklyQuestRaw.collectAsStateWithLifecycle()
+    val favoriteStageIds by gameVm.favoriteStageIds.collectAsStateWithLifecycle()
+    val lastMatchPersonalBests by gameVm.lastMatchPersonalBests.collectAsStateWithLifecycle()
+    val activeTowerFloor by gameVm.activeTowerFloor.collectAsStateWithLifecycle()
+    val lastTowerStarsEarned by gameVm.lastTowerStarsEarned.collectAsStateWithLifecycle()
     val p1 by gameVm.selectedP1.collectAsStateWithLifecycle()
     val p2 by gameVm.selectedP2.collectAsStateWithLifecycle()
     val stage by gameVm.selectedStage.collectAsStateWithLifecycle()
@@ -256,6 +277,9 @@ private fun AetherClashRoot(
     val lastMatchReplaySaved by gameVm.lastMatchReplaySaved.collectAsStateWithLifecycle()
     val showTouchEditor by gameVm.showTouchEditor.collectAsStateWithLifecycle()
     val customization by gameVm.customization.collectAsStateWithLifecycle()
+    val tournamentBracket by gameVm.tournamentBracket.collectAsStateWithLifecycle()
+    val tournamentCrowns by gameVm.tournamentCrowns.collectAsStateWithLifecycle()
+    val milestones by gameVm.milestones.collectAsStateWithLifecycle()
 
     var turntableFighter by remember { mutableStateOf(p1) }
     var customizePreviewFighter by remember { mutableStateOf(p1) }
@@ -409,12 +433,18 @@ private fun AetherClashRoot(
         route != ScreenRoute.SETTINGS &&
         route != ScreenRoute.REPLAY_THEATER &&
         route != ScreenRoute.CLOUD_HUB &&
+        route != ScreenRoute.TOURNAMENT_BRACKET &&
+        route != ScreenRoute.CHALLENGE_TOWER &&
+        route != ScreenRoute.CAREER_HUB &&
         !showLaunchSplash &&
         !(route == ScreenRoute.MAIN_MENU && settings.menuCinematicBackdrop && pendingVsClash == null)
 
     val needsGlNow = !showLaunchSplash &&
         route != ScreenRoute.REPLAY_THEATER &&
-        route != ScreenRoute.CLOUD_HUB && (
+        route != ScreenRoute.CLOUD_HUB &&
+        route != ScreenRoute.TOURNAMENT_BRACKET &&
+        route != ScreenRoute.CHALLENGE_TOWER &&
+        route != ScreenRoute.CAREER_HUB && (
             pendingVsClash != null ||
                 route != ScreenRoute.MAIN_MENU ||
                 !settings.menuCinematicBackdrop
@@ -594,6 +624,41 @@ private fun AetherClashRoot(
                         onOpenCustomize = {
                             customizePreviewFighter = p1
                             gameVm.openCustomizeStudio()
+                        },
+                        tournamentCrowns = tournamentCrowns,
+                        activeTournamentRoundLabel = if (tournamentBracket.isActive) tournamentBracket.currentRound.label else null,
+                        onContinueTournament = { gameVm.openTournamentBracket() },
+                        tutorialCompleted = tutorialCompleted,
+                        onCompleteTutorial = { gameVm.markTutorialCompleted() },
+                        towerStarsCount = com.example.model.ChallengeTowerCatalog.totalStars(towerStars),
+                        onOpenChallengeTower = { gameVm.openChallengeTower() },
+                        onOpenCareerHub = { gameVm.openCareerHub() },
+                        onQuickMatch = {
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            val (f1, f2, stg) = gameVm.prepareQuickMatch()
+                            launchVsClash(f1, f2, stg, GameMode.VERSUS, 0) {
+                                gameVm.startMatch()
+                            }
+                        },
+                        dailyBountyFloorNumber = dailyTowerBounty.floorSpec.floor,
+                        dailyBountyClaimed = dailyTowerBountyClaimedDate == com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis()),
+                        onOpenDailyBounty = {
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            val floorSpec = dailyTowerBounty.floorSpec
+                            val opp = FighterCatalog.byId(floorSpec.opponentId)
+                            val stg = StageCatalog.byId(floorSpec.stageId)
+                            launchVsClash(p1, opp, stg, GameMode.CHALLENGE_TOWER, 0) {
+                                gameVm.startTowerFloor(floorSpec)
+                            }
+                        },
+                        loadoutPresets = loadoutPresets,
+                        onApplyLoadoutPreset = { preset -> gameVm.applyLoadoutPreset(preset, p1.id) },
+                        unclaimedWeeklyQuestsCount = remember(weeklyQuestRaw) {
+                            val wk = com.example.model.WeeklyQuestCatalog.utcWeekKeyFromEpochMillis(System.currentTimeMillis())
+                            val state = com.example.model.WeeklyQuestState.decode(weeklyQuestRaw, wk)
+                            com.example.model.computeWeeklyXpTotals(wk, state).second
                         }
                     )
                 }
@@ -604,9 +669,11 @@ private fun AetherClashRoot(
                         p2 = p2,
                         difficulty = settings.difficulty,
                         isP2Human = isP2Human,
+                        isSpectatorMode = isSpectatorMode,
                         records = fighterRecords,
                         survivalPerFighterBest = survivalProgress.perFighterBest,
                         clearedTrials = clearedTrials,
+                        fighterMasteryXp = fighterMasteryXp,
                         customPortraits = customPortraits,
                         previewAction = turntablePreviewAction,
                         scoutingState = scoutingState,
@@ -614,6 +681,15 @@ private fun AetherClashRoot(
                         onSelectP2 = { gameVm.selectP2Fighter(it) },
                         onSwapFighters = { gameVm.swapFighters() },
                         onToggleP2Human = { gameVm.setP2Human(it) },
+                        onToggleSpectatorMode = { gameVm.setSpectatorMode(it) },
+                        aiRivalStyle = aiRivalStyle,
+                        onSelectAiRivalStyle = { gameVm.setAiRivalStyle(it) },
+                        p1AiRivalStyle = p1AiRivalStyle,
+                        onSelectP1AiRivalStyle = { gameVm.setP1AiRivalStyle(it) },
+                        loadoutPresets = loadoutPresets,
+                        onApplyLoadoutPreset = { gameVm.applyLoadoutPreset(it, p1.id) },
+                        onGenerateChallengeCode = { gameVm.generateMatchupChallengeCode() },
+                        onImportChallengeCode = { gameVm.applyMatchupChallengeCode(it) },
                         onChangeDifficulty = { gameVm.updateDifficulty(it) },
                         onTurntableFocus = { turntableFighter = it },
                         onRequestScouting = {
@@ -651,6 +727,14 @@ private fun AetherClashRoot(
                                     launchVsClash(p1, foe, stg, GameMode.SURVIVAL, 0, wave = 1) {
                                         gameVm.proceedFromCharacterSelect()
                                     }
+                                }
+                                GameMode.TOURNAMENT -> {
+                                    coachVm.clearScouting()
+                                    gameVm.proceedFromCharacterSelect()
+                                }
+                                GameMode.CHALLENGE_TOWER -> {
+                                    coachVm.clearScouting()
+                                    gameVm.openChallengeTower()
                                 }
                                 GameMode.VERSUS, GameMode.TRAINING -> {
                                     gameVm.proceedFromCharacterSelect()
@@ -706,7 +790,11 @@ private fun AetherClashRoot(
                         onBack = {
                             coachVm.clearScouting()
                             gameVm.navigateTo(ScreenRoute.CHARACTER_SELECT)
-                        }
+                        },
+                        favoriteStageIds = favoriteStageIds,
+                        onToggleFavoriteStage = { id -> gameVm.toggleFavoriteStage(id) },
+                        stageHazardsEnabled = settings.stageHazardsEnabled,
+                        onToggleStageHazards = { enabled -> gameVm.toggleStageHazards(enabled) }
                     )
                 }
                 ScreenRoute.COMBAT -> {
@@ -723,7 +811,8 @@ private fun AetherClashRoot(
                         projectedTexts = floatingTexts,
                         floatingClockMs = floatingClockMs,
                         clearedTrials = clearedTrials,
-                        customRuleset = customization.matchRuleset
+                        customRuleset = customization.matchRuleset,
+                        tournamentRoundLabel = if (gameMode == GameMode.TOURNAMENT) tournamentBracket.currentRound.label else null
                     )
                 }
                 ScreenRoute.POST_MATCH -> {
@@ -775,6 +864,21 @@ private fun AetherClashRoot(
                                             gameVm.advanceArcadeOrRematch()
                                         }
                                     }
+                                    GameMode.TOURNAMENT -> {
+                                        gameVm.openTournamentBracket()
+                                    }
+                                    GameMode.CHALLENGE_TOWER -> {
+                                        val nextFloor = if (tel.p1Won && activeTowerFloor.floor < com.example.model.ChallengeTowerCatalog.floors.size) {
+                                            com.example.model.ChallengeTowerCatalog.floors[activeTowerFloor.floor]
+                                        } else {
+                                            activeTowerFloor
+                                        }
+                                        val opp = FighterCatalog.byId(nextFloor.opponentId)
+                                        val stg = StageCatalog.byId(nextFloor.stageId)
+                                        launchVsClash(p1, opp, stg, GameMode.CHALLENGE_TOWER, 0) {
+                                            gameVm.startTowerFloor(nextFloor)
+                                        }
+                                    }
                                     GameMode.VERSUS, GameMode.TRAINING -> {
                                         launchVsClash(
                                             f1 = p1,
@@ -805,7 +909,27 @@ private fun AetherClashRoot(
                                 gameVm.navigateTo(ScreenRoute.MAIN_MENU)
                             },
                             replaySaved = lastMatchReplaySaved,
-                            onSaveReplay = { grade -> gameVm.saveLastMatchReplay(grade) }
+                            onSaveReplay = { grade -> gameVm.saveLastMatchReplay(grade) },
+                            onViewBracket = { gameVm.openTournamentBracket() },
+                            playerCallsign = customization.playerCallsign,
+                            playerTitleLabel = customization.titleId.displayLabel,
+                            tournamentCrowns = tournamentCrowns,
+                            p1MasteryXp = fighterMasteryXp[tel.p1FighterId] ?: 0,
+                            masteryXpAwarded = lastMasteryXpAwarded,
+                            activeTowerFloorNumber = activeTowerFloor.floor,
+                            lastTowerStarsEarned = lastTowerStarsEarned,
+                            onOpenTower = { gameVm.openChallengeTower() },
+                            isDailyTowerBounty = activeTowerFloor.floor == dailyTowerBounty.floorSpec.floor,
+                            onRetryTowerBounty = {
+                                coachVm.prepareForRematch()
+                                val bountyFloor = dailyTowerBounty.floorSpec
+                                val opp = FighterCatalog.byId(bountyFloor.opponentId)
+                                val stg = StageCatalog.byId(bountyFloor.stageId)
+                                launchVsClash(p1, opp, stg, GameMode.CHALLENGE_TOWER, 0) {
+                                    gameVm.startTowerFloor(bountyFloor)
+                                }
+                            },
+                            personalBests = lastMatchPersonalBests
                         )
                     }
                 }
@@ -858,6 +982,8 @@ private fun AetherClashRoot(
                         replays = savedReplays,
                         onWatchReplay = { replayId -> gameVm.startReplayPlayback(replayId) },
                         onDeleteReplay = { replayId -> gameVm.deleteReplay(replayId) },
+                        onToggleFavorite = { replayId -> gameVm.toggleReplayFavorite(replayId) },
+                        replayBookmarks = replayBookmarks,
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
@@ -865,7 +991,11 @@ private fun AetherClashRoot(
                     CloudHubScreen(
                         localSnapshot = gameVm.buildLocalCloudSnapshot(),
                         onApplyMerged = { merged -> gameVm.applyMergedCloudSnapshot(merged) },
-                        onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
+                        onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) },
+                        milestones = milestones,
+                        tournamentCrowns = tournamentCrowns,
+                        towerBestTimes = towerBestTimes,
+                        drillBestStreaks = drillBestStreaks
                     )
                 }
                 ScreenRoute.CUSTOMIZE_STUDIO -> {
@@ -877,6 +1007,78 @@ private fun AetherClashRoot(
                         onPreviewSfx = { gameVm.playCustomizationSampleSfx() },
                         onPreviewVoice = { gameVm.previewAnnouncerVoice() },
                         onOpenCloudHub = { gameVm.openCloudHub() },
+                        peakMasteryLevel = com.example.model.MasteryRewardCatalog.totalMasterySummary(fighterMasteryXp).highestLevel,
+                        enforceMasteryLocks = enforceMasteryLocks,
+                        onToggleEnforceMasteryLocks = { gameVm.setEnforceMasteryLocks(it) },
+                        loadoutPresets = loadoutPresets,
+                        onSaveLoadoutPreset = { label -> gameVm.saveCurrentLoadoutPreset(label, customizePreviewFighter.id) },
+                        onApplyLoadoutPreset = { preset -> gameVm.applyLoadoutPreset(preset, customizePreviewFighter.id) },
+                        onDeleteLoadoutPreset = { id -> gameVm.deleteLoadoutPreset(id) },
+                        onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
+                    )
+                }
+                ScreenRoute.TOURNAMENT_BRACKET -> {
+                    TournamentBracketScreen(
+                        bracket = tournamentBracket,
+                        tournamentCrowns = tournamentCrowns,
+                        customPortraits = customPortraits,
+                        onFightNext = {
+                            val next = gameVm.prepareCurrentTournamentMatch() ?: return@TournamentBracketScreen
+                            val (f1, f2, stg) = next
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            launchVsClash(f1, f2, stg, GameMode.TOURNAMENT, 0) {
+                                gameVm.startMatch()
+                            }
+                        },
+                        onNewBracket = {
+                            gameVm.startTournament(p1.id)
+                        },
+                        onToggleBestOfFinal = { enabled ->
+                            gameVm.setTournamentBestOfFinal(enabled)
+                        },
+                        onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
+                    )
+                }
+                ScreenRoute.CHALLENGE_TOWER -> {
+                    com.example.ui.screens.ChallengeTowerScreen(
+                        selectedFighter = p1,
+                        towerStars = towerStars,
+                        customPortraits = customPortraits,
+                        onStartFloor = { floorSpec ->
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            val opp = FighterCatalog.byId(floorSpec.opponentId)
+                            val stg = StageCatalog.byId(floorSpec.stageId)
+                            launchVsClash(p1, opp, stg, GameMode.CHALLENGE_TOWER, 0) {
+                                gameVm.startTowerFloor(floorSpec)
+                            }
+                        },
+                        onSelectFighter = { gameVm.selectP1Fighter(it) },
+                        dailyBounty = dailyTowerBounty,
+                        dailyBountyClaimed = dailyTowerBountyClaimedDate == com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis()),
+                        towerBestTimes = towerBestTimes,
+                        onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
+                    )
+                }
+                ScreenRoute.CAREER_HUB -> {
+                    com.example.ui.screens.CareerHubScreen(
+                        fighterRecords = fighterRecords,
+                        headToHeadRecords = headToHeadRecords,
+                        fighterMasteryXp = fighterMasteryXp,
+                        unlockedCodexEndings = unlockedCodexEndings,
+                        towerStars = towerStars,
+                        tournamentCrowns = tournamentCrowns,
+                        clearedTrialsCount = clearedTrials.size,
+                        survivalBestStreak = survivalProgress.bestStreak,
+                        customPortraits = customPortraits,
+                        playerCallsign = customization.playerCallsign,
+                        weeklyQuestRaw = weeklyQuestRaw,
+                        onClaimWeeklyQuest = { spec -> gameVm.claimWeeklyQuest(spec, p1.id) },
+                        towerBestTimes = towerBestTimes,
+                        drillBestStreaks = drillBestStreaks,
+                        onClaimAllWeeklyQuests = { gameVm.claimAllWeeklyQuests(p1.id) },
+                        onOpenCustomize = { gameVm.navigateTo(ScreenRoute.CUSTOMIZE_STUDIO) },
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
@@ -955,6 +1157,8 @@ private fun AetherClashRoot(
                         isP2Human = req.isP2Human,
                         survivalDifficulty = req.survivalDifficulty,
                         survivalTierEscalated = req.survivalTierEscalated,
+                        headToHead = headToHeadRecords[PlayerPrefsRepository.headToHeadKey(req.p1.id, req.p2.id)],
+                        tournamentRoundLabel = if (req.gameMode == GameMode.TOURNAMENT) tournamentBracket.currentRound.label else null,
                         onFinished = {
                             if (pendingVsClash?.id == req.id) {
                                 pendingVsClash = null
@@ -1003,7 +1207,8 @@ private fun CombatRouteOverlay(
     projectedTexts: List<TimedFloatingText>,
     floatingClockMs: Long,
     clearedTrials: Set<String>,
-    customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD
+    customRuleset: CustomMatchRuleset = CustomMatchRuleset.STANDARD,
+    tournamentRoundLabel: String? = null
 ) {
     val snapshot by gameVm.combatSnapshot.collectAsStateWithLifecycle()
     val replayPaused by gameVm.replayPaused.collectAsStateWithLifecycle()
@@ -1011,6 +1216,8 @@ private fun CombatRouteOverlay(
     val replayFrameIndex by gameVm.replayFrameIndex.collectAsStateWithLifecycle()
     val replayTotalFrames by gameVm.replayTotalFrames.collectAsStateWithLifecycle()
     val replayRoundCount by gameVm.replayRoundCount.collectAsStateWithLifecycle()
+    val drillBestStreaks by gameVm.drillBestStreaks.collectAsStateWithLifecycle()
+    val replayBookmarks by gameVm.replayBookmarks.collectAsStateWithLifecycle()
     snapshot?.let { snap ->
         CombatHudOverlay(
             snapshot = snap,
@@ -1038,14 +1245,18 @@ private fun CombatRouteOverlay(
             onTrainingPresetChange = { preset -> gameVm.setTrainingDummyPreset(preset) },
             onToggleHitboxes = { enabled -> gameVm.toggleTrainingHitboxes(enabled) },
             onCycleComboTrial = { gameVm.cycleComboTrial() },
+            onSelectComboTrial = { idx -> gameVm.selectComboTrial(idx) },
             onResetTraining = { gameVm.resetTrainingLab() },
             onToggleTrainingRecord = { gameVm.toggleTrainingRecord() },
             onToggleTrainingPlayback = { gameVm.toggleTrainingPlayback() },
             onSelectTrainingSlot = { slot -> gameVm.selectTrainingSlot(slot) },
             onToggleTrainingRandomPlayback = { gameVm.toggleTrainingRandomPlayback() },
+            onClearTrainingSlot = { gameVm.clearTrainingSlot() },
+            tournamentRoundLabel = tournamentRoundLabel,
             clearedTrials = clearedTrials,
             onVisualStyleChange = { style -> gameVm.updateVisualStyle(style) },
             onTogglePause = { gameVm.togglePause() },
+            onToggleSpectatorSpeed = { gameVm.toggleSpectatorSpeed() },
             onOpenSettings = { gameVm.openSettingsFromPause() },
             onOpenTouchEditor = { gameVm.openTouchEditor() },
             onRestart = {
@@ -1066,7 +1277,15 @@ private fun CombatRouteOverlay(
             onReplaySelectSpeed = { speed -> gameVm.setReplaySpeed(speed) },
             onReplayJumpRound = { roundIdx -> gameVm.jumpReplayRound(roundIdx) },
             onExitReplay = { gameVm.exitReplayPlayback() },
-            customRuleset = customRuleset
+            customRuleset = customRuleset,
+            drillBestStreaks = drillBestStreaks,
+            replayBookmarks = replayBookmarks[gameVm.activeReplayId()].orEmpty(),
+            onToggleReplayBookmark = { gameVm.toggleCurrentReplayBookmark() },
+            onReplaySeekFrame = { frame -> gameVm.seekReplayToFrame(frame) },
+            onResetDrillScorecard = { gameVm.resetCurrentDrillScorecard() },
+            onResetAllDrillBestStreaks = { gameVm.resetAllDrillBestStreaks() },
+            onSwapFighter = { gameVm.openCharacterSelectFromPause() },
+            onSwapStage = { gameVm.openStageSelectFromPause() }
         )
     }
 }

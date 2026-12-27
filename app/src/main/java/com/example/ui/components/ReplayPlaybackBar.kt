@@ -58,7 +58,10 @@ fun ReplayPlaybackBar(
     modifier: Modifier = Modifier,
     bookmarkFrames: List<Int> = emptyList(),
     onToggleBookmark: () -> Unit = {},
-    onJumpBookmark: (Int) -> Unit = {}
+    onJumpBookmark: (Int) -> Unit = {},
+    highlightReelActive: Boolean = false,
+    onToggleHighlightReel: () -> Unit = {},
+    onJumpNextBookmark: () -> Unit = {}
 ) {
     Surface(
         color = ObsidianSurface.copy(alpha = 0.94f),
@@ -154,6 +157,22 @@ fun ReplayPlaybackBar(
                     active = kotlin.math.abs(bmFrame - currentFrame) <= 15,
                     tag = "replay_jump_bookmark_$idx",
                     onClick = { onJumpBookmark(bmFrame) }
+                )
+            }
+            if (bookmarkFrames.isNotEmpty()) {
+                ReplayChipButton(
+                    label = if (highlightReelActive) "REEL ON" else "REEL",
+                    accent = EmeraldGuard,
+                    active = highlightReelActive,
+                    tag = "replay_highlight_reel_toggle",
+                    onClick = onToggleHighlightReel
+                )
+                ReplayChipButton(
+                    label = "NEXT ★",
+                    accent = AetherCyan,
+                    active = false,
+                    tag = "replay_next_bookmark_button",
+                    onClick = onJumpNextBookmark
                 )
             }
             Text(

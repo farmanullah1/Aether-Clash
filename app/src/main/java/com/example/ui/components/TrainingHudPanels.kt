@@ -55,8 +55,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +68,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.model.CombatFrameDataCatalog
 import com.example.model.ComboTrialState
 import com.example.model.FighterSpec
@@ -104,7 +110,10 @@ fun TrainingHudBar(
     isRandomPlayback: Boolean = false,
     onSelectSlot: (Int) -> Unit = {},
     onToggleRandomPlayback: () -> Unit = {},
-    onClearSlot: () -> Unit = {}
+    onClearSlot: () -> Unit = {},
+    dummyRegenEnabled: Boolean = true,
+    onToggleDummyRegen: (Boolean) -> Unit = {},
+    onRefillMeters: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
@@ -112,8 +121,8 @@ fun TrainingHudBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            color = SolarGold.copy(alpha = 0.18f),
-            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.8f)),
+            color = SolarGold.copy(alpha = 0.14f),
+            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.60f)),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -140,8 +149,46 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = AetherCyan.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
+            color = EmeraldGuard.copy(alpha = 0.14f),
+            border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.60f)),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("training_refill_meter_button")
+                .clickable(onClick = onRefillMeters)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                Text(
+                    text = "MAX METER",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = EmeraldGuard,
+                    maxLines = 1
+                )
+            }
+        }
+        Surface(
+            color = if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.18f) else ObsidianSurface.copy(alpha = 0.80f),
+            border = BorderStroke(0.5.dp, if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.42f)),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("training_regen_toggle_button")
+                .clickable { onToggleDummyRegen(!dummyRegenEnabled) }
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                Text(
+                    text = if (dummyRegenEnabled) "REGEN ON" else "REGEN OFF",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = if (dummyRegenEnabled) AetherCyan else TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+        Surface(
+            color = AetherCyan.copy(alpha = 0.14f),
+            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.56f)),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -179,11 +226,11 @@ fun TrainingHudBar(
             Surface(
                 color = if (selected) SolarGold.copy(alpha = 0.24f) else ObsidianElevated.copy(alpha = 0.85f),
                 border = BorderStroke(
-                    width = if (selected) 1.5.dp else 1.dp,
+                    width = if (selected) 0.75.dp else 0.5.dp,
                     color = when {
-                        selected -> SolarGold
-                        filled -> AetherCyan.copy(alpha = 0.65f)
-                        else -> ObsidianOutline
+                        selected -> SolarGold.copy(alpha = 0.80f)
+                        filled -> AetherCyan.copy(alpha = 0.55f)
+                        else -> ObsidianOutline.copy(alpha = 0.42f)
                     }
                 ),
                 shape = RoundedCornerShape(6.dp),
@@ -369,8 +416,8 @@ fun TrainingHudBar(
             val progressFrac = (recordElapsedFrames / totalCap).coerceIn(0f, 1f)
             val secs = (if (isRecording) recordElapsedFrames else recordedFrames) / 60f
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, if (isRecording) CrimsonStrike.copy(alpha = 0.7f) else AetherCyan.copy(alpha = 0.55f)),
+                color = ObsidianSurface.copy(alpha = 0.78f),
+                border = BorderStroke(0.5.dp, if (isRecording) CrimsonStrike.copy(alpha = 0.62f) else AetherCyan.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.testTag("training_recorder_timeline")
             ) {
@@ -401,8 +448,8 @@ fun TrainingHudBar(
                 }
             }
             Surface(
-                color = ObsidianElevated.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.5f)),
+                color = ObsidianElevated.copy(alpha = 0.78f),
+                border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -420,8 +467,8 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, ObsidianOutline),
+            color = ObsidianSurface.copy(alpha = 0.78f),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(8.dp)
         ) {
             Row(
@@ -455,8 +502,8 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = if (showHitboxes) EmeraldGuard.copy(alpha = 0.25f) else ObsidianElevated.copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, if (showHitboxes) EmeraldGuard else ObsidianOutline),
+            color = if (showHitboxes) EmeraldGuard.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.78f),
+            border = BorderStroke(0.5.dp, if (showHitboxes) EmeraldGuard.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -478,8 +525,8 @@ fun TrainingHudBar(
         TrainingDummyPreset.entries.forEach { preset ->
             val selected = preset == activePreset
             Surface(
-                color = if (selected) AetherCyan.copy(alpha = 0.25f) else ObsidianElevated.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, if (selected) AetherCyan else ObsidianOutline),
+                color = if (selected) AetherCyan.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.78f),
+                border = BorderStroke(0.5.dp, if (selected) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -509,8 +556,8 @@ fun TrainingInputHistoryTape(
 ) {
     if (entries.isEmpty()) return
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.82f),
-        border = BorderStroke(1.dp, ObsidianOutline),
+        color = ObsidianSurface.copy(alpha = 0.72f),
+        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
@@ -562,8 +609,8 @@ fun TrainingComboTrialCard(
     val previouslyMastered = trialState.trial.id in clearedTrialIds
     val borderCol = if (justCleared || previouslyMastered) EmeraldGuard else SolarGold.copy(alpha = 0.75f)
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.88f),
-        border = BorderStroke(1.2.dp, borderCol),
+        color = ObsidianSurface.copy(alpha = 0.80f),
+        border = BorderStroke(0.5.dp, borderCol.copy(alpha = 0.72f)),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
     ) {
@@ -682,8 +729,8 @@ fun FrameDataSideSheet(
     val activeFighter = if (showOpponent && opponentFighter != null) opponentFighter else fighter
 
     Surface(
-        color = ObsidianSurface,
-        border = BorderStroke(1.5.dp, SolarGold.copy(alpha = 0.7f)),
+        color = ObsidianSurface.copy(alpha = 0.94f),
+        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.50f)),
         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
         modifier = Modifier
             .fillMaxHeight()
@@ -727,6 +774,101 @@ fun FrameDataSideSheet(
                         .testTag("frame_data_close_button")
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = "Close frame data", tint = Color.White)
+                }
+            }
+            val trainingBannerRes = remember { BundledArtCatalog.trainingLabBannerRes() }
+            val previewPainter = if (LocalInspectionMode.current) painterResource(id = trainingBannerRes) else null
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 6.dp)
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .testTag("frame_data_training_banner")
+            ) {
+                AsyncImage(
+                    model = trainingBannerRes,
+                    contentDescription = "Training Lab frame data banner",
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to ObsidianVoid.copy(alpha = 0.86f),
+                                0.55f to ObsidianVoid.copy(alpha = 0.35f),
+                                1.0f to ObsidianVoid.copy(alpha = 0.82f)
+                            )
+                        )
+                )
+                Text(
+                    text = "TRAINING LAB • ${activeFighter.style.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.9.sp
+                    ),
+                    color = AetherCyan,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+            val summaryEntries = remember(activeFighter.id) { CombatFrameDataCatalog.entriesFor(activeFighter) }
+            val fastestMove = remember(summaryEntries) {
+                summaryEntries.filter { it.action.startupFrames > 0 }.minByOrNull { it.action.startupFrames }
+            }
+            val safeCount = remember(summaryEntries) { summaryEntries.count { (it.onBlockAdvantage ?: -99) >= -2 } }
+            val plusCount = remember(summaryEntries) { summaryEntries.count { (it.onBlockAdvantage ?: -99) > 0 } }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("frame_data_quick_summary_row"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                fastestMove?.let { m ->
+                    Surface(
+                        color = AetherCyan.copy(alpha = 0.14f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "FASTEST: ${m.title} (${m.action.startupFrames}f)",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = AetherCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = EmeraldGuard.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = "SAFE: $safeCount MOVES",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = EmeraldGuard,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    color = SolarGold.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = "PLUS: $plusCount",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = SolarGold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
             if (opponentFighter != null) {
@@ -837,8 +979,8 @@ fun FrameDataSideSheet(
                 }
                 entries.forEach { entry ->
                     Surface(
-                        color = ObsidianElevated,
-                        border = BorderStroke(1.dp, ObsidianOutline),
+                        color = ObsidianElevated.copy(alpha = 0.80f),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {

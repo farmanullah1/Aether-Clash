@@ -48,6 +48,18 @@ class MatchReplayRepository(private val context: Context) {
         file.exists() && file.delete()
     }
 
+    suspend fun deleteNonFavoriteReplays(): Int = withContext(Dispatchers.IO) {
+        val files = replayDir.listFiles { f -> f.isFile && f.name.endsWith(REPLAY_EXT) } ?: return@withContext 0
+        var removed = 0
+        for (file in files) {
+            val isFav = runCatching { MatchReplayTape.decode(file.readText(Charsets.UTF_8))?.metadata?.isFavorite == true }.getOrDefault(false)
+            if (!isFav && file.delete()) {
+                removed++
+            }
+        }
+        removed
+    }
+
     suspend fun toggleFavorite(replayId: String): Boolean? = withContext(Dispatchers.IO) {
         val safeId = sanitizeId(replayId)
         val file = File(replayDir, "$safeId$REPLAY_EXT")

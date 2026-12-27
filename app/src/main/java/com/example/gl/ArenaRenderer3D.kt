@@ -77,6 +77,83 @@ class ArenaRenderer3D(
     private val crColor = Array(maxCracks) { floatArrayOf(1f, 0.45f, 0.1f) }
     private var crCursor = 0
 
+    // Reusable per-frame scratch buffers to avoid GC allocations during combat
+    private val scratchCrackBase = floatArrayOf(0.05f, 0.04f, 0.04f)
+    private val scratchInnerCol = FloatArray(3)
+    private val scratchSlate = floatArrayOf(0.14f, 0.16f, 0.24f)
+    private val scratchDarkTower = floatArrayOf(0.08f, 0.10f, 0.16f)
+    private val scratchSteel = floatArrayOf(0.32f, 0.34f, 0.38f)
+    private val scratchRopeGray = floatArrayOf(0.45f, 0.45f, 0.48f)
+    private val scratchCrowdDark = floatArrayOf(0.05f, 0.04f, 0.06f)
+    private val scratchToriiRed = floatArrayOf(0.72f, 0.16f, 0.14f)
+    private val scratchToriiTop = floatArrayOf(0.76f, 0.18f, 0.14f)
+    private val scratchToriiBeam = floatArrayOf(0.18f, 0.16f, 0.18f)
+    private val scratchStoneDark = floatArrayOf(0.24f, 0.26f, 0.28f)
+    private val scratchLanternWarm = floatArrayOf(1.0f, 0.72f, 0.28f)
+    private val scratchCyberWall = floatArrayOf(0.08f, 0.06f, 0.14f)
+    private val scratchCarBody = floatArrayOf(0.18f, 0.20f, 0.28f)
+    private val scratchSandstone = floatArrayOf(0.66f, 0.50f, 0.34f)
+    private val scratchDuneRock = floatArrayOf(0.62f, 0.46f, 0.30f)
+    private val scratchGoldRune = floatArrayOf(1.0f, 0.80f, 0.24f)
+    private val scratchIceBlue = floatArrayOf(0.56f, 0.84f, 0.96f)
+    private val scratchGlacierPale = floatArrayOf(0.72f, 0.90f, 1.0f)
+    private val scratchRadarSteel = floatArrayOf(0.35f, 0.42f, 0.48f)
+    private val scratchMagmaCore = floatArrayOf(1.0f, 0.28f, 0.03f)
+    private val scratchMagmaGold = floatArrayOf(1.0f, 0.68f, 0.12f)
+    private val scratchMagmaEmis = floatArrayOf(1.0f, 0.34f, 0.04f)
+    private val scratchObsidian = floatArrayOf(0.14f, 0.11f, 0.11f)
+    private val scratchDojoWood = floatArrayOf(0.46f, 0.22f, 0.14f)
+    private val scratchCloudWarm = floatArrayOf(0.98f, 0.86f, 0.82f)
+    private val scratchSunHalo = floatArrayOf(1.0f, 0.78f, 0.48f)
+    private val scratchFactoryMetal = floatArrayOf(0.22f, 0.23f, 0.26f)
+    private val scratchCrateAmber = floatArrayOf(0.68f, 0.48f, 0.12f)
+    private val scratchHazardYellow = floatArrayOf(0.95f, 0.74f, 0.12f)
+    private val scratchJungleStone = floatArrayOf(0.24f, 0.30f, 0.24f)
+    private val scratchBark = floatArrayOf(0.24f, 0.17f, 0.12f)
+    private val scratchFoliage = floatArrayOf(0.14f, 0.46f, 0.20f)
+    private val scratchJadeGlow = floatArrayOf(0.24f, 0.96f, 0.62f)
+    private val scratchPlanetBlue = floatArrayOf(0.10f, 0.42f, 0.86f)
+    private val scratchPlanetLand = floatArrayOf(0.22f, 0.78f, 0.45f)
+    private val scratchPlanetRim = floatArrayOf(0.18f, 0.74f, 1.0f)
+    private val scratchStationHull = floatArrayOf(0.32f, 0.40f, 0.52f)
+    private val scratchStationStrut = floatArrayOf(0.45f, 0.50f, 0.58f)
+    private val scratchSolarPanel = floatArrayOf(0.10f, 0.22f, 0.48f)
+    private val scratchThroneDark = floatArrayOf(0.08f, 0.06f, 0.14f)
+    private val scratchVoidShard = floatArrayOf(0.14f, 0.10f, 0.24f)
+    private val scratchBeaconRed = floatArrayOf(1.0f, 0.18f, 0.22f)
+    private val scratchCyanNeon = floatArrayOf(0.10f, 0.86f, 1.0f)
+    private val scratchBlueNeon = floatArrayOf(0.22f, 0.56f, 1.0f)
+    private val scratchCrimsonNeon = floatArrayOf(1.0f, 0.18f, 0.34f)
+    private val scratchMagentaNeon = floatArrayOf(0.92f, 0.20f, 0.82f)
+    private val scratchWetConcrete = floatArrayOf(0.09f, 0.10f, 0.14f)
+    private val scratchRuinedTower = floatArrayOf(0.05f, 0.06f, 0.10f)
+    private val scratchLaneMark = floatArrayOf(0.24f, 0.28f, 0.34f)
+
+    private val rooftopTowers = floatArrayOf(-9f, -6f, -3.2f, 0.4f, 4.2f, 7.8f, 10.5f)
+    private val fightClubPosts = floatArrayOf(-7.2f, -3.6f, 0f, 3.6f, 7.2f)
+    private val fightClubRopes = floatArrayOf(1.1f, 2.2f, 3.3f)
+    private val desertHeights = floatArrayOf(3.8f, 2.4f, 4.4f, 1.9f, 3.4f)
+    private val desertXs = floatArrayOf(-6.8f, -3.5f, 0f, 3.8f, 7.0f)
+    private val forgePillars = floatArrayOf(-6.4f, -2.6f, 2.6f, 6.4f)
+    private val pairEdgesWide = floatArrayOf(-6.6f, 6.6f)
+    private val pairEdgesTemple = floatArrayOf(-3.2f, 3.2f)
+    private val pairEdgesDojo = floatArrayOf(-6.2f, 6.2f)
+    private val pairEdgesFactory = floatArrayOf(-4.5f, 4.5f)
+    private val pairEdgesSpace = floatArrayOf(-6.8f, 6.8f)
+    private val ruinedCurbXs = floatArrayOf(-7.4f, -4.6f, -1.6f, 1.8f, 4.9f, 7.6f)
+    private val ruinedColXs = floatArrayOf(-6.2f, -2.9f, 3.2f, 6.4f)
+    private val ruinedColTilts = floatArrayOf(-24f, 18f, -19f, 26f)
+    private val ruinedColHs = floatArrayOf(2.8f, 2.2f, 2.6f, 3.1f)
+    private val ruinedTowerXs = floatArrayOf(-10.8f, -8.2f, -5.4f, -2.7f, 0.1f, 3.0f, 5.8f, 8.5f, 11.2f)
+    private val ruinedTowerHs = floatArrayOf(7.2f, 6.0f, 4.9f, 7.8f, 4.3f, 8.2f, 5.1f, 6.9f, 7.6f)
+    private val ruinedTowerTilts = floatArrayOf(4f, 8f, -11f, 5f, -6f, -8f, 12f, -5f, -4f)
+    private val ruinedShaftXs = floatArrayOf(-4.8f, -1.2f, 2.2f, 5.4f)
+    private val ruinedShadowXs = floatArrayOf(-8.6f, -5.6f, -2.8f, 0.2f, 3.1f, 6.0f, 8.8f)
+    private val ruinedShadowHs = floatArrayOf(6.2f, 4.8f, 7.6f, 4.2f, 8.0f, 5.2f, 6.8f)
+    private val ruinedShadowTilts = floatArrayOf(7f, -11f, 4f, -6f, -8f, 12f, -5f)
+    private val ruinedShadowPair = floatArrayOf(-4.8f, 4.8f)
+    private val rooftopShadowTowers = floatArrayOf(-6f, -3.2f, 0.4f, 4.2f)
+
     // Single pre-allocated instanced buffer: 10 floats per instance (x, y, z, scale, r, g, b, alpha, dirX, dirY)
     private val instanceStrideFloats = 10
     private val maxTotalParticles = maxAmbient + sparkCount
@@ -309,22 +386,26 @@ class ArenaRenderer3D(
         }
     }
 
+    fun setShadowEnabled(enabled: Boolean) {
+        pbrShader.use()
+        GLES30.glUniform1f(pbrShader.uShadowEnabledLoc, if (enabled) 1.0f else 0.0f)
+    }
+
     fun drawStageShadowCasters(stage: StageSpec, lightVp: FloatArray, timeSec: Float) {
         when (stage.themeType) {
             StageThemeType.NEON_ROOFTOP -> {
-                val towers = floatArrayOf(-6f, -3.2f, 0.4f, 4.2f)
-                for (i in towers.indices) {
+                for (i in rooftopShadowTowers.indices) {
                     val h = 4.5f + (i % 3) * 2.4f
-                    drawShadowMesh(meshes.box, towers[i], h * 0.5f - 1.5f, -7.8f - (i % 2) * 2.2f, 0f, 0f, 0f, 1.9f, h, 1.8f, lightVp)
+                    drawShadowMesh(meshes.box, rooftopShadowTowers[i], h * 0.5f - 1.5f, -7.8f - (i % 2) * 2.2f, 0f, 0f, 0f, 1.9f, h, 1.8f, lightVp)
                 }
             }
             StageThemeType.FIGHT_CLUB -> {
-                for (x in floatArrayOf(-7.2f, -3.6f, 0f, 3.6f, 7.2f)) {
+                for (x in fightClubPosts) {
                     drawShadowMesh(meshes.cylinder, x, 1.8f, -4.4f, 0f, 0f, 0f, 0.16f, 3.6f, 0.16f, lightVp)
                 }
             }
             StageThemeType.ANCIENT_TEMPLE -> {
-                for (side in floatArrayOf(-3.2f, 3.2f)) {
+                for (side in pairEdgesTemple) {
                     drawShadowMesh(meshes.cylinder, side, 2.2f, -4.8f, 0f, 0f, 0f, 0.42f, 4.4f, 0.42f, lightVp)
                 }
                 drawShadowMesh(meshes.box, 0f, 4.2f, -4.8f, 0f, 0f, 0f, 8.6f, 0.42f, 0.55f, lightVp)
@@ -335,10 +416,8 @@ class ArenaRenderer3D(
                 }
             }
             StageThemeType.DESERT_RUINS -> {
-                val heights = floatArrayOf(3.8f, 2.4f, 4.4f, 1.9f, 3.4f)
-                val xs = floatArrayOf(-6.8f, -3.5f, 0f, 3.8f, 7.0f)
-                for (i in xs.indices) {
-                    drawShadowMesh(meshes.cylinder, xs[i], heights[i] * 0.5f, -5.0f - (i % 2) * 1.2f, 0f, 0f, (i - 2) * 3f, 0.72f, heights[i], 0.72f, lightVp)
+                for (i in desertXs.indices) {
+                    drawShadowMesh(meshes.cylinder, desertXs[i], desertHeights[i] * 0.5f, -5.0f - (i % 2) * 1.2f, 0f, 0f, (i - 2) * 3f, 0.72f, desertHeights[i], 0.72f, lightVp)
                 }
             }
             StageThemeType.ARCTIC_BASE -> {
@@ -348,12 +427,12 @@ class ArenaRenderer3D(
                 }
             }
             StageThemeType.VOLCANIC_FORGE -> {
-                for (x in floatArrayOf(-6.4f, -2.6f, 2.6f, 6.4f)) {
+                for (x in forgePillars) {
                     drawShadowMesh(meshes.box, x, 2.2f, -5.2f, 0f, 12f, 0f, 1.1f, 4.8f, 1.1f, lightVp)
                 }
             }
             StageThemeType.SKY_DOJO -> {
-                for (x in floatArrayOf(-6.2f, 6.2f)) {
+                for (x in pairEdgesDojo) {
                     drawShadowMesh(meshes.cylinder, x, 1.2f, -4.2f, 0f, 0f, 0f, 0.26f, 2.4f, 0.26f, lightVp)
                 }
             }
@@ -373,7 +452,7 @@ class ArenaRenderer3D(
                 }
             }
             StageThemeType.SPACE_STATION -> {
-                for (x in floatArrayOf(-6.8f, 6.8f)) {
+                for (x in pairEdgesSpace) {
                     drawShadowMesh(meshes.box, x, 2.4f, -4.6f, 0f, 0f, if (x < 0) 14f else -14f, 0.48f, 5.2f, 0.48f, lightVp)
                 }
             }
@@ -381,13 +460,10 @@ class ArenaRenderer3D(
                 drawShadowMesh(meshes.box, 0f, 1.6f, -5.8f, 0f, 0f, 0f, 2.2f, 3.4f, 1.2f, lightVp)
             }
             StageThemeType.RUINED_SECTOR -> {
-                val xs = floatArrayOf(-8.6f, -5.6f, -2.8f, 0.2f, 3.1f, 6.0f, 8.8f)
-                val hs = floatArrayOf(6.2f, 4.8f, 7.6f, 4.2f, 8.0f, 5.2f, 6.8f)
-                val tilts = floatArrayOf(7f, -11f, 4f, -6f, -8f, 12f, -5f)
-                for (i in xs.indices) {
-                    drawShadowMesh(meshes.box, xs[i], hs[i] * 0.5f - 0.6f, -6.8f - (i % 2) * 1.9f, 0f, (i - 3) * 4f, tilts[i], 2.1f, hs[i], 1.9f, lightVp)
+                for (i in ruinedShadowXs.indices) {
+                    drawShadowMesh(meshes.box, ruinedShadowXs[i], ruinedShadowHs[i] * 0.5f - 0.6f, -6.8f - (i % 2) * 1.9f, 0f, (i - 3) * 4f, ruinedShadowTilts[i], 2.1f, ruinedShadowHs[i], 1.9f, lightVp)
                 }
-                for (side in floatArrayOf(-4.8f, 4.8f)) {
+                for (side in ruinedShadowPair) {
                     drawShadowMesh(meshes.cylinder, side, 1.35f, -4.6f, 0f, 0f, if (side < 0) -18f else 22f, 0.36f, 2.9f, 0.36f, lightVp)
                 }
             }
@@ -469,7 +545,7 @@ class ArenaRenderer3D(
                     rx = 0f, ry = crRot[i], rz = 0f,
                     sx = s, sy = 1f, sz = s,
                     vp = vp,
-                    baseColor = floatArrayOf(0.05f, 0.04f, 0.04f),
+                    baseColor = scratchCrackBase,
                     secondaryColor = crColor[i],
                     emissiveColor = crColor[i],
                     emissiveStrength = 1.45f * alpha * emberGlow,
@@ -502,20 +578,18 @@ class ArenaRenderer3D(
                 val innerT = (t / 0.78f).coerceIn(0f, 1f)
                 val innerR = radius * 0.68f
                 val innerAlpha = (1f - innerT) * (if (isBloomPass) 0.78f else 0.62f)
-                val innerCol = floatArrayOf(
-                    (swColor[i][0] * 0.6f + 0.4f).coerceAtMost(1f),
-                    (swColor[i][1] * 0.6f + 0.4f).coerceAtMost(1f),
-                    (swColor[i][2] * 0.6f + 0.4f).coerceAtMost(1f)
-                )
+                scratchInnerCol[0] = (swColor[i][0] * 0.6f + 0.4f).coerceAtMost(1f)
+                scratchInnerCol[1] = (swColor[i][1] * 0.6f + 0.4f).coerceAtMost(1f)
+                scratchInnerCol[2] = (swColor[i][2] * 0.6f + 0.4f).coerceAtMost(1f)
                 drawMesh(
                     mesh = meshes.ring,
                     tx = swX[i], ty = swY[i], tz = swZ[i],
                     rx = 90f, ry = 0f, rz = -t * 110f,
                     sx = innerR, sy = innerR, sz = 0.16f * (1f - innerT * 0.4f),
                     vp = vp,
-                    baseColor = innerCol,
-                    secondaryColor = innerCol,
-                    emissiveColor = innerCol,
+                    baseColor = scratchInnerCol,
+                    secondaryColor = scratchInnerCol,
+                    emissiveColor = scratchInnerCol,
                     emissiveStrength = if (isBloomPass) 2.95f else 2.15f,
                     metalness = 0.15f, roughness = 0.12f, patternType = 4, alpha = innerAlpha
                 )
@@ -527,52 +601,115 @@ class ArenaRenderer3D(
     }
 
     private fun drawNeonRooftop(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Helipad dual concentric ring + pulsing H bars
         drawMesh(meshes.ring, 0f, 0.03f, 0f, 90f, 0f, 0f, 3.8f, 3.8f, 0.25f, vp,
             stage.floorGridRgb, stage.floorGridRgb, stage.floorGridRgb, 0.9f, 0.4f, 0.2f, 4, 1f)
-        for (edgeSide in floatArrayOf(-6.6f, 6.6f)) {
+        val padPulse = 0.72f + 0.28f * sin(timeSec * 2.6f)
+        drawMesh(meshes.ring, 0f, 0.025f, 0f, 90f, 0f, 0f, 2.2f, 2.2f, 0.12f, vp,
+            stage.rimLightRgb, stage.rimLightRgb, stage.rimLightRgb, 0.55f * padPulse, 0.3f, 0.2f, 4, 0.85f)
+        // Perimeter corner landing pylons + HVAC roof boxes
+        for (edgeSide in pairEdgesWide) {
             drawMesh(meshes.cylinder, edgeSide, 1.35f, -3.1f, 0f, 0f, 0f, 0.14f, 2.7f, 0.14f, vp,
-                floatArrayOf(0.14f, 0.16f, 0.24f), stage.floorGridRgb, stage.floorGridRgb, 0.95f, 0.85f, 0.2f, 4, 1f)
+                scratchSlate, stage.floorGridRgb, stage.floorGridRgb, 0.95f, 0.85f, 0.2f, 4, 1f)
+            val beaconBlink = if (sin(timeSec * 5.2f + edgeSide) > 0.25f) 1.85f else 0.32f
+            drawMesh(meshes.sphere, edgeSide, 2.78f, -3.1f, 0f, 0f, 0f, 0.16f, 0.16f, 0.16f, vp,
+                scratchBeaconRed, scratchBeaconRed, scratchBeaconRed, beaconBlink, 0.2f, 0.2f, 4, 1f)
+            drawMesh(meshes.box, edgeSide * 0.78f, 0.42f, -4.4f, 0f, 0f, 0f, 1.35f, 0.82f, 0.92f, vp,
+                scratchFactoryMetal, scratchSteel, stage.floorGridRgb, 0.08f, 0.78f, 0.34f, 3, 1f)
         }
-        val towers = floatArrayOf(-9f, -6f, -3.2f, 0.4f, 4.2f, 7.8f, 10.5f)
-        for (i in towers.indices) {
+        // Alternating runway beacon studs along back edge
+        for (i in -3..3) {
+            val seq = 0.55f + 0.45f * sin(timeSec * 6f - i * 0.8f)
+            drawMesh(meshes.sphere, i * 1.8f, 0.08f, -3.0f, 0f, 0f, 0f, 0.09f, 0.09f, 0.09f, vp,
+                stage.floorGridRgb, stage.floorGridRgb, stage.floorGridRgb, 1.45f * seq, 0.2f, 0.2f, 4, 1f)
+        }
+        // Layered skyline towers, radio spires, and holographic billboards
+        for (i in rooftopTowers.indices) {
+            val tx = rooftopTowers[i]
+            val tz = -7.8f - (i % 2) * 2.2f
             val h = 4.5f + (i % 3) * 2.4f
-            drawMesh(meshes.box, towers[i], h * 0.5f - 1.5f, -7.8f - (i % 2) * 2.2f, 0f, 0f, 0f,
-                1.9f, h, 1.8f, vp, floatArrayOf(0.08f, 0.10f, 0.16f), stage.floorGridRgb,
+            drawMesh(meshes.box, tx, h * 0.5f - 1.5f, tz, 0f, 0f, 0f,
+                1.9f, h, 1.8f, vp, scratchDarkTower, stage.floorGridRgb,
                 stage.floorGridRgb, 0.18f, 0.7f, 0.3f, 3, 1f)
+            // Rooftop spire + blinking aviation warning light
+            if (i % 2 == 1) {
+                drawMesh(meshes.cylinder, tx, h - 0.5f, tz, 0f, 0f, 0f, 0.06f, 2.2f, 0.06f, vp,
+                    scratchSteel, scratchSteel, scratchSteel, 0.1f, 0.9f, 0.25f, 3, 1f)
+                val spireBlink = if (sin(timeSec * 3.8f + i * 2f) > 0.3f) 1.9f else 0.25f
+                drawMesh(meshes.sphere, tx, h + 0.62f, tz, 0f, 0f, 0f, 0.12f, 0.12f, 0.12f, vp,
+                    scratchBeaconRed, scratchBeaconRed, scratchBeaconRed, spireBlink, 0.2f, 0.2f, 4, 1f)
+            }
             val pulse = 0.7f + 0.35f * sin(timeSec * 3f + i)
             val holoColor = if (i % 2 == 0) stage.floorGridRgb else stage.rimLightRgb
-            drawMesh(meshes.box, towers[i], 2.8f + (i % 2) * 1.1f, -6.7f - (i % 2) * 2.2f, 0f, 0f, 0f,
+            drawMesh(meshes.box, tx, 2.8f + (i % 2) * 1.1f, tz + 1.1f, 0f, 0f, 0f,
                 1.3f, 0.7f, 0.12f, vp, holoColor, holoColor, holoColor, pulse * 1.4f, 0.2f, 0.2f, 4, 0.9f)
         }
     }
 
     private fun drawFightClub(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        for (x in floatArrayOf(-7.2f, -3.6f, 0f, 3.6f, 7.2f)) {
+        // Steel cage uprights with glowing corner turnbuckle pads
+        for (i in fightClubPosts.indices) {
+            val x = fightClubPosts[i]
             drawMesh(meshes.cylinder, x, 1.8f, -4.4f, 0f, 0f, 0f, 0.16f, 3.6f, 0.16f, vp,
-                floatArrayOf(0.32f, 0.34f, 0.38f), stage.rimLightRgb, stage.rimLightRgb, 0.1f, 0.9f, 0.25f, 3, 1f)
+                scratchSteel, stage.rimLightRgb, stage.rimLightRgb, 0.1f, 0.9f, 0.25f, 3, 1f)
+            if (i == 0 || i == fightClubPosts.lastIndex) {
+                for (y in fightClubRopes) {
+                    drawMesh(meshes.box, x, y, -4.24f, 0f, 0f, 0f, 0.32f, 0.28f, 0.22f, vp,
+                        scratchToriiRed, stage.rimLightRgb, scratchToriiRed, 0.18f, 0.2f, 0.65f, 0, 1f)
+                }
+            }
         }
-        for (y in floatArrayOf(1.1f, 2.2f, 3.3f)) {
+        // Horizontal tension cables
+        for (y in fightClubRopes) {
             drawMesh(meshes.box, 0f, y, -4.4f, 0f, 0f, 0f, 14.6f, 0.08f, 0.08f, vp,
-                floatArrayOf(0.45f, 0.45f, 0.48f), stage.rimLightRgb, stage.rimLightRgb, 0.05f, 0.85f, 0.3f, 3, 1f)
+                scratchRopeGray, stage.rimLightRgb, stage.rimLightRgb, 0.05f, 0.85f, 0.3f, 3, 1f)
         }
+        // Floor perimeter hazard strip framing the fighting ring
+        drawMesh(meshes.box, 0f, 0.015f, -3.55f, 0f, 0f, 0f, 13.8f, 0.02f, 0.14f, vp,
+            scratchHazardYellow, stage.rimLightRgb, scratchHazardYellow, 0.14f, 0.3f, 0.55f, 0, 0.9f)
+        // Animated cheering crowd silhouettes in two staggered tiers
         for (i in -6..6) {
             val bob = abs(sin(timeSec * 4.2f + i * 1.3f)) * 0.22f
             drawMesh(meshes.limb, i * 1.15f, 0.95f + bob, -6.2f - (abs(i) % 2) * 0.7f, 0f, 0f, 0f,
-                0.55f, 1.5f, 0.4f, vp, floatArrayOf(0.05f, 0.04f, 0.06f), stage.rimLightRgb, stage.rimLightRgb, 0.04f, 0.1f, 0.8f, 0, 1f)
+                0.55f, 1.5f, 0.4f, vp, scratchCrowdDark, stage.rimLightRgb, stage.rimLightRgb, 0.04f, 0.1f, 0.8f, 0, 1f)
         }
+        // Overhead industrial lighting truss & dual chain hangers
         drawMesh(meshes.box, 0f, 4.8f, -1.2f, 0f, 0f, 0f, 8.5f, 0.16f, 0.8f, vp,
             stage.keyLightRgb, stage.keyLightRgb, stage.keyLightRgb, 1.8f, 0.5f, 0.2f, 4, 1f)
+        for (side in pairEdgesTemple) {
+            drawMesh(meshes.cylinder, side, 6.2f, -1.2f, 0f, 0f, 0f, 0.07f, 2.8f, 0.07f, vp,
+                scratchSteel, scratchSteel, scratchSteel, 0.08f, 0.92f, 0.28f, 3, 1f)
+        }
     }
 
     private fun drawAncientTemple(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        for (side in floatArrayOf(-3.2f, 3.2f)) {
+        // Stepped stone sanctuary base plinths + torii pillars
+        for (side in pairEdgesTemple) {
+            drawMesh(meshes.box, side, 0.28f, -4.8f, 0f, 0f, 0f, 1.25f, 0.56f, 1.25f, vp,
+                scratchStoneDark, stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.1f, 0.85f, 1, 1f)
             drawMesh(meshes.cylinder, side, 2.2f, -4.8f, 0f, 0f, 0f, 0.42f, 4.4f, 0.42f, vp,
-                floatArrayOf(0.72f, 0.16f, 0.14f), stage.floorGridRgb, stage.rimLightRgb, 0.08f, 0.1f, 0.65f, 1, 1f)
+                scratchToriiRed, stage.floorGridRgb, stage.rimLightRgb, 0.08f, 0.1f, 0.65f, 1, 1f)
+            // Hanging swaying shrine lantern under the crossbeam
+            val sway = sin(timeSec * 1.6f + side) * 4f
+            drawMesh(meshes.cylinder, side * 0.62f, 2.85f, -4.35f, 0f, 0f, sway, 0.22f, 0.46f, 0.22f, vp,
+                scratchLanternWarm, stage.keyLightRgb, scratchLanternWarm, 1.25f + 0.2f * sin(timeSec * 4.5f + side), 0.1f, 0.4f, 4, 0.96f)
         }
+        // Main torii lintel + secondary tie beam + upturned end caps
         drawMesh(meshes.box, 0f, 4.2f, -4.8f, 0f, 0f, 0f, 8.6f, 0.42f, 0.55f, vp,
-            floatArrayOf(0.76f, 0.18f, 0.14f), stage.floorGridRgb, stage.rimLightRgb, 0.08f, 0.1f, 0.6f, 1, 1f)
+            scratchToriiTop, stage.floorGridRgb, stage.rimLightRgb, 0.08f, 0.1f, 0.6f, 1, 1f)
+        drawMesh(meshes.box, 0f, 4.52f, -4.8f, 0f, 0f, 0f, 9.2f, 0.18f, 0.72f, vp,
+            scratchToriiBeam, stage.floorGridRgb, stage.rimLightRgb, 0.06f, 0.2f, 0.68f, 0, 1f)
         drawMesh(meshes.box, 0f, 3.4f, -4.8f, 0f, 0f, 0f, 7.2f, 0.26f, 0.40f, vp,
-            floatArrayOf(0.18f, 0.16f, 0.18f), stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.2f, 0.7f, 0, 1f)
+            scratchToriiBeam, stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.2f, 0.7f, 0, 1f)
+        // Flanking stone braziers with flickering ember flame cores
+        for (side in pairEdgesDojo) {
+            drawMesh(meshes.cylinder, side, 0.58f, -4.2f, 0f, 0f, 0f, 0.48f, 1.16f, 0.48f, vp,
+                scratchStoneDark, stage.floorGridRgb, scratchLanternWarm, 0.08f, 0.12f, 0.84f, 1, 1f)
+            val flicker = 1.35f + 0.35f * sin(timeSec * 8.5f + side * 2f)
+            drawMesh(meshes.cone, side, 1.38f, -4.2f, 0f, timeSec * 25f, 0f, 0.32f, 0.58f, 0.32f, vp,
+                scratchMagmaGold, scratchMagmaCore, scratchMagmaEmis, flicker, 0f, 0.2f, 4, 0.92f)
+        }
+        // Subtle diagonal sanctuary sunbeams
         for (i in -1..1) {
             val sway = sin(timeSec * 0.5f + i) * 2f
             drawMesh(meshes.cylinder, i * 3.4f, 3.2f, -3.5f, 0f, 0f, -18f + sway, 1.1f, 7.5f, 1.1f, vp,
@@ -581,209 +718,322 @@ class ArenaRenderer3D(
     }
 
     private fun drawCyberStreet(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        for (i in -3..3) {
-            drawMesh(meshes.box, i * 2.8f, 2.6f, -6.5f, 0f, 0f, 0f, 2.2f, 5.4f, 1.8f, vp,
-                floatArrayOf(0.08f, 0.06f, 0.14f), stage.floorGridRgb, stage.rimLightRgb, 0.15f, 0.6f, 0.3f, 3, 1f)
-            drawMesh(meshes.box, i * 2.8f, 2.1f + abs(i % 2) * 0.8f, -5.5f, 0f, 0f, 0f, 1.4f, 0.45f, 0.12f, vp,
-                stage.rimLightRgb, stage.floorGridRgb, if (i % 2 == 0) stage.floorGridRgb else stage.rimLightRgb,
-                1.5f, 0.3f, 0.2f, 4, 1f)
+        // Wet asphalt lane divider reflectors
+        for (i in -4..4) {
+            val glowCol = if (i % 2 == 0) stage.floorGridRgb else stage.rimLightRgb
+            drawMesh(meshes.box, i * 2.0f, 0.015f, -0.35f, 0f, 0f, 0f, 0.72f, 0.02f, 0.10f, vp,
+                glowCol, glowCol, glowCol, 0.55f, 0.5f, 0.22f, 4, 0.9f)
         }
+        // Layered neon storefronts + vertical signboard strips
+        for (i in -3..3) {
+            val bx = i * 2.8f
+            val signColor = if (i % 2 == 0) stage.floorGridRgb else stage.rimLightRgb
+            drawMesh(meshes.box, bx, 2.6f, -6.5f, 0f, 0f, 0f, 2.2f, 5.4f, 1.8f, vp,
+                scratchCyberWall, stage.floorGridRgb, stage.rimLightRgb, 0.15f, 0.6f, 0.3f, 3, 1f)
+            drawMesh(meshes.box, bx, 2.1f + abs(i % 2) * 0.8f, -5.5f, 0f, 0f, 0f, 1.4f, 0.45f, 0.12f, vp,
+                stage.rimLightRgb, stage.floorGridRgb, signColor, 1.5f, 0.3f, 0.2f, 4, 1f)
+            // Vertical neon accent banner on alternating buildings
+            if (i % 2 != 0) {
+                val pulse = 0.8f + 0.3f * sin(timeSec * 4f + i)
+                drawMesh(meshes.box, bx + 0.95f, 2.9f, -5.35f, 0f, 0f, 0f, 0.26f, 2.2f, 0.10f, vp,
+                    signColor, signColor, signColor, 1.45f * pulse, 0.2f, 0.2f, 4, 0.95f)
+            }
+        }
+        // Overhead street gantry bar spanning the alley
+        drawMesh(meshes.box, 0f, 4.9f, -4.6f, 0f, 0f, 0f, 17.5f, 0.12f, 0.16f, vp,
+            scratchSteel, stage.floorGridRgb, stage.floorGridRgb, 0.35f, 0.86f, 0.28f, 3, 1f)
+        // Hovercars gliding in opposing elevated lanes
         for (lane in 0..1) {
             val speed = if (lane == 0) 5.5f else -7.2f
             val carX = (((timeSec * speed + lane * 8f) % 22f) + 22f) % 22f - 11f
             val carZ = -3.8f - lane * 1.1f
             val carY = 1.0f + lane * 0.7f + sin(timeSec * 4f + lane) * 0.08f
             drawMesh(meshes.box, carX, carY, carZ, 0f, 0f, 0f, 1.6f, 0.42f, 0.72f, vp,
-                floatArrayOf(0.18f, 0.20f, 0.28f), stage.rimLightRgb, stage.rimLightRgb, 0.6f, 0.88f, 0.2f, 3, 1f)
+                scratchCarBody, stage.rimLightRgb, stage.rimLightRgb, 0.6f, 0.88f, 0.2f, 3, 1f)
             drawMesh(meshes.sphere, carX + (if (speed > 0) 0.75f else -0.75f), carY, carZ, 0f, 0f, 0f,
                 0.24f, 0.16f, 0.55f, vp, stage.rimLightRgb, stage.rimLightRgb, stage.rimLightRgb, 1.8f, 0.2f, 0.2f, 4, 1f)
         }
     }
 
     private fun drawDesertRuins(stage: StageSpec, vp: FloatArray) {
-        val heights = floatArrayOf(3.8f, 2.4f, 4.4f, 1.9f, 3.4f)
-        val xs = floatArrayOf(-6.8f, -3.5f, 0f, 3.8f, 7.0f)
-        for (i in xs.indices) {
-            drawMesh(meshes.cylinder, xs[i], heights[i] * 0.5f, -5.0f - (i % 2) * 1.2f, 0f, 0f, (i - 2) * 3f,
-                0.72f, heights[i], 0.72f, vp, floatArrayOf(0.66f, 0.50f, 0.34f), stage.floorGridRgb,
+        // Ancient sandstone colonnade with stepped bases & broken capitals
+        for (i in desertXs.indices) {
+            val x = desertXs[i]
+            val h = desertHeights[i]
+            val z = -5.0f - (i % 2) * 1.2f
+            val tilt = (i - 2) * 3f
+            drawMesh(meshes.box, x, 0.2f, z, 0f, 0f, 0f, 1.2f, 0.4f, 1.2f, vp,
+                scratchDuneRock, stage.floorGridRgb, stage.rimLightRgb, 0.04f, 0.05f, 0.9f, 0, 1f)
+            drawMesh(meshes.cylinder, x, h * 0.5f, z, 0f, 0f, tilt,
+                0.72f, h, 0.72f, vp, scratchSandstone, stage.floorGridRgb,
                 stage.rimLightRgb, 0.05f, 0.05f, 0.88f, 0, 1f)
         }
+        // Central weathered sun obelisk with glowing gold apex rune
+        drawMesh(meshes.box, 0f, 2.2f, -8.2f, 0f, 18f, 0f, 0.95f, 4.4f, 0.95f, vp,
+            scratchSandstone, scratchGoldRune, scratchGoldRune, 0.10f, 0.12f, 0.82f, 1, 1f)
+        drawMesh(meshes.cone, 0f, 4.9f, -8.2f, 0f, 18f, 0f, 0.65f, 1.05f, 0.65f, vp,
+            scratchGoldRune, scratchGoldRune, scratchGoldRune, 1.05f, 0.75f, 0.22f, 4, 1f)
+        // Distant pyramids framing the horizon
         drawMesh(meshes.cone, -5.5f, 3.5f, -12f, 0f, 45f, 0f, 9f, 7f, 9f, vp,
-            floatArrayOf(0.62f, 0.46f, 0.30f), stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.05f, 0.9f, 0, 1f)
+            scratchDuneRock, stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.05f, 0.9f, 0, 1f)
+        drawMesh(meshes.cone, 7.2f, 2.4f, -13.5f, 0f, 32f, 0f, 6.4f, 4.8f, 6.4f, vp,
+            scratchSandstone, stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0.05f, 0.9f, 0, 1f)
     }
 
     private fun drawArcticBase(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Layered jagged glacier spires + pale snow ridge
         for (i in -3..3) {
             val h = 2.4f + abs(i % 2) * 1.8f
-            drawMesh(meshes.cone, i * 2.7f, h * 0.5f, -5.6f, 0f, i * 25f, 0f, 1.3f, h, 1.3f, vp,
-                floatArrayOf(0.56f, 0.84f, 0.96f), stage.rimLightRgb, stage.rimLightRgb, 0.22f, 0.65f, 0.14f, 3, 0.92f)
+            val x = i * 2.7f
+            drawMesh(meshes.cone, x, h * 0.5f, -5.6f, 0f, i * 25f, 0f, 1.3f, h, 1.3f, vp,
+                scratchIceBlue, stage.rimLightRgb, stage.rimLightRgb, 0.22f, 0.65f, 0.14f, 3, 0.92f)
+            drawMesh(meshes.cone, x + 0.95f, h * 0.28f, -4.6f, 0f, -i * 19f, 10f, 0.68f, h * 0.56f, 0.68f, vp,
+                scratchGlacierPale, stage.rimLightRgb, stage.rimLightRgb, 0.14f, 0.55f, 0.18f, 3, 0.88f)
         }
+        // Perimeter cryo bollards with cyan safety beacons
+        for (x in pairEdgesFactory) {
+            drawMesh(meshes.box, x, 0.36f, -3.7f, 0f, 0f, 0f, 0.42f, 0.72f, 0.32f, vp,
+                scratchRadarSteel, stage.rimLightRgb, stage.rimLightRgb, 0.22f, 0.82f, 0.3f, 3, 1f)
+            val pulse = 0.7f + 0.3f * sin(timeSec * 3.8f + x)
+            drawMesh(meshes.box, x, 0.66f, -3.52f, 0f, 0f, 0f, 0.32f, 0.12f, 0.08f, vp,
+                stage.rimLightRgb, stage.rimLightRgb, stage.rimLightRgb, 1.4f * pulse, 0.3f, 0.2f, 4, 1f)
+        }
+        // Rotating polar radar array + blinking mast beacon
         drawMesh(meshes.cylinder, 5.8f, 1.8f, -4.6f, 0f, 0f, 0f, 0.36f, 3.6f, 0.36f, vp,
-            floatArrayOf(0.35f, 0.42f, 0.48f), stage.rimLightRgb, stage.rimLightRgb, 0.2f, 0.85f, 0.3f, 3, 1f)
+            scratchRadarSteel, stage.rimLightRgb, stage.rimLightRgb, 0.2f, 0.85f, 0.3f, 3, 1f)
         drawMesh(meshes.box, 5.8f, 3.7f, -4.6f, 20f, timeSec * 45f, 0f, 1.6f, 0.55f, 0.18f, vp,
             stage.rimLightRgb, stage.floorGridRgb, stage.rimLightRgb, 0.9f, 0.8f, 0.2f, 3, 1f)
+        drawMesh(meshes.sphere, 5.8f, 4.18f, -4.6f, 0f, 0f, 0f, 0.14f, 0.14f, 0.14f, vp,
+            stage.rimLightRgb, stage.rimLightRgb, stage.rimLightRgb, 1.5f + 0.4f * sin(timeSec * 6f), 0.2f, 0.2f, 4, 1f)
     }
 
     private fun drawVolcanicForge(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        val lavaPulse = 1.6f + 0.35f * sin(timeSec * 3f)
+        // Molten magma river bed glowing below the arena ledge
         drawMesh(meshes.floorPlane, 0f, -0.35f, -4.5f, 0f, 0f, 0f, 26f, 1f, 14f, vp,
-            floatArrayOf(1.0f, 0.28f, 0.03f), floatArrayOf(1.0f, 0.68f, 0.12f),
-            floatArrayOf(1.0f, 0.34f, 0.04f), 1.6f + 0.3f * sin(timeSec * 3f), 0.1f, 0.3f, 4, 1f)
-        for (x in floatArrayOf(-6.4f, -2.6f, 2.6f, 6.4f)) {
+            scratchMagmaCore, scratchMagmaGold, scratchMagmaEmis, lavaPulse, 0.1f, 0.3f, 4, 1f)
+        // Basalt foundry pillars + glowing furnace ribs & hanging chains
+        for (i in forgePillars.indices) {
+            val x = forgePillars[i]
             drawMesh(meshes.box, x, 2.2f, -5.2f, 0f, 12f, 0f, 1.1f, 4.8f, 1.1f, vp,
-                floatArrayOf(0.14f, 0.11f, 0.11f), stage.floorGridRgb, stage.rimLightRgb, 0.3f, 0.3f, 0.7f, 4, 1f)
+                scratchObsidian, stage.floorGridRgb, stage.rimLightRgb, 0.3f, 0.3f, 0.7f, 4, 1f)
+            drawMesh(meshes.box, x, 1.4f + (i % 2) * 0.9f, -4.6f, 0f, 12f, 0f, 0.72f, 0.14f, 0.12f, vp,
+                scratchMagmaGold, scratchMagmaCore, scratchMagmaEmis, lavaPulse * 1.15f, 0.2f, 0.3f, 4, 1f)
+            if (i == 0 || i == forgePillars.lastIndex) {
+                drawMesh(meshes.cylinder, x * 0.76f, 4.4f, -4.0f, 0f, 0f, 0f, 0.08f, 4.2f, 0.08f, vp,
+                    scratchSteel, scratchMagmaEmis, scratchMagmaEmis, 0.28f, 0.88f, 0.35f, 3, 1f)
+            }
         }
+        // Central elevated obsidian forge anvil monolith
+        drawMesh(meshes.box, 0f, 0.55f, -4.6f, 0f, 0f, 0f, 2.4f, 1.1f, 1.2f, vp,
+            scratchObsidian, scratchMagmaCore, scratchMagmaEmis, 0.45f, 0.55f, 0.58f, 3, 1f)
+        drawMesh(meshes.ring, 0f, 2.2f, -6.2f, 12f, timeSec * 12f, 0f, 2.4f, 2.4f, 0.16f, vp,
+            scratchMagmaCore, scratchMagmaGold, scratchMagmaEmis, lavaPulse * 0.85f, 0.3f, 0.25f, 4, 0.9f)
     }
 
     private fun drawSkyDojo(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        for (x in floatArrayOf(-6.2f, 6.2f)) {
+        // Rising solar sanctuary halo resting behind drifting cloud banks
+        drawMesh(meshes.ring, 0f, 2.8f, -11.5f, 0f, 0f, timeSec * 4f, 4.2f, 4.2f, 0.12f, vp,
+            scratchSunHalo, stage.keyLightRgb, scratchSunHalo, 0.85f, 0.1f, 0.3f, 4, 0.72f)
+        // Twin wooden balustrade pillars with warm paper lanterns & crimson banners
+        for (x in pairEdgesDojo) {
             drawMesh(meshes.cylinder, x, 1.2f, -4.2f, 0f, 0f, 0f, 0.26f, 2.4f, 0.26f, vp,
-                floatArrayOf(0.46f, 0.22f, 0.14f), stage.floorGridRgb, stage.keyLightRgb, 0.1f, 0.1f, 0.65f, 1, 1f)
+                scratchDojoWood, stage.floorGridRgb, stage.keyLightRgb, 0.1f, 0.1f, 0.65f, 1, 1f)
+            val sway = sin(timeSec * 1.4f + x) * 3.5f
+            drawMesh(meshes.sphere, x, 2.58f, -4.2f, 0f, 0f, 0f, 0.30f, 0.36f, 0.30f, vp,
+                scratchLanternWarm, stage.keyLightRgb, scratchLanternWarm, 1.15f + 0.15f * sin(timeSec * 3f + x), 0.1f, 0.45f, 4, 0.95f)
+            drawMesh(meshes.box, x * 0.86f, 1.65f, -4.3f, 0f, 0f, sway, 0.42f, 1.45f, 0.05f, vp,
+                scratchToriiRed, scratchSunHalo, scratchToriiRed, 0.12f, 0.05f, 0.8f, 1, 0.94f)
         }
+        // Horizontal wooden railing connecting the terrace
+        drawMesh(meshes.box, 0f, 0.65f, -4.2f, 0f, 0f, 0f, 12.6f, 0.14f, 0.16f, vp,
+            scratchDojoWood, stage.keyLightRgb, stage.keyLightRgb, 0.06f, 0.1f, 0.72f, 1, 1f)
+        // Drifting layered cloud banks beneath the sky platform
         for (i in -4..4) {
             val cx = (((i * 3.5f + timeSec * 0.9f + 12f) % 24f) - 12f)
             drawMesh(meshes.sphere, cx, -1.3f - abs(i % 2) * 0.4f, -5.5f - (abs(i) % 3) * 1.4f, 0f, 0f, 0f,
-                3.4f, 0.9f, 2.2f, vp, floatArrayOf(0.98f, 0.86f, 0.82f), stage.keyLightRgb,
+                3.4f, 0.9f, 2.2f, vp, scratchCloudWarm, stage.keyLightRgb,
                 stage.keyLightRgb, 0.18f, 0f, 0.9f, 0, 0.86f)
         }
     }
 
     private fun drawIndustrialFactory(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Conveyor bed + hazard-yellow front trim bollards
         drawMesh(meshes.box, 0f, 0.35f, -4.3f, 0f, 0f, 0f, 16f, 0.5f, 1.4f, vp,
-            floatArrayOf(0.22f, 0.23f, 0.26f), stage.floorGridRgb, stage.floorGridRgb, 0.15f, 0.85f, 0.35f, 3, 1f)
+            scratchFactoryMetal, stage.floorGridRgb, stage.floorGridRgb, 0.15f, 0.85f, 0.35f, 3, 1f)
+        drawMesh(meshes.box, 0f, 0.16f, -3.55f, 0f, 0f, 0f, 16f, 0.10f, 0.12f, vp,
+            scratchHazardYellow, stage.floorGridRgb, scratchHazardYellow, 0.16f, 0.4f, 0.45f, 0, 1f)
         for (i in 0..4) {
             val crateX = (((timeSec * 2.2f + i * 3.4f) % 17f) - 8.5f)
             drawMesh(meshes.box, crateX, 0.92f, -4.3f, 0f, 0f, 0f, 0.85f, 0.75f, 0.85f, vp,
-                floatArrayOf(0.68f, 0.48f, 0.12f), stage.floorGridRgb, stage.floorGridRgb, 0.12f, 0.7f, 0.4f, 3, 1f)
+                scratchCrateAmber, stage.floorGridRgb, stage.floorGridRgb, 0.12f, 0.7f, 0.4f, 3, 1f)
         }
-        for (side in floatArrayOf(-4.5f, 4.5f)) {
+        // Dual counter-rotating turbine gears + overhead pressure pipe
+        drawMesh(meshes.cylinder, 0f, 4.7f, -6.0f, 0f, 0f, 90f, 0.28f, 16.5f, 0.28f, vp,
+            scratchSteel, stage.floorGridRgb, stage.rimLightRgb, 0.12f, 0.88f, 0.32f, 3, 1f)
+        for (side in pairEdgesFactory) {
             drawMesh(meshes.ring, side, 2.9f, -6.2f, 90f, 0f, timeSec * 38f * if (side > 0) 1f else -1f,
-                1.8f, 1.8f, 0.35f, vp, floatArrayOf(0.32f, 0.34f, 0.38f), stage.floorGridRgb,
+                1.8f, 1.8f, 0.35f, vp, scratchSteel, stage.floorGridRgb,
                 stage.rimLightRgb, 0.2f, 0.9f, 0.28f, 3, 1f)
+            val strobe = if (sin(timeSec * 7f + side) > 0.4f) 1.75f else 0.25f
+            drawMesh(meshes.sphere, side, 4.25f, -5.8f, 0f, 0f, 0f, 0.16f, 0.16f, 0.16f, vp,
+                scratchHazardYellow, scratchMagmaGold, scratchHazardYellow, strobe, 0.2f, 0.2f, 4, 1f)
         }
     }
 
     private fun drawJungleShrine(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Mossy stepped shrine dais + glowing jade monolith rune
+        drawMesh(meshes.box, 0f, 0.32f, -5.6f, 0f, 0f, 0f, 4.8f, 0.64f, 2.6f, vp,
+            scratchJungleStone, stage.floorGridRgb, stage.rimLightRgb, 0.12f, 0.08f, 0.86f, 1, 1f)
         drawMesh(meshes.box, 0f, 1.4f, -5.6f, 0f, 0f, 0f, 3.6f, 2.8f, 1.8f, vp,
-            floatArrayOf(0.24f, 0.30f, 0.24f), stage.floorGridRgb, stage.rimLightRgb, 0.18f, 0.1f, 0.82f, 1, 1f)
+            scratchJungleStone, stage.floorGridRgb, stage.rimLightRgb, 0.18f, 0.1f, 0.82f, 1, 1f)
+        val runePulse = 0.95f + 0.45f * sin(timeSec * 2.2f)
+        drawMesh(meshes.box, 0f, 1.75f, -4.64f, 0f, 0f, 0f, 0.45f, 1.45f, 0.12f, vp,
+            scratchJadeGlow, stage.floorGridRgb, scratchJadeGlow, 1.35f * runePulse, 0.25f, 0.2f, 4, 0.95f)
+        // Orbiting emerald spirit firefly orbs around the altar
+        for (i in 0 until 3) {
+            val ang = timeSec * 0.9f + i * 2.094f
+            drawMesh(meshes.sphere, cos(ang) * 2.15f, 2.0f + sin(timeSec * 2.1f + i) * 0.45f, -4.6f + sin(ang) * 0.55f,
+                0f, 0f, 0f, 0.12f, 0.12f, 0.12f, vp, scratchJadeGlow, scratchJadeGlow, scratchJadeGlow, 1.85f, 0.1f, 0.2f, 4, 1f)
+        }
+        // Swaying canopy trunks & layered foliage crowns
         for (i in -3..3) {
             if (i == 0) continue
             val sway = sin(timeSec * 1.4f + i) * 2.5f
             drawMesh(meshes.cylinder, i * 2.4f, 2.4f, -5.0f - abs(i) * 0.4f, 0f, 0f, sway,
-                0.42f, 5.2f, 0.42f, vp, floatArrayOf(0.24f, 0.17f, 0.12f), stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0f, 0.9f, 0, 1f)
+                0.42f, 5.2f, 0.42f, vp, scratchBark, stage.floorGridRgb, stage.rimLightRgb, 0.05f, 0f, 0.9f, 0, 1f)
             drawMesh(meshes.sphere, i * 2.4f, 4.9f, -5.0f - abs(i) * 0.4f, 0f, 0f, 0f,
-                2.5f, 1.6f, 2.2f, vp, floatArrayOf(0.14f, 0.46f, 0.20f), stage.floorGridRgb, stage.rimLightRgb, 0.15f, 0f, 0.8f, 1, 1f)
+                2.5f, 1.6f, 2.2f, vp, scratchFoliage, stage.floorGridRgb, stage.rimLightRgb, 0.15f, 0f, 0.8f, 1, 1f)
         }
     }
 
     private fun drawSpaceStation(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Rotating orbital planet + glowing atmospheric horizon rim
         drawMesh(meshes.sphere, 3.8f, 2.6f, -13.5f, 12f, timeSec * 6f, 0f,
-            8.2f, 8.2f, 8.2f, vp, floatArrayOf(0.10f, 0.42f, 0.86f), floatArrayOf(0.22f, 0.78f, 0.45f),
-            floatArrayOf(0.18f, 0.74f, 1.0f), 0.55f, 0.15f, 0.45f, 4, 1f)
+            8.2f, 8.2f, 8.2f, vp, scratchPlanetBlue, scratchPlanetLand,
+            scratchPlanetRim, 0.55f, 0.15f, 0.45f, 4, 1f)
+        // Concentric rotating station docking ring + inner cyan halo
         drawMesh(meshes.ring, 0f, 2.6f, -6.4f, 75f, timeSec * 14f, 0f,
-            4.8f, 4.8f, 0.18f, vp, floatArrayOf(0.32f, 0.40f, 0.52f), stage.floorGridRgb,
+            4.8f, 4.8f, 0.18f, vp, scratchStationHull, stage.floorGridRgb,
             stage.rimLightRgb, 0.55f, 0.88f, 0.24f, 3, 1f)
-        for (x in floatArrayOf(-6.8f, 6.8f)) {
+        drawMesh(meshes.ring, 0f, 2.6f, -6.3f, 75f, -timeSec * 22f, 0f,
+            3.1f, 3.1f, 0.08f, vp, stage.floorGridRgb, stage.rimLightRgb,
+            stage.floorGridRgb, 1.15f, 0.4f, 0.18f, 4, 0.82f)
+        // Cantilevered viewport struts + angled solar collector wings
+        for (x in pairEdgesSpace) {
             drawMesh(meshes.box, x, 2.4f, -4.6f, 0f, 0f, if (x < 0) 14f else -14f,
-                0.48f, 5.2f, 0.48f, vp, floatArrayOf(0.45f, 0.50f, 0.58f), stage.floorGridRgb,
+                0.48f, 5.2f, 0.48f, vp, scratchStationStrut, stage.floorGridRgb,
                 stage.rimLightRgb, 0.35f, 0.92f, 0.22f, 3, 1f)
+            drawMesh(meshes.box, x * 1.28f, 3.0f, -6.6f, 18f, if (x < 0) 16f else -16f, 0f,
+                3.0f, 0.12f, 1.4f, vp, scratchSolarPanel, stage.floorGridRgb,
+                stage.rimLightRgb, 0.28f, 0.88f, 0.18f, 3, 0.96f)
         }
+        // Subtle cyan floor airlock docking bar
+        drawMesh(meshes.box, 0f, 0.02f, -3.5f, 0f, 0f, 0f, 11.4f, 0.03f, 0.18f, vp,
+            stage.floorGridRgb, stage.floorGridRgb, stage.floorGridRgb, 0.95f, 0.5f, 0.2f, 4, 0.92f)
     }
 
     private fun drawFinalThrone(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        // Stepped obsidian dais + monolith throne backrest
+        drawMesh(meshes.box, 0f, 0.35f, -5.8f, 0f, 0f, 0f, 4.6f, 0.7f, 2.8f, vp,
+            scratchThroneDark, stage.rimLightRgb, stage.rimLightRgb, 0.25f, 0.82f, 0.24f, 3, 1f)
         drawMesh(meshes.box, 0f, 1.6f, -5.8f, 0f, 0f, 0f, 2.2f, 3.4f, 1.2f, vp,
-            floatArrayOf(0.08f, 0.06f, 0.14f), stage.rimLightRgb, stage.rimLightRgb, 0.55f, 0.85f, 0.18f, 3, 1f)
+            scratchThroneDark, stage.rimLightRgb, stage.rimLightRgb, 0.55f, 0.85f, 0.18f, 3, 1f)
+        // Counter-rotating astral halo rings framing the throne
         drawMesh(meshes.ring, 0f, 3.0f, -5.8f, 0f, timeSec * 36f, 25f, 2.4f, 2.4f, 0.25f, vp,
             stage.rimLightRgb, stage.floorGridRgb, stage.rimLightRgb, 1.6f, 0.4f, 0.2f, 4, 0.95f)
+        drawMesh(meshes.ring, 0f, 3.0f, -5.8f, 22f, -timeSec * 24f, -30f, 3.3f, 3.3f, 0.12f, vp,
+            stage.floorGridRgb, stage.rimLightRgb, stage.floorGridRgb, 1.2f, 0.4f, 0.2f, 4, 0.80f)
+        // Twin flanking crown monolith spires
+        for (side in pairEdgesFactory) {
+            drawMesh(meshes.box, side, 2.6f, -5.6f, 0f, 0f, if (side < 0) -6f else 6f, 0.72f, 5.2f, 0.72f, vp,
+                scratchThroneDark, stage.rimLightRgb, stage.rimLightRgb, 0.28f, 0.86f, 0.22f, 3, 1f)
+            drawMesh(meshes.box, side, 4.3f, -5.6f, 0f, 0f, if (side < 0) -6f else 6f, 0.82f, 0.22f, 0.82f, vp,
+                stage.rimLightRgb, stage.floorGridRgb, stage.rimLightRgb, 1.45f, 0.5f, 0.2f, 4, 1f)
+        }
+        // Orbiting void crystal shards
         for (i in 0 until 6) {
             val angle = timeSec * 0.55f + i * 1.05f
             val rx = cos(angle) * 6.4f
             val ry = 2.0f + sin(timeSec * 1.4f + i) * 0.55f
             val rz = -4.5f + sin(angle) * 2.2f
             drawMesh(meshes.cone, rx, ry, rz, timeSec * 25f, timeSec * 40f, 0f, 0.48f, 1.1f, 0.48f, vp,
-                floatArrayOf(0.14f, 0.10f, 0.24f), stage.rimLightRgb, stage.rimLightRgb, 0.7f, 0.8f, 0.22f, 4, 1f)
+                scratchVoidShard, stage.rimLightRgb, stage.rimLightRgb, 0.7f, 0.8f, 0.22f, 4, 1f)
         }
     }
 
     private fun drawRuinedSector(stage: StageSpec, vp: FloatArray, timeSec: Float) {
-        val cyanNeon = floatArrayOf(0.10f, 0.86f, 1.0f)
-        val blueNeon = floatArrayOf(0.22f, 0.56f, 1.0f)
-        val crimsonNeon = floatArrayOf(1.0f, 0.18f, 0.34f)
-        val magentaNeon = floatArrayOf(0.92f, 0.20f, 0.82f)
-        val wetConcrete = floatArrayOf(0.09f, 0.10f, 0.14f)
-        val darkTower = floatArrayOf(0.05f, 0.06f, 0.10f)
-        val rebarSteel = floatArrayOf(0.32f, 0.34f, 0.38f)
-
         // Broken street lane markings and wet reflective puddle trim
         for (i in -4..4) {
             drawMesh(
                 meshes.box, i * 2.1f, 0.015f, -0.4f, 0f, (i % 2) * 2f, 0f,
                 1.05f, 0.02f, 0.12f, vp,
-                floatArrayOf(0.24f, 0.28f, 0.34f), stage.floorGridRgb,
-                if (i < 0) cyanNeon else crimsonNeon, 0.18f, 0.45f, 0.22f, 0, 0.85f
+                scratchLaneMark, stage.floorGridRgb,
+                if (i < 0) scratchCyanNeon else scratchCrimsonNeon, 0.18f, 0.45f, 0.22f, 0, 0.85f
             )
         }
 
         // Fractured concrete curb barriers and angled rubble along perimeter
-        val curbXs = floatArrayOf(-7.4f, -4.6f, -1.6f, 1.8f, 4.9f, 7.6f)
-        for (i in curbXs.indices) {
+        for (i in ruinedCurbXs.indices) {
+            val cx = ruinedCurbXs[i]
             drawMesh(
-                meshes.box, curbXs[i], 0.24f, -3.55f + (i % 2) * 0.22f,
+                meshes.box, cx, 0.24f, -3.55f + (i % 2) * 0.22f,
                 (i % 3 - 1) * 4f, (i - 2) * 7f, (i % 2 * 2 - 1) * 8f,
                 1.65f, 0.46f, 0.38f, vp,
-                wetConcrete, rebarSteel, if (curbXs[i] < 0f) blueNeon else crimsonNeon,
+                scratchWetConcrete, scratchSteel, if (cx < 0f) scratchBlueNeon else scratchCrimsonNeon,
                 0.08f, 0.35f, 0.58f, 0, 1f
             )
         }
 
         // Toppled fractured concrete columns with exposed rebar at mid-depth
-        val colXs = floatArrayOf(-6.2f, -2.9f, 3.2f, 6.4f)
-        val colTilts = floatArrayOf(-24f, 18f, -19f, 26f)
-        val colHs = floatArrayOf(2.8f, 2.2f, 2.6f, 3.1f)
-        for (i in colXs.indices) {
+        for (i in ruinedColXs.indices) {
+            val colX = ruinedColXs[i]
+            val colH = ruinedColHs[i]
+            val colTilt = ruinedColTilts[i]
             drawMesh(
-                meshes.cylinder, colXs[i], colHs[i] * 0.48f, -4.7f - (i % 2) * 0.7f,
-                6f, 0f, colTilts[i], 0.38f, colHs[i], 0.38f, vp,
-                wetConcrete, rebarSteel, stage.rimLightRgb, 0.05f, 0.3f, 0.65f, 0, 1f
+                meshes.cylinder, colX, colH * 0.48f, -4.7f - (i % 2) * 0.7f,
+                6f, 0f, colTilt, 0.38f, colH, 0.38f, vp,
+                scratchWetConcrete, scratchSteel, stage.rimLightRgb, 0.05f, 0.3f, 0.65f, 0, 1f
             )
             drawMesh(
-                meshes.box, colXs[i], colHs[i] * 0.96f, -4.7f - (i % 2) * 0.7f,
-                12f, 0f, colTilts[i] * 1.3f, 0.04f, 0.65f, 0.04f, vp,
-                rebarSteel, rebarSteel, rebarSteel, 0.05f, 0.88f, 0.32f, 3, 1f
+                meshes.box, colX, colH * 0.96f, -4.7f - (i % 2) * 0.7f,
+                12f, 0f, colTilt * 1.3f, 0.04f, 0.65f, 0.04f, vp,
+                scratchSteel, scratchSteel, scratchSteel, 0.05f, 0.88f, 0.32f, 3, 1f
             )
         }
 
         // Jagged tilted shattered skyscrapers with broken lit strips & flickering neon signs
-        val xs = floatArrayOf(-10.8f, -8.2f, -5.4f, -2.7f, 0.1f, 3.0f, 5.8f, 8.5f, 11.2f)
-        val hs = floatArrayOf(7.2f, 6.0f, 4.9f, 7.8f, 4.3f, 8.2f, 5.1f, 6.9f, 7.6f)
-        val tilts = floatArrayOf(4f, 8f, -11f, 5f, -6f, -8f, 12f, -5f, -4f)
-        for (i in xs.indices) {
+        for (i in ruinedTowerXs.indices) {
+            val tx = ruinedTowerXs[i]
+            val th = ruinedTowerHs[i]
+            val tilt = ruinedTowerTilts[i]
             val z = -7.0f - (i % 3) * 1.8f
             val sideColor = when {
-                i < 4 -> if (i % 2 == 0) cyanNeon else blueNeon
-                else -> if (i % 2 == 0) crimsonNeon else magentaNeon
+                i < 4 -> if (i % 2 == 0) scratchCyanNeon else scratchBlueNeon
+                else -> if (i % 2 == 0) scratchCrimsonNeon else scratchMagentaNeon
             }
             drawMesh(
-                meshes.box, xs[i], hs[i] * 0.5f - 0.7f, z,
-                0f, (i - 4) * 3.5f, tilts[i], 2.15f, hs[i], 1.95f, vp,
-                darkTower, sideColor, sideColor, 0.14f, 0.72f, 0.24f, 3, 1f
+                meshes.box, tx, th * 0.5f - 0.7f, z,
+                0f, (i - 4) * 3.5f, tilt, 2.15f, th, 1.95f, vp,
+                scratchRuinedTower, sideColor, sideColor, 0.14f, 0.72f, 0.24f, 3, 1f
             )
             // Snapped jagged rooftop slab + protruding rebar
             drawMesh(
-                meshes.box, xs[i] + tilts[i] * 0.04f, hs[i] - 0.55f, z + 0.1f,
-                10f, 18f, tilts[i] * 1.6f, 1.35f, 0.75f, 1.15f, vp,
-                wetConcrete, sideColor, sideColor, 0.08f, 0.55f, 0.42f, 3, 1f
+                meshes.box, tx + tilt * 0.04f, th - 0.55f, z + 0.1f,
+                10f, 18f, tilt * 1.6f, 1.35f, 0.75f, 1.15f, vp,
+                scratchWetConcrete, sideColor, sideColor, 0.08f, 0.55f, 0.42f, 3, 1f
             )
             drawMesh(
-                meshes.box, xs[i] + tilts[i] * 0.05f, hs[i] + 0.1f, z + 0.1f,
-                -8f, 0f, tilts[i] * 1.8f, 0.05f, 0.95f, 0.05f, vp,
-                rebarSteel, rebarSteel, rebarSteel, 0.05f, 0.90f, 0.28f, 3, 1f
+                meshes.box, tx + tilt * 0.05f, th + 0.1f, z + 0.1f,
+                -8f, 0f, tilt * 1.8f, 0.05f, 0.95f, 0.05f, vp,
+                scratchSteel, scratchSteel, scratchSteel, 0.05f, 0.90f, 0.28f, 3, 1f
             )
             // Flickering tilted neon billboard/sign frame
             val rawFlicker = sin(timeSec * (5.5f + i * 2.1f) + i * 1.7f)
             val flicker = if (i % 3 == 1 && rawFlicker > 0.78f) 0.28f else 0.95f + 0.25f * sin(timeSec * 2.4f + i)
             drawMesh(
-                meshes.box, xs[i], 2.5f + (i % 2) * 1.25f, z + 1.05f,
-                0f, (i - 4) * 3.5f, tilts[i] + if (i % 2 == 0) 9f else -13f,
+                meshes.box, tx, 2.5f + (i % 2) * 1.25f, z + 1.05f,
+                0f, (i - 4) * 3.5f, tilt + if (i % 2 == 0) 9f else -13f,
                 1.38f, 0.52f, 0.10f, vp,
                 sideColor, sideColor, sideColor, 1.55f * flicker, 0.2f, 0.18f, 4, 0.94f
             )
@@ -793,12 +1043,11 @@ class ArenaRenderer3D(
         GLES30.glDepthMask(false)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
-        val shaftXs = floatArrayOf(-4.8f, -1.2f, 2.2f, 5.4f)
-        for (i in shaftXs.indices) {
-            val shaftRgb = if (i < 2) blueNeon else crimsonNeon
+        for (i in ruinedShaftXs.indices) {
+            val shaftRgb = if (i < 2) scratchBlueNeon else scratchCrimsonNeon
             val drift = sin(timeSec * 0.45f + i) * 1.5f
             drawMesh(
-                meshes.cylinder, shaftXs[i], 3.8f, -4.6f - (i % 2) * 0.8f,
+                meshes.cylinder, ruinedShaftXs[i], 3.8f, -4.6f - (i % 2) * 0.8f,
                 0f, 0f, (if (i < 2) -20f else 20f) + drift,
                 0.95f, 8.8f, 0.95f, vp,
                 shaftRgb, shaftRgb, shaftRgb, 0.85f, 0f, 0.95f, 4, 0.085f

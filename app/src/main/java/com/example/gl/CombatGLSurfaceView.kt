@@ -290,9 +290,12 @@ private class AetherRenderer(
 
     private val fighterTintCache = HashMap<String, FighterSpec>()
     private val stageMoodCache = HashMap<String, StageSpec>()
+    private var lastTintCustomizationRef: PlayerCustomization? = null
     private var lastTintCustomizationKey = ""
 
     private fun ensureTintCacheFresh(c: PlayerCustomization) {
+        if (c === lastTintCustomizationRef) return
+        lastTintCustomizationRef = c
         val key = "${c.vfxHue.name}|${c.stageMood.name}|${PlayerCustomization.serializeFighterSkins(c.fighterSkins)}"
         if (key != lastTintCustomizationKey) {
             lastTintCustomizationKey = key
@@ -377,7 +380,7 @@ private class AetherRenderer(
     private val sparkLightPos = FloatArray(3)
     private val sparkLightCol = FloatArray(3)
     private var sparkLightTimer = 0f
-    private val sparkLightMaxSec = 0.16f
+    private val sparkLightMaxSec = 0.22f
 
     fun onSurfaceCreated() {
         GLES30.glClearColor(OBSIDIAN_R, OBSIDIAN_G, OBSIDIAN_B, 1f)
@@ -614,7 +617,7 @@ private class AetherRenderer(
             sparkLightPos[0] = ev.x
             sparkLightPos[1] = ev.y
             sparkLightPos[2] = ev.z + 0.35f
-            val boost = if (ev.isPerfectBlock) 1.7f else (0.95f + ev.intensity * 0.65f)
+            val boost = if (ev.isPerfectBlock) 2.15f else (1.15f + ev.intensity * 0.85f)
             sparkLightCol[0] = sparkRgb[0] * boost
             sparkLightCol[1] = sparkRgb[1] * boost
             sparkLightCol[2] = sparkRgb[2] * boost
@@ -867,14 +870,7 @@ private class AetherRenderer(
                     )
                 }
                 if (mode.previewAction != ActionType.IDLE) {
-                    arena.bindStageLighting(
-                        stg, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
-                        lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                        hdrEncodeScale = hdrScale,
-                        shadowFilterMode = policy.shadowFilterMode,
-                        groundAoStrength = policy.groundAoStrength,
-                        rimBoostScale = policy.rimBoostScale
-                    )
+                    arena.setShadowEnabled(false)
                     fighters.drawSlashRibbon(state, vpMat, isBloomPass = false, turntableAngle = previewSpinAngle)
                 }
                 arena.updateAndDrawParticles(
@@ -1060,14 +1056,7 @@ private class AetherRenderer(
                     fighters.drawFighterOutline(p2, vpMat, totalTimeSec, outlineWidth = liveOutline, hdrEncodeScale = hdrScale)
                 }
 
-                arena.bindStageLighting(
-                    snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
-                    lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = false,
-                    pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
-                    shadowFilterMode = policy.shadowFilterMode,
-                    groundAoStrength = policy.groundAoStrength,
-                    rimBoostScale = policy.rimBoostScale
-                )
+                arena.setShadowEnabled(false)
                 fighters.drawSlashRibbon(p1, vpMat, isBloomPass = false)
                 fighters.drawSlashRibbon(p2, vpMat, isBloomPass = false)
 
@@ -1216,6 +1205,16 @@ private class AetherRenderer(
         pLight1Col[0] = 0f; pLight1Col[1] = 0f; pLight1Col[2] = 0f
 
         var slot = 0
+        val sparkFresh = sparkLightTimer > sparkLightMaxSec * 0.35f
+        if (sparkFresh) {
+            val rawDecay = (sparkLightTimer / sparkLightMaxSec).coerceIn(0f, 1f)
+            val decay = rawDecay * rawDecay
+            pLight0Pos[0] = sparkLightPos[0]; pLight0Pos[1] = sparkLightPos[1]; pLight0Pos[2] = sparkLightPos[2]
+            pLight0Col[0] = sparkLightCol[0] * decay
+            pLight0Col[1] = sparkLightCol[1] * decay
+            pLight0Col[2] = sparkLightCol[2] * decay
+            slot++
+        }
         for (proj in snap.projectiles) {
             if (slot == 0) {
                 pLight0Pos[0] = proj.x; pLight0Pos[1] = proj.y; pLight0Pos[2] = proj.z
@@ -1226,15 +1225,17 @@ private class AetherRenderer(
                 slot++
             } else if (slot == 1) {
                 pLight1Pos[0] = proj.x; pLight1Pos[1] = proj.y; pLight1Pos[2] = proj.z
-                pLight1Col[0] = proj.colorRgb[0] * 1.15f
-                pLight1Col[1] = proj.colorRgb[1] * 1.15f
-                pLight1Col[2] = proj.colorRgb[2] * 1.15f
+                val boost = if (proj.isEx) 1.4f else 1.15f
+                pLight1Col[0] = proj.colorRgb[0] * boost
+                pLight1Col[1] = proj.colorRgb[1] * boost
+                pLight1Col[2] = proj.colorRgb[2] * boost
                 slot++
                 break
             }
         }
-        if (sparkLightTimer > 0f && slot < 2) {
-            val decay = (sparkLightTimer / sparkLightMaxSec).coerceIn(0f, 1f)
+        if (!sparkFresh && sparkLightTimer > 0f && slot < 2) {
+            val rawDecay = (sparkLightTimer / sparkLightMaxSec).coerceIn(0f, 1f)
+            val decay = rawDecay * rawDecay
             if (slot == 0) {
                 pLight0Pos[0] = sparkLightPos[0]; pLight0Pos[1] = sparkLightPos[1]; pLight0Pos[2] = sparkLightPos[2]
                 pLight0Col[0] = sparkLightCol[0] * decay

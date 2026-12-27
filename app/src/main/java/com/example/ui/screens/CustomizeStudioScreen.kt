@@ -99,9 +99,9 @@ fun CustomizeStudioScreen(
             .background(
                 Brush.horizontalGradient(
                     listOf(
-                        ObsidianVoid.copy(alpha = 0.20f),
-                        ObsidianVoid.copy(alpha = 0.86f),
-                        ObsidianVoid.copy(alpha = 0.94f)
+                        ObsidianVoid.copy(alpha = 0.14f),
+                        ObsidianVoid.copy(alpha = 0.78f),
+                        ObsidianVoid.copy(alpha = 0.92f)
                     )
                 )
             )
@@ -147,6 +147,36 @@ fun CustomizeStudioScreen(
 
                 Spacer(Modifier.height(AetherDimens.Space10))
 
+                if (!isWide) {
+                    Surface(
+                        color = ObsidianSurface.copy(alpha = 0.86f),
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("customize_compact_look_summary")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = previewFighter.name.uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${customization.skinFor(previewFighter.id).displayLabel} • ${customization.vfxHue.displayLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(AetherDimens.Space8))
+                }
+
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
                     modifier = Modifier.fillMaxWidth()
@@ -166,8 +196,8 @@ fun CustomizeStudioScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("customize_tab_${tab.name.lowercase()}"),
                             shape = MaterialTheme.shapes.small,
-                            color = if (selected) MaterialTheme.colorScheme.primary else ObsidianSurface,
-                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline)
+                            color = if (selected) MaterialTheme.colorScheme.primary else ObsidianSurface.copy(alpha = 0.86f),
+                            border = BorderStroke(0.5.dp, if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline.copy(alpha = 0.50f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -254,9 +284,9 @@ fun CustomizeStudioScreen(
                     contentAlignment = Alignment.BottomStart
                 ) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.80f),
+                        color = ObsidianSurface.copy(alpha = 0.72f),
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(
@@ -273,8 +303,8 @@ fun CustomizeStudioScreen(
                     }
                 }
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, ObsidianOutline.copy(alpha = 0.65f)),
+                    color = ObsidianSurface.copy(alpha = 0.86f),
+                    border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .weight(0.64f)
                         .fillMaxHeight()

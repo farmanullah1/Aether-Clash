@@ -32,6 +32,25 @@ class FighterRenderer3D(
 
     private val pose = FighterPose()
     private val prevPose = FighterPose()
+    private val scratchExGold = floatArrayOf(1f, 0.86f, 0.25f)
+    private val scratchHotCore = FloatArray(3)
+    private val scratchShadowBase = floatArrayOf(0.01f, 0.01f, 0.02f)
+    private val scratchZeroRgb = floatArrayOf(0f, 0f, 0f)
+    private val scratchLowGuard = floatArrayOf(1.0f, 0.32f, 0.12f)
+    private val scratchShatter = floatArrayOf(1.0f, 0.25f, 0.15f)
+    private val scratchBurstCyan = floatArrayOf(0.2f, 0.95f, 1f)
+    private val scratchExRingGold = floatArrayOf(1f, 0.84f, 0.22f)
+    private val scratchSteelTrim = floatArrayOf(0.75f, 0.78f, 0.84f)
+    private val scratchGoldTrim = floatArrayOf(0.95f, 0.78f, 0.22f)
+    private val scratchChromeRod = floatArrayOf(0.76f, 0.80f, 0.86f)
+    private val scratchChromeArmRod = floatArrayOf(0.78f, 0.82f, 0.88f)
+    private val scratchDarkBrow = floatArrayOf(0.08f, 0.08f, 0.11f)
+    private val scratchDarkHair = floatArrayOf(0.08f, 0.08f, 0.10f)
+    private val scratchDarkEye = floatArrayOf(0.07f, 0.07f, 0.09f)
+    private val scratchTapeMuay = floatArrayOf(0.86f, 0.80f, 0.64f)
+    private val scratchTapeBoxer = floatArrayOf(0.92f, 0.92f, 0.94f)
+    private val scratchHotCyanCore = floatArrayOf(0.86f, 0.98f, 1.0f)
+    private val scratchPairSides = floatArrayOf(-1f, 1f)
 
     fun drawGroundContactShadow(
         state: FighterState,
@@ -63,9 +82,9 @@ class FighterRenderer3D(
             rx = 0f, ry = 0f, rz = 0f,
             sx = radius * 1.95f, sy = 1f, sz = radius * 1.35f,
             vp = vpMatrix,
-            baseColor = floatArrayOf(0.01f, 0.01f, 0.02f),
-            secondaryColor = floatArrayOf(0f, 0f, 0f),
-            emissiveColor = floatArrayOf(0f, 0f, 0f),
+            baseColor = scratchShadowBase,
+            secondaryColor = scratchZeroRgb,
+            emissiveColor = scratchZeroRgb,
             emissiveStrength = 0f,
             metalness = 0f,
             roughness = 1f,
@@ -205,7 +224,7 @@ class FighterRenderer3D(
 
         val spec = state.fighter
         val isEx = action == ActionType.EX_SPECIAL
-        val energy = if (isEx) floatArrayOf(1f, 0.86f, 0.25f) else spec.energyRgb
+        val energy = if (isEx) scratchExGold else spec.energyRgb
         val trim = if (isEx) spec.energyRgb else spec.secondaryTrimRgb
         val sy = spec.bodyScale[1]
 
@@ -310,11 +329,9 @@ class FighterRenderer3D(
             action == ActionType.EX_SPECIAL ||
             action == ActionType.ULTIMATE
         ) {
-            val hotCore = floatArrayOf(
-                (energy[0] * 0.45f + 0.55f).coerceAtMost(1f),
-                (energy[1] * 0.45f + 0.55f).coerceAtMost(1f),
-                (energy[2] * 0.45f + 0.55f).coerceAtMost(1f)
-            )
+            scratchHotCore[0] = (energy[0] * 0.45f + 0.55f).coerceAtMost(1f)
+            scratchHotCore[1] = (energy[1] * 0.45f + 0.55f).coerceAtMost(1f)
+            scratchHotCore[2] = (energy[2] * 0.45f + 0.55f).coerceAtMost(1f)
             drawPartPbr(
                 parent = rootMat,
                 mesh = meshes.slashArc,
@@ -322,9 +339,9 @@ class FighterRenderer3D(
                 rx = tiltX, ry = -6f, rz = tiltZ,
                 sx = scale * 0.82f, sy = scale * 0.72f, sz = scale * 0.82f,
                 vp = vpMatrix,
-                baseColor = hotCore,
+                baseColor = scratchHotCore,
                 secondaryColor = energy,
-                emissiveColor = hotCore,
+                emissiveColor = scratchHotCore,
                 emissiveStrength = if (isBloomPass) 3.1f else 2.25f,
                 metalness = 0.1f,
                 roughness = 0.1f,
@@ -332,6 +349,26 @@ class FighterRenderer3D(
                 patternType = 5,
                 alpha = fade * 0.74f
             )
+            // Secondary trailing energy echo arc on EX Specials & Ultimates for cinematic impact depth
+            if (action == ActionType.EX_SPECIAL || action == ActionType.ULTIMATE) {
+                drawPartPbr(
+                    parent = rootMat,
+                    mesh = meshes.slashArc,
+                    tx = 0f, ty = 0f, tz = 0f,
+                    rx = tiltX + 10f, ry = -20f, rz = tiltZ - 14f,
+                    sx = scale * 1.18f, sy = scale * 1.12f, sz = scale * 1.18f,
+                    vp = vpMatrix,
+                    baseColor = trim,
+                    secondaryColor = energy,
+                    emissiveColor = energy,
+                    emissiveStrength = if (isBloomPass) 2.15f else 1.35f,
+                    metalness = 0.1f,
+                    roughness = 0.16f,
+                    subsurface = 0f,
+                    patternType = 5,
+                    alpha = fade * 0.46f
+                )
+            }
         }
 
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -509,8 +546,9 @@ class FighterRenderer3D(
         if (pass == RenderPass.PBR && !isReflection && !ghostTint) {
             if (state.action == ActionType.BLOCK) {
                 val lowGuard = state.guardMeter < 35f
-                val shieldColor = if (lowGuard) floatArrayOf(1.0f, 0.32f, 0.12f) else energy
+                val shieldColor = if (lowGuard) scratchLowGuard else energy
                 val pulse = if (lowGuard) 1.5f + 0.8f * abs(sin(timeSec * 14f)) else 1.4f
+                val isPerfect = state.perfectBlockFlashFrames > 0
                 drawPart(
                     pass = pass,
                     parent = rootMat,
@@ -522,15 +560,35 @@ class FighterRenderer3D(
                     baseColor = shieldColor,
                     secondaryColor = shieldColor,
                     emissiveColor = shieldColor,
-                    emissiveStrength = if (state.perfectBlockFlashFrames > 0) 2.6f else pulse,
+                    emissiveStrength = if (isPerfect) 2.6f else pulse,
                     metalness = 0.1f,
                     roughness = 0.2f,
                     subsurface = 0f,
                     patternType = 4,
                     alpha = 0.72f
                 )
+                if (isPerfect) {
+                    drawPart(
+                        pass = pass,
+                        parent = rootMat,
+                        mesh = meshes.ring,
+                        tx = 0f, ty = 1.15f * sy, tz = 0.62f,
+                        rx = 90f, ry = 0f, rz = -timeSec * 220f,
+                        sx = 0.88f, sy = 0.88f, sz = 0.48f,
+                        vp = vpMatrix,
+                        baseColor = scratchHotCyanCore,
+                        secondaryColor = energy,
+                        emissiveColor = scratchHotCyanCore,
+                        emissiveStrength = 2.9f,
+                        metalness = 0.2f,
+                        roughness = 0.12f,
+                        subsurface = 0f,
+                        patternType = 4,
+                        alpha = 0.78f
+                    )
+                }
             } else if (state.action == ActionType.GUARD_BREAK) {
-                val shatterColor = floatArrayOf(1.0f, 0.25f, 0.15f)
+                val shatterColor = scratchShatter
                 val expand = 0.85f + (state.actionFrame / 72f) * 0.45f
                 val fade = (1f - state.actionFrame / 72f).coerceIn(0.15f, 0.9f)
                 drawPart(
@@ -563,9 +621,9 @@ class FighterRenderer3D(
                     rx = 22f, ry = timeSec * 360f, rz = -22f,
                     sx = shellScale, sy = 0.42f, sz = shellScale,
                     vp = vpMatrix,
-                    baseColor = floatArrayOf(0.2f, 0.95f, 1f),
+                    baseColor = scratchBurstCyan,
                     secondaryColor = energy,
-                    emissiveColor = floatArrayOf(0.2f, 0.95f, 1f),
+                    emissiveColor = scratchBurstCyan,
                     emissiveStrength = 2.6f,
                     metalness = 0.2f,
                     roughness = 0.15f,
@@ -573,8 +631,28 @@ class FighterRenderer3D(
                     patternType = 4,
                     alpha = fade * 0.85f
                 )
+                drawPart(
+                    pass = pass,
+                    parent = rootMat,
+                    mesh = meshes.ring,
+                    tx = 0f, ty = 1.05f * sy, tz = 0f,
+                    rx = -34f, ry = -timeSec * 320f, rz = 28f,
+                    sx = shellScale * 0.78f, sy = 0.30f, sz = shellScale * 0.78f,
+                    vp = vpMatrix,
+                    baseColor = scratchHotCyanCore,
+                    secondaryColor = scratchBurstCyan,
+                    emissiveColor = scratchHotCyanCore,
+                    emissiveStrength = 2.85f,
+                    metalness = 0.2f,
+                    roughness = 0.12f,
+                    subsurface = 0f,
+                    patternType = 4,
+                    alpha = fade * 0.65f
+                )
             } else if (state.isUltimateReady || state.action == ActionType.ULTIMATE || state.action == ActionType.EX_SPECIAL) {
-                val ringCol = if (state.action == ActionType.EX_SPECIAL) floatArrayOf(1f, 0.84f, 0.22f) else energy
+                val isEx = state.action == ActionType.EX_SPECIAL
+                val isActivePower = state.action == ActionType.ULTIMATE || isEx
+                val ringCol = if (isEx) scratchExRingGold else energy
                 val pulseScale = 0.95f + 0.12f * sin(timeSec * 6f)
                 drawPart(
                     pass = pass,
@@ -587,13 +665,34 @@ class FighterRenderer3D(
                     baseColor = ringCol,
                     secondaryColor = ringCol,
                     emissiveColor = ringCol,
-                    emissiveStrength = if (state.action == ActionType.ULTIMATE || state.action == ActionType.EX_SPECIAL) 2.3f else 1.1f,
+                    emissiveStrength = if (isActivePower) 2.3f else 1.1f,
                     metalness = 0.2f,
                     roughness = 0.2f,
                     subsurface = 0f,
                     patternType = 4,
                     alpha = 0.85f
                 )
+                if (isActivePower) {
+                    val haloScale = (if (state.action == ActionType.ULTIMATE) 1.18f else 1.02f) + 0.08f * sin(timeSec * 12f)
+                    drawPart(
+                        pass = pass,
+                        parent = rootMat,
+                        mesh = meshes.ring,
+                        tx = 0f, ty = 1.12f * sy, tz = 0f,
+                        rx = 16f, ry = -timeSec * 220f, rz = -14f,
+                        sx = haloScale, sy = 0.24f, sz = haloScale,
+                        vp = vpMatrix,
+                        baseColor = ringCol,
+                        secondaryColor = energy,
+                        emissiveColor = ringCol,
+                        emissiveStrength = 2.15f,
+                        metalness = 0.2f,
+                        roughness = 0.15f,
+                        subsurface = 0f,
+                        patternType = 4,
+                        alpha = 0.56f
+                    )
+                }
             }
         }
     }
@@ -636,7 +735,7 @@ class FighterRenderer3D(
                 GLES30.glEnable(GLES30.GL_CULL_FACE)
             }
             FighterSilhouette.ARMORED_WRESTLER -> {
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.shoulderPauldron,
                         side * 0.34f * sx, 0.50f * sy, 0f, 0f, 0f, side * -22f,
@@ -665,7 +764,7 @@ class FighterRenderer3D(
                 GLES30.glEnable(GLES30.GL_CULL_FACE)
             }
             FighterSilhouette.CYBER_NINJA -> {
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.shoulderPauldron,
                         side * 0.31f * sx, 0.52f * sy, 0f, 0f, 0f, side * -18f,
@@ -684,12 +783,12 @@ class FighterRenderer3D(
                     0.28f, 0.32f, 0f, 4, fabricAlpha
                 )
                 GLES30.glEnable(GLES30.GL_CULL_FACE)
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.box,
                         side * 0.12f, 0.42f * sy, -0.18f * sz, 0f, 0f, side * 24f,
                         0.04f, 0.56f, 0.04f, vp,
-                        floatArrayOf(0.75f, 0.78f, 0.84f), spec.energyRgb, spec.energyRgb, 0.4f,
+                        scratchSteelTrim, spec.energyRgb, spec.energyRgb, 0.4f,
                         0.95f, 0.18f, 0f, 3, alpha
                     )
                 }
@@ -704,7 +803,7 @@ class FighterRenderer3D(
                 )
             }
             FighterSilhouette.MECH_BRAWLER -> {
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.shoulderPauldron,
                         side * 0.34f * sx, 0.52f * sy, 0f, 0f, 0f, side * -14f,
@@ -745,13 +844,13 @@ class FighterRenderer3D(
                     pass, torsoMat, meshes.cylinder,
                     0f, 0.10f * sy, 0f, 0f, 0f, 0f,
                     0.45f * sx, 0.09f, 0.30f * sz, vp,
-                    floatArrayOf(0.95f, 0.78f, 0.22f), spec.primaryOutfitRgb, spec.energyRgb, 0.2f,
+                    scratchGoldTrim, spec.primaryOutfitRgb, spec.energyRgb, 0.2f,
                     0.85f, 0.25f, 0f, 3, alpha
                 )
             }
             FighterSilhouette.BLADE_ANDROID -> {
                 // Sleek gold-trimmed ceramic pauldrons
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.shoulderPauldron,
                         side * 0.30f * sx, 0.52f * sy, 0f, -6f, 0f, side * -18f,
@@ -793,9 +892,9 @@ class FighterRenderer3D(
                 )
             }
             FighterSilhouette.WAR_MACHINE -> {
-                val chromeRod = floatArrayOf(0.76f, 0.80f, 0.86f)
+                val chromeRod = scratchChromeRod
                 // Massive layered dark-chrome angular pauldrons + exposed shoulder hydraulic pistons
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, torsoMat, meshes.shoulderPauldron,
                         side * 0.37f * sx, 0.54f * sy, 0f, 0f, 0f, side * -12f,
@@ -877,7 +976,7 @@ class FighterRenderer3D(
                     pass, headMat, meshes.box,
                     0f, 0.03f, 0.115f, 8f, 0f, 0f,
                     0.17f, 0.025f, 0.06f, vp,
-                    floatArrayOf(0.08f, 0.08f, 0.11f), spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                    scratchDarkBrow, spec.secondaryTrimRgb, spec.energyRgb, 0f,
                     0.05f, 0.7f, 0f, 0, alpha
                 )
                 GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -900,7 +999,7 @@ class FighterRenderer3D(
                     0.4f, 0.15f, 0f, 4, alpha
                 )
                 // Ear antenna fins
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, headMat, meshes.cone,
                         side * 0.135f, 0.08f, -0.02f, -18f, 0f, side * -18f,
@@ -944,7 +1043,7 @@ class FighterRenderer3D(
                     0.92f, 0.16f, 0f, 3, alpha
                 )
                 // Slim gold temple stabilizers
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, headMat, meshes.box,
                         side * 0.135f, 0.03f, -0.01f, -14f, 0f, side * -12f,
@@ -979,7 +1078,7 @@ class FighterRenderer3D(
                     0.15f, 0.10f, 0f, 4, alpha
                 )
                 // Rugged side ear sensor pods
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (side in scratchPairSides) {
                     drawPart(
                         pass, headMat, meshes.cylinder,
                         side * 0.155f, 0.02f, -0.01f, 0f, 0f, 90f,
@@ -994,14 +1093,14 @@ class FighterRenderer3D(
                     pass, headMat, meshes.sphere,
                     0f, 0.06f, -0.02f, 0f, 0f, 0f,
                     0.255f, 0.20f, 0.26f, vp,
-                    floatArrayOf(0.08f, 0.08f, 0.10f), spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                    scratchDarkHair, spec.secondaryTrimRgb, spec.energyRgb, 0f,
                     0.05f, 0.72f, 0f, 0, alpha
                 )
                 drawPart(
                     pass, headMat, meshes.box,
                     0f, 0.02f, 0.115f, 8f, 0f, 0f,
                     0.16f, 0.025f, 0.05f, vp,
-                    floatArrayOf(0.07f, 0.07f, 0.09f), spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                    scratchDarkEye, spec.secondaryTrimRgb, spec.energyRgb, 0f,
                     0.05f, 0.7f, 0f, 0, alpha
                 )
             }
@@ -1044,7 +1143,7 @@ class FighterRenderer3D(
             FighterSilhouette.BLADE_ANDROID -> 0.118f
             else -> 0.125f
         }
-        val chromeRod = floatArrayOf(0.78f, 0.82f, 0.88f)
+        val chromeRod = scratchChromeArmRod
 
         drawPart(
             pass, limbMat, meshes.sphere,
@@ -1094,8 +1193,8 @@ class FighterRenderer3D(
             spec.silhouette == FighterSilhouette.MECH_BRAWLER -> spec.secondaryTrimRgb
             spec.silhouette == FighterSilhouette.WAR_MACHINE -> spec.primaryOutfitRgb
             spec.silhouette == FighterSilhouette.BLADE_ANDROID -> spec.primaryOutfitRgb
-            spec.silhouette == FighterSilhouette.MUAY_THAI -> floatArrayOf(0.86f, 0.80f, 0.64f)
-            spec.silhouette == FighterSilhouette.BARE_BOXER -> floatArrayOf(0.92f, 0.92f, 0.94f)
+            spec.silhouette == FighterSilhouette.MUAY_THAI -> scratchTapeMuay
+            spec.silhouette == FighterSilhouette.BARE_BOXER -> scratchTapeBoxer
             spec.silhouette == FighterSilhouette.ARMORED_WRESTLER -> spec.primaryOutfitRgb
             else -> armColor
         }
@@ -1184,7 +1283,7 @@ class FighterRenderer3D(
         if (isAndroidArm && isFront && pass == RenderPass.PBR) {
             val bladeLen = 0.68f * bladeSurge
             val bladeEmissive = 2.65f + glow * 0.9f
-            val hotCore = floatArrayOf(0.86f, 0.98f, 1.0f)
+            val hotCore = scratchHotCyanCore
             // Outer cyan plasma sheath
             drawPartPbr(
                 limbMat, meshes.box,
@@ -1254,7 +1353,7 @@ class FighterRenderer3D(
 
         val shinColor = when {
             ghostTint -> spec.energyRgb
-            spec.silhouette == FighterSilhouette.MUAY_THAI -> floatArrayOf(0.86f, 0.80f, 0.64f)
+            spec.silhouette == FighterSilhouette.MUAY_THAI -> scratchTapeMuay
             spec.silhouette == FighterSilhouette.TAEKWONDO_DOBOK || spec.silhouette == FighterSilhouette.CYBER_NINJA -> spec.secondaryTrimRgb
             else -> pantsColor
         }
@@ -1283,7 +1382,7 @@ class FighterRenderer3D(
                 pass, limbMat, meshes.cylinder,
                 0f, -0.21f * sy, -0.095f * sz, 0f, 0f, 0f,
                 0.042f, 0.30f * sy, 0.042f, vp,
-                floatArrayOf(0.76f, 0.80f, 0.86f), spec.secondaryTrimRgb, spec.energyRgb, hitFlash,
+                scratchChromeRod, spec.secondaryTrimRgb, spec.energyRgb, hitFlash,
                 0.98f, 0.10f, 0f, 3, alpha
             )
         } else if (spec.silhouette == FighterSilhouette.BLADE_ANDROID && pass == RenderPass.PBR) {

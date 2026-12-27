@@ -207,13 +207,23 @@ fun MainMenuScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (useNavRail) {
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.62f),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
                     NavigationRail(
-                        containerColor = ObsidianSurface.copy(alpha = 0.88f),
+                        containerColor = Color.Transparent,
                         contentColor = Color.White,
                         modifier = Modifier
                             .fillMaxHeight()
                             .testTag("menu_navigation_rail")
                     ) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                         NavigationRailItem(
                             selected = true,
                             onClick = {},
@@ -226,6 +236,33 @@ fun MainMenuScreen(
                                 unselectedIconColor = TextSecondary,
                                 unselectedTextColor = TextSecondary
                             )
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenChallengeTower,
+                            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = "Challenge Tower") },
+                            label = { Text("Tower", maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_tower")
+                        )
+                        androidx.compose.material3.HorizontalDivider(
+                            modifier = Modifier.width(36.dp).padding(vertical = 4.dp),
+                            thickness = 0.5.dp,
+                            color = ObsidianOutline.copy(alpha = 0.45f)
+                        )
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = onOpenCareerHub,
+                            icon = { Icon(Icons.Filled.ViewInAr, contentDescription = "Career & Codex") },
+                            label = { Text("Career", maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("menu_rail_career")
                         )
                         NavigationRailItem(
                             selected = false,
@@ -248,6 +285,11 @@ fun MainMenuScreen(
                                 unselectedTextColor = TextSecondary
                             ),
                             modifier = Modifier.testTag("menu_rail_cloud")
+                        )
+                        androidx.compose.material3.HorizontalDivider(
+                            modifier = Modifier.width(36.dp).padding(vertical = 4.dp),
+                            thickness = 0.5.dp,
+                            color = ObsidianOutline.copy(alpha = 0.45f)
                         )
                         NavigationRailItem(
                             selected = false,
@@ -273,28 +315,6 @@ fun MainMenuScreen(
                         )
                         NavigationRailItem(
                             selected = false,
-                            onClick = onOpenChallengeTower,
-                            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = "Challenge Tower") },
-                            label = { Text("Tower", maxLines = 1) },
-                            colors = NavigationRailItemDefaults.colors(
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary
-                            ),
-                            modifier = Modifier.testTag("menu_rail_tower")
-                        )
-                        NavigationRailItem(
-                            selected = false,
-                            onClick = onOpenCareerHub,
-                            icon = { Icon(Icons.Filled.ViewInAr, contentDescription = "Career & Codex") },
-                            label = { Text("Career", maxLines = 1) },
-                            colors = NavigationRailItemDefaults.colors(
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary
-                            ),
-                            modifier = Modifier.testTag("menu_rail_career")
-                        )
-                        NavigationRailItem(
-                            selected = false,
                             onClick = onOpenSettings,
                             icon = { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.nav_settings)) },
                             label = { Text(stringResource(R.string.nav_settings), maxLines = 1) },
@@ -304,6 +324,8 @@ fun MainMenuScreen(
                             ),
                             modifier = Modifier.testTag("menu_rail_settings")
                         )
+                        }
+                    }
                     }
                 }
 
@@ -316,26 +338,19 @@ fun MainMenuScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = if (isPortrait) Arrangement.Top else Arrangement.Center
                 ) {
-                Surface(
-                    color = AetherCyan.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text(
-                        text = if (tournamentCrowns > 0) {
-                            "${totalCareerWins}W • $tournamentCrowns CROWNS • $totalTrialsCleared/$totalTrialsCount TRIALS"
-                        } else {
-                            "3D COMBAT • ${totalCareerWins}W CAREER • $totalTrialsCleared/$totalTrialsCount TRIALS"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AetherCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = if (tournamentCrowns > 0) {
+                        "${totalCareerWins}W  •  $tournamentCrowns CROWNS  •  $totalTrialsCleared/$totalTrialsCount TRIALS"
+                    } else {
+                        "3D COMBAT  •  ${totalCareerWins}W  •  $totalTrialsCleared/$totalTrialsCount TRIALS"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                    color = AetherCyan.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = "AETHER CLASH",
@@ -343,9 +358,9 @@ fun MainMenuScreen(
                     color = Color.White
                 )
                 Text(
-                    text = "High-speed 1v1 3D combat with real-time AI coaching",
+                    text = "1v1 3D Arena Fighter",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = TextSecondary.copy(alpha = 0.88f)
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -369,8 +384,8 @@ fun MainMenuScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
-                    color = CrimsonStrike.copy(alpha = 0.22f),
-                    border = BorderStroke(1.2.dp, CrimsonStrike.copy(alpha = 0.85f)),
+                    color = ObsidianSurface.copy(alpha = 0.78f),
+                    border = BorderStroke(0.8.dp, CrimsonStrike.copy(alpha = 0.58f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -388,7 +403,7 @@ fun MainMenuScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
@@ -403,7 +418,7 @@ fun MainMenuScreen(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Random fighters & arena • 1-tap clash",
+                                    text = "Random fighters & arena",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     maxLines = 1
@@ -430,8 +445,8 @@ fun MainMenuScreen(
                         if (dailyBountyFloorNumber > 0) {
                             val accent = if (dailyBountyClaimed) EmeraldGuard else SolarGold
                             Surface(
-                                color = accent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
+                                color = ObsidianVoid.copy(alpha = 0.62f),
+                                border = BorderStroke(0.5.dp, accent.copy(alpha = 0.55f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -460,8 +475,8 @@ fun MainMenuScreen(
                         }
                         loadoutPresets.forEach { preset ->
                             Surface(
-                                color = ObsidianSurface.copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.65f)),
+                                color = ObsidianVoid.copy(alpha = 0.62f),
+                                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.55f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -490,8 +505,8 @@ fun MainMenuScreen(
                     listOf("ALL", "MODES", "HUB", "LAB").forEach { tabKey ->
                         val active = activeMenuTab == tabKey
                         Surface(
-                            color = if (active) AetherCyan.copy(alpha = 0.2f) else ObsidianSurface.copy(alpha = 0.8f),
-                            border = BorderStroke(1.dp, if (active) AetherCyan else ObsidianOutline),
+                            color = if (active) AetherCyan.copy(alpha = 0.14f) else ObsidianVoid.copy(alpha = 0.54f),
+                            border = BorderStroke(0.5.dp, if (active) AetherCyan.copy(alpha = 0.65f) else ObsidianOutline.copy(alpha = 0.40f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -804,8 +819,8 @@ fun MainMenuScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, if (menuCinematicBackdrop) AetherCyan.copy(alpha = 0.72f) else SolarGold.copy(alpha = 0.72f)),
+                    color = ObsidianVoid.copy(alpha = 0.62f),
+                    border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -835,8 +850,8 @@ fun MainMenuScreen(
 
                 if (menuCinematicBackdrop) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.62f)),
+                        color = ObsidianVoid.copy(alpha = 0.64f),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Column(
@@ -867,8 +882,8 @@ fun MainMenuScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = VioletPlasma.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.78f)),
+                                    color = VioletPlasma.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.55f)),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -927,59 +942,75 @@ fun MainMenuScreen(
                     }
                 } else {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.84f),
-                        border = BorderStroke(1.dp, showcaseFighter.accentColor.copy(alpha = 0.65f)),
-                        shape = RoundedCornerShape(10.dp),
+                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, showcaseFighter.accentColor.copy(alpha = 0.48f)),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("menu_cycle_showcase_button")
                             .clickable(onClick = onCycleShowcase)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f, fill = false),
-                                horizontalAlignment = Alignment.End
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    horizontalAlignment = Alignment.End
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.SwapHoriz,
-                                        contentDescription = "Cycle showcase fighter and stage",
-                                        tint = showcaseFighter.accentColor,
-                                        modifier = Modifier.size(16.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SwapHoriz,
+                                            contentDescription = "Cycle showcase fighter and stage",
+                                            tint = showcaseFighter.accentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = showcaseFighter.name.uppercase(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = showcaseFighter.accentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "${showcaseFighter.style} • ${showcaseStage.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = showcaseFighter.name.uppercase(),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = showcaseFighter.accentColor,
+                                        text = "SPECIAL: ${showcaseFighter.signatureSpecialName.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        color = SolarGold.copy(alpha = 0.90f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = "${showcaseFighter.style} • ${showcaseStage.name}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "TAP TO CYCLE SHOWCASE",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = AetherCyan
+                                FighterPortraitVisual(
+                                    fighter = showcaseFighter,
+                                    customPortraits = customPortraits,
+                                    size = 46.dp
                                 )
                             }
-                            FighterPortraitVisual(
-                                fighter = showcaseFighter,
-                                customPortraits = customPortraits,
-                                size = 44.dp
-                            )
+                            // Minimal hairline fighter stat strip
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ShowcaseMicroStat("PWR", showcaseFighter.statPower, CrimsonStrike, Modifier.weight(1f))
+                                ShowcaseMicroStat("SPD", showcaseFighter.statSpeed, AetherCyan, Modifier.weight(1f))
+                                ShowcaseMicroStat("RCH", showcaseFighter.statReach, SolarGold, Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -1057,12 +1088,12 @@ private fun MenuActionTile(
     onClick: () -> Unit
 ) {
     Surface(
-        color = ObsidianElevated.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+        color = ObsidianVoid.copy(alpha = 0.62f),
+        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .height(56.dp)
             .menuFocusableCard(accent = accent, shape = MaterialTheme.shapes.medium)
             .testTag(tag)
             .clickable(onClick = onClick)
@@ -1073,21 +1104,28 @@ private fun MenuActionTile(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(26.dp)
+                    .background(accent.copy(alpha = 0.72f), RoundedCornerShape(2.dp))
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                color = accent.copy(alpha = 0.16f),
+                color = accent.copy(alpha = 0.12f),
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = accent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -1107,6 +1145,46 @@ private fun MenuActionTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ShowcaseMicroStat(
+    label: String,
+    value: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val fraction = (value / 100f).coerceIn(0.08f, 1f)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+                color = TextSecondary
+            )
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                color = accent
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(2.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(accent.copy(alpha = 0.88f), RoundedCornerShape(2.dp))
+            )
         }
     }
 }

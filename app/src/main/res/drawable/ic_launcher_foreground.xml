@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_launcher_clash_1797428220149"
+        android:drawable="@drawable/aether_clash_icon_radiant_1798367953922"
         android:gravity="center" />
 </layer-list>

@@ -29,7 +29,13 @@ data class CloudProfileSnapshot(
     val fighterMasteryXp: Map<String, Int> = emptyMap(),
     val unlockedCodexEndings: Set<String> = emptySet(),
     val towerStars: Map<Int, Int> = emptyMap(),
-    val customization: PlayerCustomization = PlayerCustomization()
+    val customization: PlayerCustomization = PlayerCustomization(),
+    val towerBestTimes: Map<Int, Int> = emptyMap(),
+    val drillBestStreaks: Map<TrainingDummyPreset, Int> = emptyMap(),
+    val favoriteStageIds: Set<String> = emptySet(),
+    val weeklyQuestStateRaw: String = "",
+    val tournamentChampionStreak: Int = 0,
+    val tournamentBestChampionStreak: Int = 0
 ) {
     val totalMasteryXp: Int
         get() = fighterMasteryXp.values.sumOf { it.coerceIn(0, FighterMasteryCatalog.MAX_XP_PER_FIGHTER) }
@@ -112,6 +118,33 @@ fun mergeCloudProfiles(
         maxOf(local.towerStars[floor] ?: 0, remote.towerStars[floor] ?: 0).coerceIn(0, ChallengeTowerCatalog.MAX_STARS_PER_FLOOR)
     }.filterValues { it > 0 }
 
+    val allTimeFloors = (local.towerBestTimes.keys + remote.towerBestTimes.keys)
+    val mergedTowerBestTimes = buildMap {
+        for (floor in allTimeFloors) {
+            if (floor !in 1..ChallengeTowerCatalog.floors.size) continue
+            val l = local.towerBestTimes[floor]?.takeIf { it > 0 }
+            val r = remote.towerBestTimes[floor]?.takeIf { it > 0 }
+            val best = when {
+                l != null && r != null -> minOf(l, r)
+                l != null -> l
+                else -> r
+            }
+            if (best != null) put(floor, best)
+        }
+    }
+
+    val allDrillPresets = (local.drillBestStreaks.keys + remote.drillBestStreaks.keys)
+    val mergedDrillBestStreaks = allDrillPresets.associateWith { preset ->
+        maxOf(local.drillBestStreaks[preset] ?: 0, remote.drillBestStreaks[preset] ?: 0)
+    }.filterValues { it > 0 }
+
+    val mergedFavorites = (local.favoriteStageIds + remote.favoriteStageIds)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .toSet()
+
+    val mergedWeeklyRaw = mergeWeeklyQuestRaw(local.weeklyQuestStateRaw, remote.weeklyQuestStateRaw)
+
     return CloudProfileSnapshot(
         displayName = safeName,
         arcadeBestScore = maxOf(local.arcadeBestScore, remote.arcadeBestScore),
@@ -128,7 +161,13 @@ fun mergeCloudProfiles(
         fighterMasteryXp = mergedMasteryXp,
         unlockedCodexEndings = local.unlockedCodexEndings + remote.unlockedCodexEndings,
         towerStars = mergedTowerStars,
-        customization = mergedCustomization.copy(playerCallsign = safeName)
+        customization = mergedCustomization.copy(playerCallsign = safeName),
+        towerBestTimes = mergedTowerBestTimes,
+        drillBestStreaks = mergedDrillBestStreaks,
+        favoriteStageIds = mergedFavorites,
+        weeklyQuestStateRaw = mergedWeeklyRaw,
+        tournamentChampionStreak = maxOf(local.tournamentChampionStreak, remote.tournamentChampionStreak),
+        tournamentBestChampionStreak = maxOf(local.tournamentBestChampionStreak, remote.tournamentBestChampionStreak)
     )
 }
 

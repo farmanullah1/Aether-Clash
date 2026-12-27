@@ -205,6 +205,46 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _lastActiveReplayId = MutableStateFlow("")
     val lastActiveReplayId: StateFlow<String> = _lastActiveReplayId.asStateFlow()
 
+    val tournamentChampionStreak: StateFlow<Int> = prefsRepo.tournamentChampionStreakFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val tournamentBestChampionStreak: StateFlow<Int> = prefsRepo.tournamentBestChampionStreakFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val _replayHighlightReel = MutableStateFlow(false)
+    val replayHighlightReel: StateFlow<Boolean> = _replayHighlightReel.asStateFlow()
+
+    private val _lastMatchH2HDelta = MutableStateFlow<Pair<String, com.example.model.HeadToHeadRecord>?>(null)
+    val lastMatchH2HDelta: StateFlow<Pair<String, com.example.model.HeadToHeadRecord>?> = _lastMatchH2HDelta.asStateFlow()
+
+    fun toggleReplayHighlightReel() {
+        playUiClick()
+        val next = !_replayHighlightReel.value
+        _replayHighlightReel.value = next
+        if (next) {
+            val marks = replayBookmarks.value[activeReplayId()].orEmpty()
+            if (marks.isNotEmpty()) {
+                val target = com.example.model.nextHighlightReelBookmark(marks, replayCursorFrame)
+                if (target != null) seekReplayToFrame((target - 45).coerceAtLeast(0))
+            }
+            _replayPaused.value = false
+        }
+    }
+
+    fun jumpNextReplayBookmark() {
+        val marks = replayBookmarks.value[activeReplayId()].orEmpty()
+        val target = com.example.model.nextHighlightReelBookmark(marks, replayCursorFrame) ?: return
+        seekReplayToFrame((target - 30).coerceAtLeast(0))
+    }
+
+    fun clearNonFavoriteReplays() {
+        playUiClick()
+        viewModelScope.launch {
+            replayRepo.deleteNonFavoriteReplays()
+            refreshSavedReplays()
+        }
+    }
+
     fun toggleFavoriteStage(stageId: String) {
         playUiClick()
         val cur = favoriteStageIds.value.toMutableSet()
@@ -1023,7 +1063,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             fighterMasteryXp = fighterMasteryXp.value,
             unlockedCodexEndings = unlockedCodexEndings.value,
             towerStars = towerStars.value,
-            customization = cust
+            customization = cust,
+            towerBestTimes = towerBestTimes.value,
+            drillBestStreaks = drillBestStreaks.value,
+            favoriteStageIds = favoriteStageIds.value,
+            weeklyQuestStateRaw = weeklyQuestRaw.value,
+            tournamentChampionStreak = tournamentChampionStreak.value,
+            tournamentBestChampionStreak = tournamentBestChampionStreak.value
         )
     }
 
@@ -1207,6 +1253,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         replayCursorFrame++
         _replayFrameIndex.value = replayCursorFrame
         _combatSnapshot.value = snap
+        if (_replayHighlightReel.value) {
+            val marks = replayBookmarks.value[tape.metadata.id].orEmpty().sorted()
+            if (marks.isNotEmpty()) {
+                val activeMark = marks.lastOrNull { replayCursorFrame >= (it - 45).coerceAtLeast(0) }
+                if (activeMark != null && replayCursorFrame >= activeMark + 120) {
+                    val nextMark = marks.firstOrNull { it > activeMark } ?: marks.first()
+                    seekReplayToFrame((nextMark - 45).coerceAtLeast(0))
+                }
+            }
+        }
         return snap.phase != MatchPhase.MATCH_OVER
     }
 
@@ -1340,6 +1396,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (!clearRecords && !clearArcadeAndSurvival && !clearTrials) return
         playUiClick()
+        if (clearRecords) {
+            _lastMatchH2HDelta.value = null
+            _lastMatchPersonalBests.value = com.example.model.PersonalBestFlags()
+        }
         if (clearTrials) {
             pendingClearedTrials.clear()
         }
@@ -1519,6 +1579,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         playUiClick()
         p2Latch.reset()
         _combatSnapshot.value = engine.clearTrainingSlot()
+    }
+
+    fun toggleTrainingDummyRegen(enabled: Boolean) {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        _combatSnapshot.value = engine.setTrainingDummyRegen(enabled)
+    }
+
+    fun refillTrainingMeters() {
+        if (_gameMode.value != GameMode.TRAINING) return
+        playUiClick()
+        _combatSnapshot.value = engine.refillTrainingMeters()
     }
 
     fun startTournament(playerFighterId: String = _selectedP1.value.id) {
@@ -1895,12 +1967,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             prefsRepo.unlockCodexEnding(tel.p1FighterId)
         }
         if (!tel.isP2Human) {
+            val h2hKey = PlayerPrefsRepository.headToHeadKey(tel.p1FighterId, tel.p2FighterId)
+            val prevH2h = headToHeadRecords.value[h2hKey] ?: com.example.model.HeadToHeadRecord()
+            _lastMatchH2HDelta.value = tel.p2FighterId to com.example.model.HeadToHeadRecord(
+                wins = prevH2h.wins + if (tel.p1Won) 1 else 0,
+                losses = prevH2h.losses + if (!tel.p1Won) 1 else 0
+            )
             prefsRepo.recordMatchResult(
                 fighterId = tel.p1FighterId,
                 won = tel.p1Won,
                 maxCombo = tel.p1MaxCombo,
                 opponentId = tel.p2FighterId
             )
+        } else {
+            _lastMatchH2HDelta.value = null
         }
         when (tel.gameMode) {
             GameMode.ARCADE -> {
@@ -1997,6 +2077,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     prefsRepo.recordTournamentCrown()
                     prefsRepo.saveActiveTournamentBracket(null)
                 } else if (updated.eliminated) {
+                    prefsRepo.resetTournamentChampionStreak()
                     prefsRepo.saveActiveTournamentBracket(null)
                 } else {
                     prefsRepo.saveActiveTournamentBracket(updated.serialize())

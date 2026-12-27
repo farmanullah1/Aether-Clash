@@ -48,8 +48,12 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +61,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.data.PlayerPrefsRepository
 import com.example.model.ChallengeTowerCatalog
 import com.example.model.FighterCatalog
@@ -67,6 +73,9 @@ import com.example.model.FighterRecord
 import com.example.model.HeadToHeadRecord
 import com.example.model.MasteryRewardCatalog
 import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.components.TowerAndDrillPbsCardRow
+import com.example.ui.components.TowerSpeedrunTotalsCard
+import com.example.ui.components.WeeklyQuestsTabContent
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.CrimsonStrike
@@ -107,6 +116,8 @@ fun CareerHubScreen(
     towerBestTimes: Map<Int, Int> = emptyMap(),
     drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
     onClaimAllWeeklyQuests: () -> Unit = {},
+    tournamentChampionStreak: Int = 0,
+    tournamentBestChampionStreak: Int = 0,
     onOpenCustomize: () -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -124,21 +135,47 @@ fun CareerHubScreen(
     val (weeklyEarnedXp, weeklyClaimableCount) = remember(activeWeekKey, weeklyQuestState) {
         com.example.model.computeWeeklyXpTotals(activeWeekKey, weeklyQuestState)
     }
+    val snapWins = remember(fighterRecords) { fighterRecords.values.sumOf { it.wins } }
+    val snapLosses = remember(fighterRecords) { fighterRecords.values.sumOf { it.losses } }
+    val snapWinPct = if (snapWins + snapLosses > 0) (snapWins * 100f / (snapWins + snapLosses)).toInt() else 0
+    val snapMastery = remember(fighterMasteryXp) { MasteryRewardCatalog.totalMasterySummary(fighterMasteryXp) }
+    val snapStars = remember(towerStars) { ChallengeTowerCatalog.totalStars(towerStars) }
+    val bannerRes = remember { BundledArtCatalog.towerSpireBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("career_hub_screen")
     ) {
+        AsyncImage(
+            model = bannerRes,
+            contentDescription = "Career sanctuary atmosphere",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
+                        0.28f to ObsidianVoid.copy(alpha = 0.86f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .widthIn(max = 980.dp)
                 .align(Alignment.Center)
                 .padding(horizontal = AetherDimens.ScreenHorizontalPadding, vertical = AetherDimens.ScreenVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space12)
+            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space10)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -162,7 +199,7 @@ fun CareerHubScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Analytics, fighter matchups, mastery perks & unlocked Arcade endings",
+                        text = "Stats, matchups, mastery & endings",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -170,10 +207,10 @@ fun CareerHubScreen(
                     )
                 }
                 Surface(
-                    color = if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.2f) else ObsidianElevated,
+                    color = if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.16f) else ObsidianElevated,
                     border = BorderStroke(
-                        AetherDimens.StrokeThin,
-                        if (weeklyClaimableCount > 0) SolarGold else AetherCyan.copy(alpha = 0.45f)
+                        0.5.dp,
+                        if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.36f)
                     ),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
@@ -243,32 +280,50 @@ fun CareerHubScreen(
                 }
             }
 
-            // Tab selector
+            // Minimal Career Snapshot Strip (instant orientation across every tab)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("career_snapshot_strip"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CareerSnapshotPill("WIN RATE", "$snapWinPct%", EmeraldGuard, Modifier.weight(1f))
+                CareerSnapshotPill("PEAK LV", "LV ${snapMastery.highestLevel}", VioletPlasma, Modifier.weight(1f))
+                CareerSnapshotPill("TOWER ★", "$snapStars/${ChallengeTowerCatalog.TOTAL_MAX_STARS}", SolarGold, Modifier.weight(1f))
+                CareerSnapshotPill("CROWNS", "$tournamentCrowns", AetherCyan, Modifier.weight(1f))
+            }
+
+            // Tab selector (horizontally scrollable for compact portrait phones)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
             ) {
                 CareerTab.entries.forEach { tab ->
                     val selected = tab == activeTab
                     Surface(
-                        color = if (selected) AetherCyan.copy(alpha = 0.2f) else ObsidianElevated,
+                        color = if (selected) AetherCyan.copy(alpha = 0.18f) else ObsidianElevated,
                         border = BorderStroke(
-                            AetherDimens.StrokeThin,
-                            if (selected) AetherCyan else ObsidianOutline
+                            0.5.dp,
+                            if (selected) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.45f)
                         ),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                             .minimumInteractiveComponentSize()
                             .testTag("career_tab_${tab.name.lowercase()}")
                             .clickable { activeTab = tab }
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) AetherCyan else TextSecondary
+                                color = if (selected) AetherCyan else TextSecondary,
+                                maxLines = 1
                             )
                         }
                     }
@@ -286,6 +341,8 @@ fun CareerHubScreen(
                         customPortraits = customPortraits,
                         towerBestTimes = towerBestTimes,
                         drillBestStreaks = drillBestStreaks,
+                        championStreak = tournamentChampionStreak,
+                        bestChampionStreak = tournamentBestChampionStreak,
                         onOpenCustomize = onOpenCustomize
                     )
                     CareerTab.MATCHUPS -> MatchupMatrixTabContent(
@@ -325,6 +382,8 @@ private fun AnalyticsTabContent(
     customPortraits: Map<String, Bitmap>,
     towerBestTimes: Map<Int, Int> = emptyMap(),
     drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
+    championStreak: Int = 0,
+    bestChampionStreak: Int = 0,
     onOpenCustomize: () -> Unit = {}
 ) {
     val totalWins = remember(fighterRecords) { fighterRecords.values.sumOf { it.wins } }
@@ -358,7 +417,7 @@ private fun AnalyticsTabContent(
         item {
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, SolarGold.copy(alpha = 0.6f)),
+                border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.46f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -424,115 +483,18 @@ private fun AnalyticsTabContent(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
-            ) {
-                Surface(
-                    color = ObsidianSurface,
-                    border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.55f)),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("career_tower_pbs_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(AetherDimens.CardPaddingStandard),
-                        verticalArrangement = Arrangement.spacedBy(AetherDimens.Space6)
-                    ) {
-                        Text(
-                            text = "TOWER SPEEDRUN PBs",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AetherCyan
-                        )
-                        val sortedTimes = remember(towerBestTimes) {
-                            towerBestTimes.entries.sortedBy { it.value }.take(4)
-                        }
-                        if (sortedTimes.isEmpty()) {
-                            Text(
-                                text = "Clear Tower floors to log best clear times.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        } else {
-                            sortedTimes.forEach { (floor, sec) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "FLOOR $floor",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = com.example.model.TowerBestTimesCodec.formatSeconds(sec),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = SolarGold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            TowerSpeedrunTotalsCard(
+                towerBestTimes = towerBestTimes,
+                championStreak = championStreak,
+                bestChampionStreak = bestChampionStreak
+            )
+        }
 
-                Surface(
-                    color = ObsidianSurface,
-                    border = BorderStroke(AetherDimens.StrokeThin, EmeraldGuard.copy(alpha = 0.55f)),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("career_drill_pbs_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(AetherDimens.CardPaddingStandard),
-                        verticalArrangement = Arrangement.spacedBy(AetherDimens.Space6)
-                    ) {
-                        Text(
-                            text = "TRAINING DRILL PBs",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = EmeraldGuard
-                        )
-                        val bestDrills = remember(drillBestStreaks) {
-                            drillBestStreaks.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(4)
-                        }
-                        if (bestDrills.isEmpty()) {
-                            Text(
-                                text = "Complete drills in Training Lab to record streaks.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        } else {
-                            bestDrills.forEach { (preset, streak) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = preset.label.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${streak}×",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = EmeraldGuard
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        item {
+            TowerAndDrillPbsCardRow(
+                towerBestTimes = towerBestTimes,
+                drillBestStreaks = drillBestStreaks
+            )
         }
 
         items(FighterCatalog.fighters, key = { it.id }) { fighter ->
@@ -545,7 +507,7 @@ private fun AnalyticsTabContent(
 
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, ObsidianOutline),
+                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -619,7 +581,7 @@ private fun CareerStatTile(
 ) {
     Surface(
         color = ObsidianSurface,
-        border = BorderStroke(AetherDimens.StrokeThin, accent.copy(alpha = 0.55f)),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.42f)),
         shape = MaterialTheme.shapes.small,
         modifier = modifier
     ) {
@@ -678,7 +640,7 @@ private fun MatchupMatrixTabContent(
             val rec = headToHeadRecords[PlayerPrefsRepository.headToHeadKey(p1Id, p2Id)] ?: HeadToHeadRecord()
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.7f)),
+                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.50f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -700,6 +662,37 @@ private fun MatchupMatrixTabContent(
                         text = "${rec.wins}W–${rec.losses}L ($rate)",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                         color = if (rec.wins > rec.losses) EmeraldGuard else if (rec.losses > rec.wins) CrimsonStrike else SolarGold
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("career_matchup_legend"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                "WIN" to EmeraldGuard,
+                "LOSS" to CrimsonStrike,
+                "EVEN" to SolarGold,
+                "NONE" to TextMuted
+            ).forEach { (label, color) ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(color.copy(alpha = if (label == "NONE") 0.35f else 0.75f), RoundedCornerShape(2.dp))
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        color = color
                     )
                 }
             }
@@ -802,8 +795,16 @@ private fun StoryCodexTabContent(
     customPortraits: Map<String, Bitmap>
 ) {
     val fighters = FighterCatalog.fighters
+    var unlockFilter by remember { mutableStateOf(com.example.model.CareerUnlockFilter.ALL) }
     val unlockedCount = remember(unlockedCodexEndings, fighterMasteryXp) {
         fighters.count { f ->
+            val lvl = FighterMasteryCatalog.computeMastery(fighterMasteryXp[f.id] ?: 0).level
+            f.id in unlockedCodexEndings || lvl >= MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL
+        }
+    }
+    val codexProgress = if (fighters.isEmpty()) 0f else (unlockedCount.toFloat() / fighters.size.toFloat()).coerceIn(0f, 1f)
+    val visibleFighters = remember(fighters, unlockedCodexEndings, fighterMasteryXp, unlockFilter) {
+        com.example.model.filterCodexItemsByUnlock(fighters, unlockFilter) { f ->
             val lvl = FighterMasteryCatalog.computeMastery(fighterMasteryXp[f.id] ?: 0).level
             f.id in unlockedCodexEndings || lvl >= MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL
         }
@@ -815,36 +816,71 @@ private fun StoryCodexTabContent(
         contentPadding = PaddingValues(bottom = AetherDimens.Space16)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = SolarGold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = SolarGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "ARCHIVED ARCADE ENDINGS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SolarGold
+                        )
+                    }
                     Text(
-                        text = "ARCHIVED ARCADE ENDINGS",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SolarGold
+                        text = "$unlockedCount / ${fighters.size} UNLOCKED",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = AetherCyan
                     )
                 }
-                Text(
-                    text = "$unlockedCount / ${fighters.size} UNLOCKED",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                    color = AetherCyan
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(codexProgress)
+                            .background(if (unlockedCount == fighters.size) EmeraldGuard else SolarGold, RoundedCornerShape(3.dp))
+                    )
+                }
+                UnlockFilterChipRow(
+                    selected = unlockFilter,
+                    tagPrefix = "codex_filter",
+                    onSelect = { unlockFilter = it }
                 )
             }
         }
 
-        items(fighters, key = { it.id }) { fighter ->
+        if (visibleFighters.isEmpty()) {
+            item {
+                CareerEmptyFilterCard(
+                    message = if (unlockFilter == com.example.model.CareerUnlockFilter.UNLOCKED) {
+                        "No endings unlocked yet. Clear Arcade Mode or reach Mastery Lv ${MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL}."
+                    } else {
+                        "Every fighter ending is already unlocked!"
+                    },
+                    tag = "codex_empty_filter_state",
+                    clearTag = "codex_clear_filter_button",
+                    onClear = { unlockFilter = com.example.model.CareerUnlockFilter.ALL }
+                )
+            }
+        }
+
+        items(visibleFighters, key = { it.id }) { fighter ->
             val masteryLvl = FighterMasteryCatalog.computeMastery(fighterMasteryXp[fighter.id] ?: 0).level
             val isUnlocked = fighter.id in unlockedCodexEndings || masteryLvl >= MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL
             val dialogue = remember(fighter.id) { FighterDialogueCatalog.forFighter(fighter.id) }
@@ -852,8 +888,8 @@ private fun StoryCodexTabContent(
             Surface(
                 color = ObsidianSurface,
                 border = BorderStroke(
-                    AetherDimens.StrokeThin,
-                    if (isUnlocked) SolarGold.copy(alpha = 0.6f) else ObsidianOutline
+                    0.5.dp,
+                    if (isUnlocked) SolarGold.copy(alpha = 0.48f) else ObsidianOutline.copy(alpha = 0.48f)
                 ),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -949,7 +985,12 @@ private fun MilestonesTabContent(
             headToHead = headToHeadRecords
         )
     }
+    var unlockFilter by remember { mutableStateOf(com.example.model.CareerUnlockFilter.ALL) }
     val unlockedCount = remember(specs) { specs.count { it.unlocked } }
+    val milestoneProgress = if (specs.isEmpty()) 0f else (unlockedCount.toFloat() / specs.size.toFloat()).coerceIn(0f, 1f)
+    val visibleSpecs = remember(specs, unlockFilter) {
+        com.example.model.filterMilestonesByUnlock(specs, unlockFilter)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -959,47 +1000,86 @@ private fun MilestonesTabContent(
         contentPadding = PaddingValues(bottom = AetherDimens.Space16)
     ) {
         item {
-            Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, SolarGold.copy(alpha = 0.65f)),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AetherDimens.CardPaddingStandard),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
+                Surface(
+                    color = ObsidianSurface,
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.48f)),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                        Text(
-                            text = "TROPHIES & MILESTONES",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = SolarGold
-                        )
-                        Text(
-                            text = "Complete feats across Tournament, Trials, Survival & Rivalries",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(AetherDimens.CardPaddingStandard),
+                        verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "TROPHIES & MILESTONES",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = SolarGold
+                                )
+                                Text(
+                                    text = "Complete feats across Tournament, Trials, Survival & Rivalries",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Text(
+                                text = "$unlockedCount / ${specs.size}",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Black
+                                ),
+                                color = if (unlockedCount == specs.size) EmeraldGuard else SolarGold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(milestoneProgress)
+                                    .background(if (unlockedCount == specs.size) EmeraldGuard else SolarGold, RoundedCornerShape(3.dp))
+                            )
+                        }
                     }
-                    Text(
-                        text = "$unlockedCount / ${specs.size}",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Black
-                        ),
-                        color = if (unlockedCount == specs.size) EmeraldGuard else SolarGold
-                    )
                 }
+                UnlockFilterChipRow(
+                    selected = unlockFilter,
+                    tagPrefix = "milestone_filter",
+                    onSelect = { unlockFilter = it }
+                )
             }
         }
-        items(specs, key = { it.id }) { spec ->
+        if (visibleSpecs.isEmpty()) {
+            item {
+                CareerEmptyFilterCard(
+                    message = if (unlockFilter == com.example.model.CareerUnlockFilter.UNLOCKED) {
+                        "No trophies unlocked yet. Keep battling to earn your first milestone!"
+                    } else {
+                        "All trophies are unlocked!"
+                    },
+                    tag = "milestone_empty_filter_state",
+                    clearTag = "milestone_clear_filter_button",
+                    onClear = { unlockFilter = com.example.model.CareerUnlockFilter.ALL }
+                )
+            }
+        }
+        items(visibleSpecs, key = { it.id }) { spec ->
             val accent = if (spec.unlocked) EmeraldGuard else AetherCyan
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.75f) else ObsidianOutline),
+                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.58f) else ObsidianOutline.copy(alpha = 0.48f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1055,151 +1135,120 @@ private fun MilestonesTabContent(
 }
 
 @Composable
-private fun WeeklyQuestsTabContent(
-    weeklyQuestRaw: String,
-    onClaimQuest: (com.example.model.WeeklyQuestSpec) -> Unit,
-    onClaimAll: () -> Unit = {}
+private fun UnlockFilterChipRow(
+    selected: com.example.model.CareerUnlockFilter,
+    tagPrefix: String,
+    onSelect: (com.example.model.CareerUnlockFilter) -> Unit
 ) {
-    val weekKey = remember {
-        com.example.model.WeeklyQuestCatalog.utcWeekKeyFromEpochMillis(System.currentTimeMillis())
-    }
-    val quests = remember(weekKey) {
-        com.example.model.WeeklyQuestCatalog.questsForWeek(weekKey)
-    }
-    val questState = remember(weeklyQuestRaw, weekKey) {
-        com.example.model.WeeklyQuestState.decode(weeklyQuestRaw, weekKey)
-    }
-    val (earnedXp, claimableCount) = remember(weekKey, questState) {
-        com.example.model.computeWeeklyXpTotals(weekKey, questState)
-    }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("career_weekly_quests_list"),
-        verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "WEEKLY COMBAT QUESTS • $weekKey",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = SolarGold
-                    )
-                    Text(
-                        text = "Earned this week: +$earnedXp Mastery XP",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-                if (claimableCount > 0) {
-                    androidx.compose.material3.Button(
-                        onClick = onClaimAll,
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = SolarGold,
-                            contentColor = ObsidianVoid
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
-                            .testTag("weekly_quests_claim_all_button")
-                    ) {
-                        Text(
-                            text = "CLAIM ALL ($claimableCount)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black)
-                        )
-                    }
-                }
-            }
-        }
-        items(quests, key = { it.id }) { spec ->
-            val progress = questState.progressFor(spec).coerceAtMost(spec.targetCount)
-            val completed = questState.isCompleted(spec)
-            val claimed = questState.isClaimed(spec)
-            val accent = when {
-                claimed -> EmeraldGuard
-                completed -> SolarGold
-                else -> AetherCyan
-            }
-            val fraction = if (spec.targetCount <= 0) 1f else (progress.toFloat() / spec.targetCount.toFloat()).coerceIn(0f, 1f)
+        com.example.model.CareerUnlockFilter.entries.forEach { filter ->
+            val active = filter == selected
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, accent.copy(alpha = if (completed) 0.9f else 0.45f)),
-                shape = RoundedCornerShape(10.dp),
+                color = if (active) AetherCyan.copy(alpha = 0.18f) else ObsidianSurface,
+                border = BorderStroke(0.5.dp, if (active) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("weekly_quest_card_${spec.id}")
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("${tagPrefix}_${filter.name.lowercase()}")
+                    .clickable { onSelect(filter) }
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = spec.title.uppercase(),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (claimed) EmeraldGuard else TextPrimary
-                            )
-                            Text(
-                                text = "${spec.description} • +${spec.bonusMasteryXp} XP",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
-                        if (completed && !claimed) {
-                            androidx.compose.material3.Button(
-                                onClick = { onClaimQuest(spec) },
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                    containerColor = SolarGold,
-                                    contentColor = ObsidianVoid
-                                ),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("weekly_quest_claim_${spec.id}")
-                            ) {
-                                Text("CLAIM", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black))
-                            }
-                        } else {
-                            Text(
-                                text = if (claimed) "CLAIMED" else "$progress/${spec.targetCount}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = accent
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .background(ObsidianElevated, RoundedCornerShape(3.dp))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction)
-                                .background(accent, RoundedCornerShape(3.dp))
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (active) AetherCyan else TextSecondary,
+                        maxLines = 1
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+private fun CareerEmptyFilterCard(
+    message: String,
+    tag: String,
+    clearTag: String,
+    onClear: () -> Unit
+) {
+    Surface(
+        color = ObsidianSurface,
+        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+    ) {
+        Column(
+            modifier = Modifier.padding(AetherDimens.CardPaddingStandard),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space10)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            Surface(
+                color = AetherCyan.copy(alpha = 0.16f),
+                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.72f)),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(clearTag)
+                    .clickable(onClick = onClear)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = "SHOW ALL",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = AetherCyan
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CareerSnapshotPill(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianSurface.copy(alpha = 0.78f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.42f)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = TextMuted,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
 

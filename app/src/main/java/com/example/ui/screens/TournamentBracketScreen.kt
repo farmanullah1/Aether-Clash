@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,14 +46,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +88,8 @@ fun TournamentBracketScreen(
     onFightNext: () -> Unit,
     onNewBracket: () -> Unit,
     onToggleBestOfFinal: (Boolean) -> Unit = {},
+    championStreak: Int = 0,
+    bestChampionStreak: Int = 0,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -88,8 +97,10 @@ fun TournamentBracketScreen(
     val context = LocalContext.current
     val activeMatch = remember(bracket) { bracket.currentPlayerMatch() }
     val bannerRes = remember { BundledArtCatalog.tournamentBannerRes() }
+    val seedCode = remember(bracket.seed) { com.example.model.formatTournamentSeedCode(bracket.seed) }
     val shareBracket: () -> Unit = {
-        val recapText = TournamentBracketRecapFormatter.buildShareText(bracket, tournamentCrowns)
+        val recapText = TournamentBracketRecapFormatter.buildShareText(bracket, tournamentCrowns) +
+            "\nSeed Code: $seedCode • Champion Streak: $championStreak (Best $bestChampionStreak)"
         runCatching {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -100,9 +111,12 @@ fun TournamentBracketScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
-        Image(
-            painter = painterResource(id = bannerRes),
+        val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
+        AsyncImage(
+            model = bannerRes,
             contentDescription = "Tournament arena banner backdrop",
+            placeholder = previewPainter,
+            error = previewPainter,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -111,9 +125,9 @@ fun TournamentBracketScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.86f),
-                        0.5f to ObsidianVoid.copy(alpha = 0.78f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.94f)
+                        0.0f to ObsidianVoid.copy(alpha = 0.68f),
+                        0.5f to ObsidianVoid.copy(alpha = 0.52f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.82f)
                     )
                 )
         )
@@ -149,7 +163,7 @@ fun TournamentBracketScreen(
                     }
                     Column {
                         Text(
-                            text = "TOURNAMENT BRACKET",
+                            text = "TOURNAMENT",
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp
@@ -160,40 +174,103 @@ fun TournamentBracketScreen(
                         )
                         Text(
                             text = when {
-                                bracket.championWon -> "CHAMPION CROWNED • SCORE ${bracket.totalScore}"
-                                bracket.eliminated -> "ELIMINATED IN ${bracket.currentRound.label} • SCORE ${bracket.totalScore}"
-                                else -> "8-FIGHTER ELIMINATION • ${bracket.currentRound.label}"
+                                bracket.championWon -> "Champion • Score ${bracket.totalScore}"
+                                bracket.eliminated -> "Out in ${bracket.currentRound.label} • ${bracket.totalScore}"
+                                else -> "8-Fighter Bracket • ${bracket.currentRound.label}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (bracket.championWon) SolarGold else if (bracket.eliminated) CrimsonStrike else AetherCyan,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            val activeOrdinal = if (bracket.championWon) 3 else bracket.currentRound.ordinal
+                            listOf("QF", "SF", "FINAL").forEachIndexed { idx, tag ->
+                                val cleared = idx < activeOrdinal
+                                val current = idx == activeOrdinal && !bracket.eliminated
+                                val dotColor = when {
+                                    cleared -> EmeraldGuard
+                                    current -> SolarGold
+                                    else -> ObsidianOutline.copy(alpha = 0.65f)
+                                }
+                                Text(
+                                    text = if (cleared) "● $tag" else if (current) "◉ $tag" else "○ $tag",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = dotColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
-                Surface(
-                    color = SolarGold.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("tournament_crowns_badge")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = "Tournament crowns earned",
-                            tint = SolarGold,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "$tournamentCrowns CROWNS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = SolarGold
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (bestChampionStreak > 0 || championStreak > 0) {
+                        Surface(
+                            color = EmeraldGuard.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.58f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("tournament_streak_badge")
+                        ) {
+                            Text(
+                                text = "STREAK $championStreak (BEST $bestChampionStreak)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = EmeraldGuard,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
                     }
+                    Surface(
+                        color = SolarGold.copy(alpha = 0.14f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.58f)),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("tournament_crowns_badge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = "Tournament crowns earned",
+                                tint = SolarGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "$tournamentCrowns CROWNS",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = SolarGold
+                            )
+                        }
+                    }
+                }
+            }
+            var seedCopied by remember(seedCode) { mutableStateOf(false) }
+            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+            Surface(
+                color = if (seedCopied) EmeraldGuard.copy(alpha = 0.18f) else ObsidianSurface.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, if (seedCopied) EmeraldGuard else AetherCyan.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("tournament_seed_badge")
+                    .clickable {
+                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(seedCode))
+                        seedCopied = true
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Text(
+                        text = if (seedCopied) "COPIED $seedCode ✓" else "SEED: $seedCode • TAP TO COPY",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (seedCopied) EmeraldGuard else AetherCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

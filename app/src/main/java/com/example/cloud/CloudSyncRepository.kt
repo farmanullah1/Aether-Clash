@@ -16,6 +16,7 @@ import com.example.model.PlayerTitleId
 import com.example.model.SfxPackId
 import com.example.model.StageMoodId
 import com.example.model.UiAccentThemeId
+import com.example.model.TrainingDummyPreset
 import com.example.model.VfxHueId
 import com.example.model.mergeCloudProfiles
 import com.example.model.sanitizeDisplayName
@@ -103,6 +104,14 @@ class CloudSyncRepository(
                 "unlockedCodexEndings" to merged.unlockedCodexEndings.take(32),
                 "towerStars" to merged.towerStars.entries.take(20)
                     .associate { (floor, stars) -> floor.toString() to stars.coerceIn(0, 3) },
+                "towerBestTimes" to merged.towerBestTimes.entries.take(20)
+                    .associate { (floor, sec) -> floor.toString() to sec.coerceIn(1, 36_000) },
+                "drillBestStreaks" to merged.drillBestStreaks.entries.take(16)
+                    .associate { (preset, streak) -> preset.name to streak.coerceIn(0, 10_000) },
+                "favoriteStageIds" to merged.favoriteStageIds.take(32),
+                "weeklyQuestStateRaw" to merged.weeklyQuestStateRaw.take(512),
+                "tournamentChampionStreak" to merged.tournamentChampionStreak.coerceIn(0, 10_000),
+                "tournamentBestChampionStreak" to merged.tournamentBestChampionStreak.coerceIn(0, 10_000),
                 "customization" to serializeCustomizationMap(c),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -372,6 +381,25 @@ class CloudSyncRepository(
             if (floor in 1..20 && stars in 1..3) floor to stars else null
         }.toMap()
 
+        val rawTowerBestTimes = doc.get("towerBestTimes") as? Map<String, Any?> ?: emptyMap()
+        val towerTimesMap = rawTowerBestTimes.mapNotNull { (k, v) ->
+            val floor = k.toIntOrNull() ?: return@mapNotNull null
+            val sec = (v as? Number)?.toInt() ?: return@mapNotNull null
+            if (floor in 1..20 && sec > 0) floor to sec else null
+        }.toMap()
+
+        val rawDrillStreaks = doc.get("drillBestStreaks") as? Map<String, Any?> ?: emptyMap()
+        val drillStreaksMap = rawDrillStreaks.mapNotNull { (k, v) ->
+            val preset = TrainingDummyPreset.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
+            val streak = (v as? Number)?.toInt() ?: return@mapNotNull null
+            if (streak > 0) preset to streak else null
+        }.toMap()
+
+        val rawFavStages = doc.get("favoriteStageIds") as? List<*> ?: emptyList<Any>()
+        val favStages = rawFavStages.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotBlank) }.toSet()
+
+        val weeklyRaw = doc.getString("weeklyQuestStateRaw").orEmpty().take(512)
+
         return CloudProfileSnapshot(
             displayName = safeDisplayName,
             arcadeBestScore = (doc.getLong("arcadeBestScore") ?: 0L).toInt(),
@@ -388,7 +416,13 @@ class CloudSyncRepository(
             fighterMasteryXp = masteryMap,
             unlockedCodexEndings = endings,
             towerStars = towerStarsMap,
-            customization = customization
+            customization = customization,
+            towerBestTimes = towerTimesMap,
+            drillBestStreaks = drillStreaksMap,
+            favoriteStageIds = favStages,
+            weeklyQuestStateRaw = weeklyRaw,
+            tournamentChampionStreak = (doc.getLong("tournamentChampionStreak") ?: 0L).toInt().coerceIn(0, 10_000),
+            tournamentBestChampionStreak = (doc.getLong("tournamentBestChampionStreak") ?: 0L).toInt().coerceIn(0, 10_000)
         )
     }
 }

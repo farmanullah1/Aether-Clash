@@ -112,7 +112,10 @@ class CombatEngine(
     private var lastHitDamage = 0f
     private var lastComboScalingPct = 100
     private var trainingPeakComboDamage = 0f
+    private var trainingPeakComboDps = 0f
     private var trainingComboDurationFrames = 0
+    private var trainingDummyRegenEnabled = true
+    private var trainingDummyIdleFrames = 0
 
     private var nextProjectileId = 1
     private var nextSparkId = 1
@@ -214,6 +217,7 @@ class CombatEngine(
         lastHitDamage = 0f
         lastComboScalingPct = 100
         trainingPeakComboDamage = 0f
+        trainingPeakComboDps = 0f
         trainingComboDurationFrames = 0
         p1Buffer.clear()
         p2Buffer.clear()
@@ -250,6 +254,7 @@ class CombatEngine(
         trainingDummyPreset = preset
         drillScorecard = TrainingDrillScorecard(preset)
         trainingPeakComboDamage = 0f
+        trainingPeakComboDps = 0f
         trainingComboDurationFrames = 0
         if (trainingRecorder.mode != TrainingRecorderMode.IDLE) {
             trainingRecorder.stop()
@@ -261,8 +266,36 @@ class CombatEngine(
     fun resetDrillScorecard(): CombatSnapshot {
         drillScorecard = TrainingDrillScorecard(trainingDummyPreset)
         trainingPeakComboDamage = 0f
+        trainingPeakComboDps = 0f
         trainingComboDurationFrames = 0
         triggerCallout("DRILL RESET", true, frames = 24)
+        return buildSnapshot()
+    }
+
+    fun setTrainingDummyRegen(enabled: Boolean): CombatSnapshot {
+        trainingDummyRegenEnabled = enabled
+        trainingDummyIdleFrames = 0
+        triggerCallout(if (enabled) "REGEN ON" else "REGEN OFF", true, frames = 24)
+        return buildSnapshot()
+    }
+
+    fun refillTrainingMeters(): CombatSnapshot {
+        if (mode != GameMode.TRAINING) return buildSnapshot()
+        p1 = p1.copy(
+            health = p1.fighter.maxHealth,
+            trailingHealth = p1.fighter.maxHealth,
+            stamina = 100f,
+            guardMeter = 100f,
+            ultimateMeter = 100f
+        )
+        p2 = p2.copy(
+            health = p2.fighter.maxHealth,
+            trailingHealth = p2.fighter.maxHealth,
+            stamina = 100f,
+            guardMeter = 100f,
+            ultimateMeter = 100f
+        )
+        triggerCallout("MAX METER", true, frames = 24)
         return buildSnapshot()
     }
 
@@ -371,6 +404,7 @@ class CombatEngine(
         lastHitDamage = 0f
         lastComboScalingPct = 100
         trainingPeakComboDamage = 0f
+        trainingPeakComboDps = 0f
         trainingComboDurationFrames = 0
         triggerCallout("LAB RESET", true, frames = 28)
         return buildSnapshot()
@@ -535,11 +569,30 @@ class CombatEngine(
         if (mode == GameMode.TRAINING) {
             if (p1.comboCount > 0) {
                 trainingComboDurationFrames++
+                trainingDummyIdleFrames = 0
                 if (p1.comboDamage > trainingPeakComboDamage) {
                     trainingPeakComboDamage = p1.comboDamage
                 }
+                val liveDps = p1.comboDamage / (trainingComboDurationFrames / 60f).coerceAtLeast(0.25f)
+                if (liveDps > trainingPeakComboDps) {
+                    trainingPeakComboDps = liveDps
+                }
             } else {
                 trainingComboDurationFrames = 0
+                if (trainingDummyRegenEnabled && p2.health < p2.fighter.maxHealth && !p2.action.isAttack && p2.action != ActionType.HITSTUN && p2.action != ActionType.KNOCKDOWN) {
+                    trainingDummyIdleFrames++
+                    if (trainingDummyIdleFrames >= 60) {
+                        val healed = (p2.health + p2.fighter.maxHealth * 0.045f).coerceAtMost(p2.fighter.maxHealth)
+                        val justStartedRegen = trainingDummyIdleFrames == 60
+                        val justFull = healed >= p2.fighter.maxHealth
+                        p2 = p2.copy(health = healed, trailingHealth = healed)
+                        if (justStartedRegen || justFull) {
+                            onSpark(HitSparkEvent(nextSparkId++, p2.x, 1.15f, p2.z, floatArrayOf(0.2f, 0.95f, 0.65f), 0.75f))
+                        }
+                    }
+                } else {
+                    trainingDummyIdleFrames = 0
+                }
             }
         }
         if (drillScorecard.lastSuccessFrames > 0) {
@@ -2288,7 +2341,9 @@ class CombatEngine(
             p1.comboDamage / (trainingComboDurationFrames / 60f).coerceAtLeast(0.25f)
         } else {
             0f
-        }
+        },
+        trainingPeakComboDps = if (mode == GameMode.TRAINING) trainingPeakComboDps else 0f,
+        trainingDummyRegenEnabled = trainingDummyRegenEnabled
     )
 
     companion object {

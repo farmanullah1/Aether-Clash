@@ -174,6 +174,8 @@ fun CloudHubScreen(
                     authNotice = authNotice,
                     milestones = milestones,
                     tournamentCrowns = tournamentCrowns,
+                    towerBestTimes = towerBestTimes,
+                    drillBestStreaks = drillBestStreaks,
                     onSignIn = {
                         authLoading = true
                         authNotice = null
@@ -248,17 +250,94 @@ fun CloudHubScreen(
 }
 
 @Composable
+private fun LocalSpeedrunSummaryCard(
+    towerBestTimes: Map<Int, Int>,
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int>
+) {
+    val fastestTower = remember(towerBestTimes) {
+        towerBestTimes.entries.minByOrNull { it.value }
+    }
+    val bestDrill = remember(drillBestStreaks) {
+        drillBestStreaks.entries.filter { it.value > 0 }.maxByOrNull { it.value }
+    }
+    val speedrunSummary = remember(towerBestTimes) {
+        com.example.model.computeTowerSpeedrunSummary(towerBestTimes)
+    }
+    Surface(
+        color = ObsidianElevated,
+        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.34f)),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cloud_local_pbs_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = "SPEEDRUN & DRILL PBs",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AetherCyan
+                )
+                val towerText = if (fastestTower != null) {
+                    "Tower F${fastestTower.key}: ${com.example.model.TowerBestTimesCodec.formatSeconds(fastestTower.value)} (${towerBestTimes.size} floors)"
+                } else {
+                    "Tower: No timed clears yet"
+                }
+                val drillText = if (bestDrill != null) {
+                    "Drill Best: ${bestDrill.key.label} ${bestDrill.value}×"
+                } else {
+                    "Drill Best: None yet"
+                }
+                Text(
+                    text = "$towerText • $drillText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (speedrunSummary.timedFloorsCount > 0) {
+                Surface(
+                    color = SolarGold.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.70f)),
+                    shape = MaterialTheme.shapes.extraSmall
+                ) {
+                    Text(
+                        text = speedrunSummary.rankLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black),
+                        color = SolarGold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
 private fun SignedOutCloudPanel(
     localSnapshot: CloudProfileSnapshot,
     authLoading: Boolean,
     authNotice: String?,
     milestones: List<MilestoneSpec> = emptyList(),
     tournamentCrowns: Int = 0,
+    towerBestTimes: Map<Int, Int> = emptyMap(),
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
     onSignIn: () -> Unit
 ) {
     Surface(
         color = ObsidianSurface,
-        border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.55f)),
+        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.40f)),
         shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
@@ -298,6 +377,10 @@ private fun SignedOutCloudPanel(
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 color = AetherCyan
+            )
+            LocalSpeedrunSummaryCard(
+                towerBestTimes = towerBestTimes,
+                drillBestStreaks = drillBestStreaks
             )
             authNotice?.let { notice ->
                 Text(
@@ -362,7 +445,7 @@ private fun SignedInCloudPanel(
         val profileCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, EmeraldGuard.copy(alpha = 0.5f)),
+                border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.42f)),
                 shape = MaterialTheme.shapes.large,
                 modifier = mod
             ) {
@@ -392,6 +475,14 @@ private fun SignedInCloudPanel(
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = AetherCyan
+                    )
+                    Text(
+                        text = "Mastery ${localSnapshot.totalMasteryXp} XP • Tower ${localSnapshot.totalTowerStars}★ • Crowns ${localSnapshot.tournamentCrowns} • ${localSnapshot.favoriteStageIds.size} Fav Arenas",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SolarGold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("cloud_local_meta_summary")
                     )
                     val syncStatusText = when (syncState) {
                         CloudSyncUiState.Idle -> stringResource(R.string.cloud_sync_idle)
@@ -423,7 +514,7 @@ private fun SignedInCloudPanel(
                         }
                         OutlinedButton(
                             onClick = onSignOut,
-                            border = BorderStroke(AetherDimens.StrokeThin, CrimsonStrike.copy(alpha = 0.6f)),
+                            border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.50f)),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                                 .testTag("cloud_sign_out_button")
@@ -449,7 +540,7 @@ private fun SignedInCloudPanel(
         val boardCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
                 color = ObsidianSurface,
-                border = BorderStroke(AetherDimens.StrokeThin, ObsidianOutline),
+                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
                 shape = MaterialTheme.shapes.large,
                 modifier = mod
             ) {
@@ -476,8 +567,8 @@ private fun SignedInCloudPanel(
                                 LeaderboardBoardType.TOWER_STARS -> stringResource(R.string.cloud_board_tower)
                             }
                             Surface(
-                                color = if (active) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                border = BorderStroke(AetherDimens.StrokeThin, if (active) SolarGold else ObsidianOutline),
+                                color = if (active) SolarGold.copy(alpha = 0.18f) else ObsidianElevated,
+                                border = BorderStroke(0.5.dp, if (active) SolarGold.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.45f)),
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 72.dp, minHeight = AetherDimens.MinTouchTarget)
@@ -569,8 +660,8 @@ private fun SignedInCloudPanel(
                                     Surface(
                                         color = ObsidianElevated,
                                         border = BorderStroke(
-                                            AetherDimens.StrokeThin,
-                                            if (myIdx == 0) SolarGold else AetherCyan.copy(alpha = 0.45f)
+                                            0.5.dp,
+                                            if (myIdx == 0) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.36f)
                                         ),
                                         shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
@@ -632,10 +723,10 @@ private fun LeaderboardRow(
     }
     val borderAccent = Color(entry.borderColorId.colorHex)
     Surface(
-        color = if (isSelf) borderAccent.copy(alpha = 0.14f) else ObsidianElevated,
+        color = if (isSelf) borderAccent.copy(alpha = 0.12f) else ObsidianElevated,
         border = BorderStroke(
-            AetherDimens.StrokeThin,
-            if (isSelf) borderAccent else ObsidianOutline
+            0.5.dp,
+            if (isSelf) borderAccent.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.42f)
         ),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()
@@ -732,7 +823,7 @@ private fun MasteryMilestonesSection(
             val accent = if (spec.unlocked) EmeraldGuard else AetherCyan
             Surface(
                 color = ObsidianElevated,
-                border = BorderStroke(AetherDimens.StrokeThin, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.6f) else ObsidianOutline),
+                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.50f) else ObsidianOutline.copy(alpha = 0.42f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -777,54 +868,3 @@ private fun MasteryMilestonesSection(
         }
     }
 }
-
-@Composable
-private fun LocalSpeedrunSummaryCard(
-    towerBestTimes: Map<Int, Int>,
-    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int>
-) {
-    val fastestTower = remember(towerBestTimes) {
-        towerBestTimes.entries.minByOrNull { it.value }
-    }
-    val bestDrill = remember(drillBestStreaks) {
-        drillBestStreaks.entries.filter { it.value > 0 }.maxByOrNull { it.value }
-    }
-    Surface(
-        color = ObsidianElevated,
-        border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.4f)),
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("cloud_local_pbs_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = "SPEEDRUN & DRILL PBs",
-                style = MaterialTheme.typography.labelSmall,
-                color = AetherCyan
-            )
-            val towerText = if (fastestTower != null) {
-                "Tower F${fastestTower.key}: ${com.example.model.TowerBestTimesCodec.formatSeconds(fastestTower.value)} (${towerBestTimes.size} floors timed)"
-            } else {
-                "Tower: No timed clears yet"
-            }
-            val drillText = if (bestDrill != null) {
-                "Drill Best: ${bestDrill.key.label} ${bestDrill.value}×"
-            } else {
-                "Drill Best: None yet"
-            }
-            Text(
-                text = "$towerText • $drillText",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-

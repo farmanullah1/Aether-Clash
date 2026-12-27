@@ -47,13 +47,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.model.ChallengeTowerCatalog
 import com.example.model.FighterCatalog
 import com.example.model.FighterSpec
@@ -78,6 +84,7 @@ import com.example.ui.theme.accentColor
 
 private enum class TowerTierFilter(val label: String) {
     ALL("ALL (20)"),
+    INCOMPLETE("< 3★"),
     CLASSIC("F1–10"),
     ELITE("F11–15"),
     BOSS_RUSH("BOSS RUSH")
@@ -100,26 +107,55 @@ fun ChallengeTowerScreen(
     val earnedStars = remember(towerStars) { ChallengeTowerCatalog.totalStars(towerStars) }
     val maxStars = ChallengeTowerCatalog.TOTAL_MAX_STARS
     val floors = ChallengeTowerCatalog.floors
-    val visibleFloors = remember(floors, activeTier) {
+    val speedrunSummary = remember(towerBestTimes) {
+        com.example.model.computeTowerSpeedrunSummary(towerBestTimes)
+    }
+    val nextUnbeatenFloor = remember(towerStars, floors) {
+        com.example.model.findNextUnbeatenTowerFloor(towerStars, floors)
+    }
+    val visibleFloors = remember(floors, towerStars, activeTier) {
         when (activeTier) {
             TowerTierFilter.ALL -> floors
+            TowerTierFilter.INCOMPLETE -> floors.filter { (towerStars[it.floor] ?: 0) < ChallengeTowerCatalog.MAX_STARS_PER_FLOOR }
             TowerTierFilter.CLASSIC -> floors.filter { it.floor in 1..10 }
             TowerTierFilter.ELITE -> floors.filter { it.floor in 11..15 }
             TowerTierFilter.BOSS_RUSH -> floors.filter { it.floor in 16..20 }
         }
     }
     val progressFraction = if (maxStars > 0) (earnedStars.toFloat() / maxStars.toFloat()).coerceIn(0f, 1f) else 0f
+    val progressPct = (progressFraction * 100f).toInt()
+    val bannerRes = remember { BundledArtCatalog.towerSpireBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("challenge_tower_screen")
     ) {
+        AsyncImage(
+            model = bannerRes,
+            contentDescription = "Challenge Tower spire atmosphere",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ObsidianVoid.copy(alpha = 0.62f),
+                        0.32f to ObsidianVoid.copy(alpha = 0.78f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.94f)
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .widthIn(max = 900.dp)
                 .align(Alignment.Center)
                 .padding(horizontal = AetherDimens.ScreenHorizontalPadding, vertical = AetherDimens.ScreenVerticalPadding),
@@ -147,7 +183,7 @@ fun ChallengeTowerScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "20 floors • Classic, Elite & Boss Rush • Fighting as ${selectedFighter.name}",
+                        text = "20 floors • ${selectedFighter.name}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -155,8 +191,8 @@ fun ChallengeTowerScreen(
                     )
                 }
                 Surface(
-                    color = SolarGold.copy(alpha = 0.16f),
-                    border = BorderStroke(AetherDimens.StrokeThin, SolarGold.copy(alpha = 0.7f)),
+                    color = SolarGold.copy(alpha = 0.12f),
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.55f)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -171,7 +207,7 @@ fun ChallengeTowerScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "$earnedStars / $maxStars",
+                            text = "$earnedStars / $maxStars ($progressPct%)",
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                             color = SolarGold
                         )
@@ -199,12 +235,16 @@ fun ChallengeTowerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "★ Clear  •  ★★ 45% HP or 4-Hit  •  ★★★ 65% HP & 5-Hit",
+                        text = "★ Clear  •  ★★ 45% / 4-Hit  •  ★★★ 65% / 5-Hit",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
                     Text(
-                        text = "${towerStars.count { it.value > 0 }}/${floors.size} CLEARED",
+                        text = if (speedrunSummary.timedFloorsCount > 0) {
+                            "${towerStars.count { it.value > 0 }}/${floors.size} • ${com.example.model.TowerBestTimesCodec.formatSeconds(speedrunSummary.totalSeconds)} [${speedrunSummary.rankLabel}]"
+                        } else {
+                            "${towerStars.count { it.value > 0 }}/${floors.size} CLEARED"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                         color = AetherCyan
                     )
@@ -222,8 +262,8 @@ fun ChallengeTowerScreen(
                 FighterCatalog.fighters.forEach { f ->
                     val active = f.id == selectedFighter.id
                     Surface(
-                        color = if (active) f.accentColor.copy(alpha = 0.2f) else ObsidianSurface,
-                        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) f.accentColor else ObsidianOutline),
+                        color = if (active) f.accentColor.copy(alpha = 0.18f) else ObsidianSurface,
+                        border = BorderStroke(if (active) 1.dp else 0.5.dp, if (active) f.accentColor.copy(alpha = 0.85f) else ObsidianOutline.copy(alpha = 0.45f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -260,12 +300,32 @@ fun ChallengeTowerScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                nextUnbeatenFloor?.let { target ->
+                    Button(
+                        onClick = { onStartFloor(target) },
+                        colors = ButtonDefaults.buttonColors(containerColor = SolarGold, contentColor = ObsidianVoid),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                            .testTag("tower_next_unbeaten_button")
+                    ) {
+                        Text(
+                            text = "PLAY F${target.floor}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                            maxLines = 1
+                        )
+                    }
+                }
                 TowerTierFilter.entries.forEach { tier ->
                     val selectedTier = tier == activeTier
-                    val tierColor = if (tier == TowerTierFilter.BOSS_RUSH) CrimsonStrike else AetherCyan
+                    val tierColor = when (tier) {
+                        TowerTierFilter.BOSS_RUSH -> CrimsonStrike
+                        TowerTierFilter.INCOMPLETE -> SolarGold
+                        else -> AetherCyan
+                    }
                     Surface(
-                        color = if (selectedTier) tierColor.copy(alpha = 0.22f) else ObsidianElevated,
-                        border = BorderStroke(1.dp, if (selectedTier) tierColor else ObsidianOutline),
+                        color = if (selectedTier) tierColor.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, if (selectedTier) tierColor.copy(alpha = 0.80f) else ObsidianOutline.copy(alpha = 0.45f)),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -290,8 +350,8 @@ fun ChallengeTowerScreen(
                 val bOpp = remember(bFloor.opponentId) { FighterCatalog.byId(bFloor.opponentId) }
                 val accent = if (dailyBountyClaimed) EmeraldGuard else SolarGold
                 Surface(
-                    color = accent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.2.dp, accent.copy(alpha = 0.85f)),
+                    color = accent.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.65f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,22 +407,56 @@ fun ChallengeTowerScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
-                contentPadding = PaddingValues(bottom = AetherDimens.Space16)
-            ) {
-                items(visibleFloors, key = { it.floor }) { floorSpec ->
-                    val unlocked = ChallengeTowerCatalog.isFloorUnlocked(floorSpec.floor, towerStars)
-                    val stars = (towerStars[floorSpec.floor] ?: 0).coerceIn(0, 3)
-                    TowerFloorCard(
-                        spec = floorSpec,
-                        unlocked = unlocked,
-                        stars = stars,
-                        bestTimeSeconds = towerBestTimes[floorSpec.floor],
-                        customPortraits = customPortraits,
-                        onFight = { onStartFloor(floorSpec) }
-                    )
+            if (visibleFloors.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("tower_empty_filter_state"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (activeTier == TowerTierFilter.INCOMPLETE) {
+                                "Every Tower floor is mastered at 3★!"
+                            } else {
+                                "No floors match this tier filter."
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SolarGold
+                        )
+                        Button(
+                            onClick = { activeTier = TowerTierFilter.ALL },
+                            colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                                .testTag("tower_clear_filter_button")
+                        ) {
+                            Text("SHOW ALL FLOORS", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
+                    contentPadding = PaddingValues(bottom = AetherDimens.Space16)
+                ) {
+                    items(visibleFloors, key = { it.floor }) { floorSpec ->
+                        val unlocked = ChallengeTowerCatalog.isFloorUnlocked(floorSpec.floor, towerStars)
+                        val stars = (towerStars[floorSpec.floor] ?: 0).coerceIn(0, 3)
+                        TowerFloorCard(
+                            spec = floorSpec,
+                            unlocked = unlocked,
+                            stars = stars,
+                            bestTimeSeconds = towerBestTimes[floorSpec.floor],
+                            customPortraits = customPortraits,
+                            onFight = { onStartFloor(floorSpec) }
+                        )
+                    }
                 }
             }
         }
@@ -390,8 +484,8 @@ private fun TowerFloorCard(
     }
 
     Surface(
-        color = if (unlocked) ObsidianSurface else ObsidianVoid.copy(alpha = 0.7f),
-        border = BorderStroke(AetherDimens.StrokeThin, accent.copy(alpha = if (unlocked) 0.75f else 0.4f)),
+        color = if (unlocked) ObsidianSurface.copy(alpha = 0.86f) else ObsidianVoid.copy(alpha = 0.68f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = if (unlocked) 0.56f else 0.30f)),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()

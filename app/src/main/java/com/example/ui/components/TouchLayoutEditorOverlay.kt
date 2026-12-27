@@ -143,8 +143,8 @@ fun TouchLayoutEditorOverlay(
 
             // Top compact toolbar
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.96f),
-                border = BorderStroke(AetherDimens.StrokeThin, ObsidianOutline),
+                color = ObsidianSurface.copy(alpha = 0.90f),
+                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.6f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -234,7 +234,7 @@ fun TouchLayoutEditorOverlay(
                                     snapToGrid = draftLayout.snapToGrid
                                 ).materializeFromPreset(preset)
                             },
-                            border = BorderStroke(AetherDimens.StrokeThin, ObsidianOutline),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                                 .testTag("touch_editor_reset_button")
@@ -290,8 +290,8 @@ fun TouchLayoutEditorOverlay(
                 Surface(
                     color = (if (isSelected) accent else ObsidianElevated).copy(alpha = (hudOpacity * 0.65f).coerceIn(0.35f, 0.92f)),
                     border = BorderStroke(
-                        if (isSelected) AetherDimens.StrokeFocus else AetherDimens.StrokeThin,
-                        if (isSelected) Color.White else accent
+                        if (isSelected) AetherDimens.StrokeFocus else 0.5.dp,
+                        if (isSelected) Color.White else accent.copy(alpha = 0.72f)
                     ),
                     shape = CircleShape,
                     modifier = Modifier

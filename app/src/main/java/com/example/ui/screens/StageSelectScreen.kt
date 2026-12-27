@@ -59,8 +59,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -163,8 +165,8 @@ fun StageSelectScreen(
                                 maxLines = 1
                             )
                             Surface(
-                                color = ObsidianSurface.copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, ObsidianOutline),
+                                color = ObsidianSurface.copy(alpha = 0.72f),
+                                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.52f)),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
@@ -196,7 +198,7 @@ fun StageSelectScreen(
                             val candidates = StageCatalog.stages.filter { it.id != selectedStage.id }
                             onSelectStage(candidates.randomOrNull() ?: StageCatalog.stages.first())
                         },
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.7f)),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.52f)),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
@@ -210,7 +212,7 @@ fun StageSelectScreen(
 
                     OutlinedButton(
                         onClick = { onOpenArtStudio(selectedStage) },
-                        border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.78f)),
+                        border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.56f)),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
@@ -227,7 +229,7 @@ fun StageSelectScreen(
                             showScoutPanel = true
                             onRequestScouting()
                         },
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.52f)),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
@@ -272,8 +274,11 @@ fun StageSelectScreen(
                     val active = mode == activeFilter
                     val accent = if (mode == StageFilterMode.FAVORITES) SolarGold else AetherCyan
                     Surface(
-                        color = if (active) accent.copy(alpha = 0.22f) else ObsidianSurface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, if (active) accent else ObsidianOutline),
+                        color = if (active) accent.copy(alpha = 0.18f) else ObsidianSurface.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            if (active) 0.75.dp else 0.5.dp,
+                            if (active) accent.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.48f)
+                        ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -292,8 +297,8 @@ fun StageSelectScreen(
                 }
                 val hazardColor = if (stageHazardsEnabled) CrimsonStrike else EmeraldGuard
                 Surface(
-                    color = hazardColor.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, hazardColor.copy(alpha = 0.85f)),
+                    color = hazardColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.5.dp, hazardColor.copy(alpha = 0.62f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -342,15 +347,29 @@ fun StageSelectScreen(
             ) {
                 if (filteredStages.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (activeFilter == StageFilterMode.FAVORITES) {
-                                "No favorite arenas yet — tap ★ on any stage card."
-                            } else {
-                                "No arenas match this filter."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (activeFilter == StageFilterMode.FAVORITES) {
+                                    "No favorite arenas yet — tap ★ on any stage card."
+                                } else {
+                                    "No arenas match this filter."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                            Button(
+                                onClick = { activeFilter = StageFilterMode.ALL },
+                                colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("stage_clear_filter_button")
+                            ) {
+                                Text("SHOW ALL", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 } else {
                     val stageColumns = computeAdaptiveGridColumns(
@@ -433,7 +452,7 @@ private fun StageSelectCard(
 
     Surface(
         color = ObsidianSurface.copy(alpha = 0.90f),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isSelected) 1.5.dp else 0.5.dp, if (isSelected) borderColor else ObsidianOutline.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -454,9 +473,12 @@ private fun StageSelectCard(
                     StageCardScrim(isFeatured = isFeatured)
                 }
                 bundledBackdrop != null -> {
-                    Image(
-                        painter = painterResource(id = bundledBackdrop),
+                    val previewPainter = if (LocalInspectionMode.current) painterResource(id = bundledBackdrop) else null
+                    AsyncImage(
+                        model = bundledBackdrop,
                         contentDescription = "${stage.name} arena artwork",
+                        placeholder = previewPainter,
+                        error = previewPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -465,8 +487,7 @@ private fun StageSelectCard(
                 else -> {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(38.dp)
+                            .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(skyTop, skyBottom, floorCol)
@@ -517,15 +538,15 @@ private fun StageSelectCard(
                         )
                         if (isFeatured) {
                             Surface(
-                                color = SolarGold.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, SolarGold),
+                                color = ObsidianVoid.copy(alpha = 0.58f),
                                 shape = RoundedCornerShape(5.dp)
                             ) {
                                 Text(
-                                    text = "NEW • FEATURED",
+                                    text = "FEATURED",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.8.sp
                                     ),
                                     color = SolarGold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -558,13 +579,27 @@ private fun StageSelectCard(
                         }
                     }
                 }
-                Text(
-                    text = if (isFeatured) "${stage.subtitle} — ${stage.environmentDetails}" else stage.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isFeatured) Color.White.copy(alpha = 0.90f) else TextSecondary,
-                    maxLines = if (isFeatured) 1 else 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = if (isFeatured) stage.environmentDetails else stage.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isFeatured) Color.White.copy(alpha = 0.90f) else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val isLowG = stage.mechanic.gravity > -0.024f
+                    val isReflective = stage.floorReflectivity > 0.45f
+                    if (isLowG || isReflective) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (isLowG) {
+                                StageMicroTag(label = "LOW-G", accent = AetherCyan)
+                            }
+                            if (isReflective) {
+                                StageMicroTag(label = "WET / REFLECT", accent = stage.badgeColor)
+                            }
+                        }
+                    }
+                }
             }
             IconButton(
                 onClick = onToggleFavorite,
@@ -585,6 +620,26 @@ private fun StageSelectCard(
 }
 
 @Composable
+private fun StageMicroTag(label: String, accent: Color) {
+    Surface(
+        color = ObsidianVoid.copy(alpha = 0.64f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            ),
+            color = accent.copy(alpha = 0.92f),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+@Composable
 private fun StageCardScrim(isFeatured: Boolean) {
     Box(
         modifier = Modifier
@@ -593,15 +648,15 @@ private fun StageCardScrim(isFeatured: Boolean) {
                 Brush.verticalGradient(
                     colors = if (isFeatured) {
                         listOf(
-                            ObsidianVoid.copy(alpha = 0.64f),
-                            ObsidianVoid.copy(alpha = 0.24f),
-                            ObsidianVoid.copy(alpha = 0.84f)
+                            ObsidianVoid.copy(alpha = 0.42f),
+                            ObsidianVoid.copy(alpha = 0.12f),
+                            ObsidianVoid.copy(alpha = 0.78f)
                         )
                     } else {
                         listOf(
-                            ObsidianVoid.copy(alpha = 0.72f),
-                            ObsidianVoid.copy(alpha = 0.45f),
-                            ObsidianVoid.copy(alpha = 0.86f)
+                            ObsidianVoid.copy(alpha = 0.50f),
+                            ObsidianVoid.copy(alpha = 0.22f),
+                            ObsidianVoid.copy(alpha = 0.80f)
                         )
                     }
                 )

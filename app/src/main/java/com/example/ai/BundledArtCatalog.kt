@@ -28,6 +28,9 @@ object BundledArtCatalog {
     fun trainingLabBannerRes(): Int = R.drawable.img_banner_training_lab_1798016241142
 
     @DrawableRes
+    fun towerSpireBannerRes(): Int = R.drawable.img_banner_tower_spire_1798368804403
+
+    @DrawableRes
     fun fighterPortraitRes(fighterId: String): Int? = when (fighterId) {
         FEATURED_P1_ID -> R.drawable.img_portrait_seraph_1797428216657
         FEATURED_P2_ID -> R.drawable.img_portrait_titan_1797428219631

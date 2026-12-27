@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -281,28 +283,42 @@ fun CustomizeProfileTab(
                 Text("SAVE")
             }
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
-            verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
-        ) {
-            loadoutPresets.forEach { preset ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    OptionPillChip(
-                        label = "${preset.label} • ${preset.aiRivalStyle.shortLabel}",
-                        selected = false,
-                        tag = "customize_apply_loadout_${preset.id}",
-                        onClick = { onApplyLoadoutPreset(preset) }
-                    )
-                    OutlinedButton(
-                        onClick = { onDeleteLoadoutPreset(preset.id) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("customize_delete_loadout_${preset.id}")
+        if (loadoutPresets.isEmpty()) {
+            Text(
+                text = "Save your current skin, VFX hue, and AI rival style for one-tap switching.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.testTag("customize_loadouts_empty_hint")
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8),
+                verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
+            ) {
+                loadoutPresets.forEach { preset ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("×")
+                        OptionPillChip(
+                            label = "${preset.label} • ${preset.aiRivalStyle.shortLabel}",
+                            selected = false,
+                            tag = "customize_apply_loadout_${preset.id}",
+                            onClick = { onApplyLoadoutPreset(preset) }
+                        )
+                        OutlinedButton(
+                            onClick = { onDeleteLoadoutPreset(preset.id) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .widthIn(min = 48.dp)
+                                .testTag("customize_delete_loadout_${preset.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Delete preset ${preset.label}",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

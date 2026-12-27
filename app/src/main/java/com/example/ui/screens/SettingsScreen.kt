@@ -141,7 +141,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isFromPause) "MATCH SETTINGS & CONTROLS" else "SETTINGS & PERFORMANCE",
+                    text = if (isFromPause) "MATCH SETTINGS" else "SETTINGS",
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     maxLines = 1,
@@ -151,7 +151,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
                 onClick = onResetDefaults,
-                border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.7f)),
+                border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.55f)),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
@@ -166,7 +166,7 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "RESET DEFAULTS",
+                    text = "RESET",
                     style = MaterialTheme.typography.labelSmall,
                     color = CrimsonStrike,
                     maxLines = 1
@@ -181,7 +181,7 @@ fun SettingsScreen(
             val leftCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Surface(
                     color = ObsidianSurface,
-                    border = BorderStroke(1.dp, ObsidianOutline),
+                    border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = cardModifier
                 ) {
@@ -328,7 +328,7 @@ fun SettingsScreen(
             val rightCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Surface(
                     color = ObsidianSurface,
-                    border = BorderStroke(1.dp, ObsidianOutline),
+                    border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = cardModifier
                 ) {
@@ -476,7 +476,7 @@ fun SettingsScreen(
 
         Surface(
             color = ObsidianSurface,
-            border = BorderStroke(1.dp, ObsidianOutline),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -499,7 +499,7 @@ fun SettingsScreen(
 
         Surface(
             color = ObsidianSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -551,7 +551,7 @@ fun SettingsScreen(
 
         Surface(
             color = ObsidianSurface,
-            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -598,6 +598,8 @@ fun SettingsScreen(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(20.dp))
     }
 
     if (showResetProgressDialog) {

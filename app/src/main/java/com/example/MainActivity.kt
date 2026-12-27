@@ -279,6 +279,9 @@ private fun AetherClashRoot(
     val customization by gameVm.customization.collectAsStateWithLifecycle()
     val tournamentBracket by gameVm.tournamentBracket.collectAsStateWithLifecycle()
     val tournamentCrowns by gameVm.tournamentCrowns.collectAsStateWithLifecycle()
+    val tournamentChampionStreak by gameVm.tournamentChampionStreak.collectAsStateWithLifecycle()
+    val tournamentBestChampionStreak by gameVm.tournamentBestChampionStreak.collectAsStateWithLifecycle()
+    val lastMatchH2HDelta by gameVm.lastMatchH2HDelta.collectAsStateWithLifecycle()
     val milestones by gameVm.milestones.collectAsStateWithLifecycle()
 
     var turntableFighter by remember { mutableStateOf(p1) }
@@ -929,7 +932,8 @@ private fun AetherClashRoot(
                                     gameVm.startTowerFloor(bountyFloor)
                                 }
                             },
-                            personalBests = lastMatchPersonalBests
+                            personalBests = lastMatchPersonalBests,
+                            h2hDelta = lastMatchH2HDelta
                         )
                     }
                 }
@@ -984,6 +988,7 @@ private fun AetherClashRoot(
                         onDeleteReplay = { replayId -> gameVm.deleteReplay(replayId) },
                         onToggleFavorite = { replayId -> gameVm.toggleReplayFavorite(replayId) },
                         replayBookmarks = replayBookmarks,
+                        onClearNonFavorites = { gameVm.clearNonFavoriteReplays() },
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
@@ -1037,6 +1042,8 @@ private fun AetherClashRoot(
                         onToggleBestOfFinal = { enabled ->
                             gameVm.setTournamentBestOfFinal(enabled)
                         },
+                        championStreak = tournamentChampionStreak,
+                        bestChampionStreak = tournamentBestChampionStreak,
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
@@ -1078,6 +1085,8 @@ private fun AetherClashRoot(
                         towerBestTimes = towerBestTimes,
                         drillBestStreaks = drillBestStreaks,
                         onClaimAllWeeklyQuests = { gameVm.claimAllWeeklyQuests(p1.id) },
+                        tournamentChampionStreak = tournamentChampionStreak,
+                        tournamentBestChampionStreak = tournamentBestChampionStreak,
                         onOpenCustomize = { gameVm.navigateTo(ScreenRoute.CUSTOMIZE_STUDIO) },
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
@@ -1218,6 +1227,7 @@ private fun CombatRouteOverlay(
     val replayRoundCount by gameVm.replayRoundCount.collectAsStateWithLifecycle()
     val drillBestStreaks by gameVm.drillBestStreaks.collectAsStateWithLifecycle()
     val replayBookmarks by gameVm.replayBookmarks.collectAsStateWithLifecycle()
+    val replayHighlightReel by gameVm.replayHighlightReel.collectAsStateWithLifecycle()
     snapshot?.let { snap ->
         CombatHudOverlay(
             snapshot = snap,
@@ -1285,7 +1295,12 @@ private fun CombatRouteOverlay(
             onResetDrillScorecard = { gameVm.resetCurrentDrillScorecard() },
             onResetAllDrillBestStreaks = { gameVm.resetAllDrillBestStreaks() },
             onSwapFighter = { gameVm.openCharacterSelectFromPause() },
-            onSwapStage = { gameVm.openStageSelectFromPause() }
+            onSwapStage = { gameVm.openStageSelectFromPause() },
+            onToggleDummyRegen = { enabled -> gameVm.toggleTrainingDummyRegen(enabled) },
+            onRefillMeters = { gameVm.refillTrainingMeters() },
+            replayHighlightReelActive = replayHighlightReel,
+            onToggleReplayHighlightReel = { gameVm.toggleReplayHighlightReel() },
+            onJumpNextReplayBookmark = { gameVm.jumpNextReplayBookmark() }
         )
     }
 }

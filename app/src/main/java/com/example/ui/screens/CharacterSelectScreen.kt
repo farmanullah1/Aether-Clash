@@ -218,8 +218,8 @@ fun CharacterSelectScreen(
 
         // Bottom Left 3D Turntable Nameplate + Record + AI Scout button
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, activeFighter.accentColor.copy(alpha = 0.65f)),
+            color = ObsidianVoid.copy(alpha = 0.66f),
+            border = BorderStroke(0.5.dp, activeFighter.accentColor.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -245,11 +245,31 @@ fun CharacterSelectScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
-                            Text(
-                                text = activeFighter.style.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = activeFighter.accentColor
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = activeFighter.style.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = activeFighter.accentColor
+                                )
+                                val activeArchetype = remember(activeFighter.id) {
+                                    com.example.model.classifyFighterArchetype(activeFighter)
+                                }
+                                Surface(
+                                    color = activeFighter.accentColor.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.5.dp, activeFighter.accentColor.copy(alpha = 0.48f)),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = activeArchetype.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = activeFighter.accentColor,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     Column(
@@ -257,8 +277,8 @@ fun CharacterSelectScreen(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Surface(
-                            color = ObsidianElevated,
-                            border = BorderStroke(1.dp, ObsidianOutline),
+                            color = ObsidianVoid.copy(alpha = 0.55f),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
@@ -269,10 +289,10 @@ fun CharacterSelectScreen(
                             )
                         }
                         Surface(
-                            color = if (clearedForFighter >= fighterTrials.size) EmeraldGuard.copy(alpha = 0.22f) else ObsidianElevated,
+                            color = if (clearedForFighter >= fighterTrials.size) EmeraldGuard.copy(alpha = 0.20f) else ObsidianVoid.copy(alpha = 0.55f),
                             border = BorderStroke(
-                                1.dp,
-                                if (clearedForFighter >= fighterTrials.size) EmeraldGuard else ObsidianOutline
+                                0.5.dp,
+                                if (clearedForFighter >= fighterTrials.size) EmeraldGuard.copy(alpha = 0.7f) else ObsidianOutline.copy(alpha = 0.5f)
                             ),
                             shape = RoundedCornerShape(6.dp)
                         ) {
@@ -313,6 +333,21 @@ fun CharacterSelectScreen(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(5.dp))
+                Surface(
+                    color = com.example.ui.theme.VioletPlasma.copy(alpha = 0.12f),
+                    border = BorderStroke(0.5.dp, com.example.ui.theme.VioletPlasma.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(5.dp)
+                ) {
+                    Text(
+                        text = "ULTIMATE • ${activeFighter.ultimateName.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = com.example.ui.theme.VioletPlasma,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -326,7 +361,7 @@ fun CharacterSelectScreen(
                     }
                     OutlinedButton(
                         onClick = onPreviewMove,
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.78f)),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.58f)),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
@@ -351,7 +386,7 @@ fun CharacterSelectScreen(
                     }
                     OutlinedButton(
                         onClick = { showFrameDataSheet = true },
-                        border = BorderStroke(1.dp, activeFighter.accentColor.copy(alpha = 0.75f)),
+                        border = BorderStroke(0.5.dp, activeFighter.accentColor.copy(alpha = 0.58f)),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
@@ -379,7 +414,7 @@ fun CharacterSelectScreen(
                             showScoutPanel = true
                             onRequestScouting()
                         },
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
@@ -408,8 +443,8 @@ fun CharacterSelectScreen(
 
         // Right Roster & Stats Panel
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, ObsidianOutline),
+            color = ObsidianSurface.copy(alpha = 0.84f),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -480,8 +515,8 @@ fun CharacterSelectScreen(
                                 )
                             }
                         Surface(
-                            color = ObsidianElevated,
-                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.65f)),
+                            color = ObsidianElevated.copy(alpha = 0.85f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.50f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -514,8 +549,8 @@ fun CharacterSelectScreen(
                             }
                         }
                         Surface(
-                            color = VioletPlasma.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.78f)),
+                            color = VioletPlasma.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -554,8 +589,8 @@ fun CharacterSelectScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = if (cpuActive) AetherCyan.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (cpuActive) AetherCyan else ObsidianOutline),
+                                    color = if (cpuActive) AetherCyan.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.78f),
+                                    border = BorderStroke(0.5.dp, if (cpuActive) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1f)
@@ -578,8 +613,8 @@ fun CharacterSelectScreen(
                                     }
                                 }
                                 Surface(
-                                    color = if (effectiveP2Human) CrimsonStrike.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (effectiveP2Human) CrimsonStrike else ObsidianOutline),
+                                    color = if (effectiveP2Human) CrimsonStrike.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.78f),
+                                    border = BorderStroke(0.5.dp, if (effectiveP2Human) CrimsonStrike.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1f)
@@ -602,8 +637,8 @@ fun CharacterSelectScreen(
                                     }
                                 }
                                 Surface(
-                                    color = if (isSpectatorMode) VioletPlasma.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (isSpectatorMode) VioletPlasma else ObsidianOutline),
+                                    color = if (isSpectatorMode) VioletPlasma.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.78f),
+                                    border = BorderStroke(0.5.dp, if (isSpectatorMode) VioletPlasma.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1.1f)
@@ -784,8 +819,8 @@ fun CharacterSelectScreen(
                                 Difficulty.entries.forEach { diff ->
                                     val selected = difficulty == diff
                                     Surface(
-                                        color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                        border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianOutline),
+                                        color = if (selected) SolarGold.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.78f),
+                                        border = BorderStroke(0.5.dp, if (selected) SolarGold.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
                                         shape = RoundedCornerShape(6.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -813,12 +848,71 @@ fun CharacterSelectScreen(
                         }
                     }
 
-                // 10-Fighter Roster: Featured 2-card Android Clash row above adaptive classic grid (4 cols on wide landscape)
-                val featuredFighters = remember {
-                    FighterCatalog.fighters.filter { it.id in BundledArtCatalog.FEATURED_FIGHTER_IDS }
+                // Archetype filter chips + quick Random pick
+                var selectedArchetype by remember { mutableStateOf(com.example.model.FighterArchetype.ALL) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("char_select_archetype_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.example.model.FighterArchetype.entries.forEach { arch ->
+                        val active = arch == selectedArchetype
+                        Surface(
+                            color = if (active) AetherCyan.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.78f),
+                            border = BorderStroke(0.5.dp, if (active) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("char_filter_${arch.name.lowercase()}")
+                                .clickable { selectedArchetype = arch }
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Text(
+                                    text = arch.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) AetherCyan else TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        color = SolarGold.copy(alpha = 0.14f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.58f)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("char_select_random_button")
+                            .clickable {
+                                val pool = com.example.model.filterFightersByArchetype(FighterCatalog.fighters, selectedArchetype)
+                                val picked = com.example.model.pickRandomDifferentFighter(activeFighter.id, pool) ?: return@clickable
+                                if (isSelectingP2) onSelectP2(picked) else onSelectP1(picked)
+                                onTurntableFocus(picked)
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                            Text(
+                                text = "RANDOM",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                color = SolarGold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
-                val classicFighters = remember {
-                    FighterCatalog.fighters.filter { it.id !in BundledArtCatalog.FEATURED_FIGHTER_IDS }
+
+                // 10-Fighter Roster: Featured 2-card Android Clash row above adaptive classic grid (4 cols on wide landscape)
+                val visibleRoster = remember(selectedArchetype) {
+                    com.example.model.filterFightersByArchetype(FighterCatalog.fighters, selectedArchetype)
+                }
+                val featuredFighters = remember(visibleRoster) {
+                    visibleRoster.filter { it.id in BundledArtCatalog.FEATURED_FIGHTER_IDS }
+                }
+                val classicFighters = remember(visibleRoster) {
+                    visibleRoster.filter { it.id !in BundledArtCatalog.FEATURED_FIGHTER_IDS }
                 }
                 val rosterColumns = computeAdaptiveGridColumns(
                     availableWidthDp = panelWidth.value,
@@ -826,6 +920,48 @@ fun CharacterSelectScreen(
                     spacingDp = 8f
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (visibleRoster.isEmpty()) {
+                        Surface(
+                            color = ObsidianElevated,
+                            border = BorderStroke(1.dp, ObsidianOutline),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("char_select_empty_filter_state")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "No fighters match ${selectedArchetype.label}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                                Surface(
+                                    color = AetherCyan.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, AetherCyan),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("char_select_clear_filter_button")
+                                        .clickable { selectedArchetype = com.example.model.FighterArchetype.ALL }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    ) {
+                                        Text(
+                                            text = "SHOW ALL FIGHTERS",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = AetherCyan
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (featuredFighters.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -949,8 +1085,8 @@ fun CharacterSelectScreen(
                         com.example.model.FighterMatchupTipsCatalog.tipFor(p1, p2)
                     }
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
+                        color = ObsidianElevated.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.36f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -989,8 +1125,8 @@ fun CharacterSelectScreen(
                         slots.forEachIndexed { idx, label ->
                             val isBoss = idx == slots.lastIndex
                             Surface(
-                                color = if (isBoss) SolarGold.copy(alpha = 0.16f) else ObsidianElevated,
-                                border = BorderStroke(1.dp, if (isBoss) SolarGold.copy(alpha = 0.7f) else ObsidianOutline),
+                                color = if (isBoss) SolarGold.copy(alpha = 0.14f) else ObsidianElevated.copy(alpha = 0.72f),
+                                border = BorderStroke(0.5.dp, if (isBoss) SolarGold.copy(alpha = 0.55f) else ObsidianOutline.copy(alpha = 0.40f)),
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.weight(if (isBoss) 1.35f else 1f)
                             ) {

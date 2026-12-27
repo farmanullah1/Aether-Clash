@@ -163,23 +163,36 @@ fun VirtualJoystick(
             val c = Offset(size.width * 0.5f, size.height * 0.5f)
             val r = size.width * 0.44f
             val deadZoneR = size.width * 0.38f * 0.25f
-            drawCircle(color = ObsidianVoid.copy(alpha = 0.55f), radius = r, center = c)
+            drawCircle(color = ObsidianVoid.copy(alpha = 0.44f), radius = r, center = c)
             drawCircle(
-                color = AetherCyan.copy(alpha = 0.45f),
+                color = AetherCyan.copy(alpha = 0.36f),
                 radius = r,
                 center = c,
-                style = Stroke(width = 3f)
+                style = Stroke(width = 1.75f)
             )
+            // Subtle cardinal directional ticks for crisp spatial orientation
+            val tickIn = r * 0.80f
+            val tickOut = r * 0.94f
+            val tickColor = AetherCyan.copy(alpha = 0.45f)
+            drawLine(tickColor, Offset(c.x, c.y - tickOut), Offset(c.x, c.y - tickIn), strokeWidth = 2f)
+            drawLine(tickColor, Offset(c.x, c.y + tickIn), Offset(c.x, c.y + tickOut), strokeWidth = 2f)
+            drawLine(tickColor, Offset(c.x - tickOut, c.y), Offset(c.x - tickIn, c.y), strokeWidth = 2f)
+            drawLine(tickColor, Offset(c.x + tickIn, c.y), Offset(c.x + tickOut, c.y), strokeWidth = 2f)
             // Center double-tap dodge zone ring feedback
             drawCircle(
-                color = if (inDeadZone) SolarGold.copy(alpha = 0.72f) else TextSecondary.copy(alpha = 0.28f),
+                color = if (inDeadZone) SolarGold.copy(alpha = 0.72f) else TextSecondary.copy(alpha = 0.24f),
                 radius = deadZoneR,
                 center = c,
-                style = Stroke(width = 2f)
+                style = Stroke(width = 1.5f)
             )
             drawCircle(
-                color = AetherCyan.copy(alpha = 0.85f),
-                radius = size.width * 0.16f,
+                color = AetherCyan.copy(alpha = 0.24f),
+                radius = size.width * 0.19f,
+                center = Offset(c.x + knobX, c.y + knobY)
+            )
+            drawCircle(
+                color = AetherCyan.copy(alpha = 0.86f),
+                radius = size.width * 0.135f,
                 center = Offset(c.x + knobX, c.y + knobY)
             )
         }
@@ -220,7 +233,7 @@ fun CombatActionCluster(
                 Surface(
                     color = AetherCyan,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                     modifier = Modifier
                         .scale(ultPulseScale)
                         .height(48.dp)
@@ -250,7 +263,7 @@ fun CombatActionCluster(
                 Surface(
                     color = SolarGold,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                     modifier = Modifier
                         .scale(ultPulseScale)
                         .height(48.dp)
@@ -403,8 +416,8 @@ private fun SidestepChip(
     val currentOnTap by rememberUpdatedState(onTap)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (pressed) SkyGuard.copy(alpha = 0.28f) else ObsidianSurface.copy(alpha = 0.84f),
-        border = BorderStroke(1.5.dp, SkyGuard),
+        color = if (pressed) SkyGuard.copy(alpha = 0.28f) else ObsidianSurface.copy(alpha = 0.72f),
+        border = BorderStroke(if (pressed) 1.dp else 0.75.dp, SkyGuard.copy(alpha = if (pressed) 0.95f else 0.65f)),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
             .scale(if (pressed) 0.94f else 1f)
@@ -482,8 +495,8 @@ private fun ArcadeActionButton(
     val currentHeavy by rememberUpdatedState(heavyHaptic)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (pressed) accent.copy(alpha = 0.34f) else ObsidianSurface.copy(alpha = 0.84f),
-        border = BorderStroke(if (pressed) 2.5.dp else 2.dp, accent),
+        color = if (pressed) accent.copy(alpha = 0.34f) else ObsidianSurface.copy(alpha = 0.72f),
+        border = BorderStroke(if (pressed) 1.5.dp else 1.dp, accent.copy(alpha = if (pressed) 1f else 0.72f)),
         shape = CircleShape,
         modifier = modifier
             .scale(if (pressed) 0.92f else 1f)
@@ -559,8 +572,8 @@ private fun HoldActionButton(
     val currentOnHoldChanged by rememberUpdatedState(onHoldChanged)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (held) accent.copy(alpha = 0.35f) else ObsidianSurface.copy(alpha = 0.84f),
-        border = BorderStroke(2.dp, accent),
+        color = if (held) accent.copy(alpha = 0.35f) else ObsidianSurface.copy(alpha = 0.72f),
+        border = BorderStroke(if (held) 1.5.dp else 1.dp, accent.copy(alpha = if (held) 1f else 0.72f)),
         shape = CircleShape,
         modifier = Modifier
             .size(sizeDp.coerceAtLeast(48).dp)
@@ -711,7 +724,7 @@ fun CustomPlacedTouchControls(
                 Surface(
                     color = AetherCyan,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                     modifier = Modifier
                         .scale(s * ultPulseScale)
                         .height(48.dp)
@@ -740,7 +753,7 @@ fun CustomPlacedTouchControls(
                 Surface(
                     color = SolarGold,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                     modifier = Modifier
                         .scale(s * ultPulseScale)
                         .height(48.dp)

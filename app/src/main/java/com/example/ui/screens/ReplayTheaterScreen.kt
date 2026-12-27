@@ -99,6 +99,7 @@ fun ReplayTheaterScreen(
     onDeleteReplay: (String) -> Unit,
     onToggleFavorite: (String) -> Unit = {},
     replayBookmarks: Map<String, List<Int>> = emptyMap(),
+    onClearNonFavorites: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -107,6 +108,8 @@ fun ReplayTheaterScreen(
     var gradeFilter by remember { mutableStateOf(ReplayGradeFilter.ALL) }
     var sortMode by remember { mutableStateOf(ReplaySortMode.NEWEST) }
     var searchQuery by remember { mutableStateOf("") }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val nonFavCount = remember(replays) { replays.count { !it.isFavorite } }
 
     val shareHighlight: (MatchReplayMetadata) -> Unit = { item ->
         val p1Name = FighterCatalog.byId(item.p1FighterId).name
@@ -203,16 +206,102 @@ fun ReplayTheaterScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
+                    val totalKeyframes = remember(replayBookmarks) { replayBookmarks.values.sumOf { it.size } }
+                    val bestGrade = remember(replays) {
+                        replays.maxByOrNull { gradeRankScore(it.grade) }?.grade
+                    }
+                    val totalSecs = remember(replays) {
+                        replays.sumOf { (it.totalFrames / 60).coerceAtLeast(1) }
+                    }
                     Text(
                         text = if (replays.isEmpty()) {
                             stringResource(R.string.replay_theater_subtitle)
                         } else {
-                            "${filteredReplays.size} OF ${replays.size} REPLAYS • ${replays.count { it.isFavorite }} BOOKMARKED"
+                            val favCount = replays.count { it.isFavorite }
+                            val markSuffix = if (totalKeyframes > 0) " • $totalKeyframes MARKS" else ""
+                            val gradeSuffix = bestGrade?.let { " • BEST $it" } ?: ""
+                            val durSuffix = " • ${totalSecs / 60}m${totalSecs % 60}s"
+                            "${filteredReplays.size}/${replays.size} • $favCount FAV$gradeSuffix$durSuffix$markSuffix"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (nonFavCount > 0) {
+                    Surface(
+                        color = com.example.ui.theme.CrimsonStrike.copy(alpha = 0.12f),
+                        border = BorderStroke(0.5.dp, com.example.ui.theme.CrimsonStrike.copy(alpha = 0.55f)),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                            .testTag("replay_clear_non_fav_button")
+                            .clickable { showClearConfirm = true }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Clear non-favorite replays",
+                                tint = com.example.ui.theme.CrimsonStrike,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "CLEAR ($nonFavCount)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = com.example.ui.theme.CrimsonStrike,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            if (showClearConfirm) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showClearConfirm = false },
+                    containerColor = ObsidianSurface,
+                    title = {
+                        Text(
+                            text = "CLEAR NON-FAVORITE REPLAYS?",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                            color = TextPrimary
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "This removes $nonFavCount unstarred replay(s). Your favorited replays will be kept safe.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showClearConfirm = false
+                                onClearNonFavorites()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CrimsonStrike,
+                                contentColor = TextPrimary
+                            ),
+                            modifier = Modifier.testTag("replay_confirm_clear_button")
+                        ) {
+                            Text("DELETE $nonFavCount")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = { showClearConfirm = false },
+                            modifier = Modifier.testTag("replay_cancel_clear_button")
+                        ) {
+                            Text("CANCEL", color = AetherCyan)
+                        }
+                    }
+                )
             }
 
             if (replays.isNotEmpty()) {
@@ -373,6 +462,23 @@ fun ReplayTheaterScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
+                            if (replays.isNotEmpty()) {
+                                Button(
+                                    onClick = {
+                                        activeFilter = ReplayFilterChip.ALL
+                                        searchQuery = ""
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AetherCyan,
+                                        contentColor = ObsidianVoid
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                                        .testTag("replay_clear_filters_button")
+                                ) {
+                                    Text("CLEAR FILTERS", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                     }
                 }

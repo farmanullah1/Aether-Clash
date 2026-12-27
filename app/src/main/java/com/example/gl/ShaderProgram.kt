@@ -162,7 +162,12 @@ class MainPbrShader {
             out vec4 fragColor;
 
             vec3 srgbToLinear(vec3 c) {
-                return pow(max(c, vec3(0.0)), vec3(2.2));
+                vec3 x = max(c, vec3(0.0));
+                return x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878);
+            }
+
+            float interleavedGradientNoise(vec2 fragCoord) {
+                return fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
             }
 
             vec3 encodeHdr(vec3 linearCol) {
@@ -194,8 +199,8 @@ class MainPbrShader {
                     }
                     return shadow * 0.25;
                 }
-                // Deterministic subtle per-pixel rotation removes banding across PCF taps
-                float angle = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.28318;
+                // Interleaved gradient noise yields smoother blue-noise-like soft shadows at lower ALU cost
+                float angle = interleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
                 float ca = cos(angle);
                 float sa = sin(angle);
                 mat2 rot = mat2(ca, -sa, sa, ca);
@@ -239,9 +244,11 @@ class MainPbrShader {
                 if (dot(pColorLin, pColorLin) < 0.0004) return vec3(0.0);
                 vec3 toL = pPos - vWorldPos;
                 float dist2 = max(dot(toL, toL), 0.14);
-                vec3 L = normalize(toL);
+                float invDist = inversesqrt(dist2);
+                vec3 L = toL * invDist;
+                float ndotl = dot(N, L);
+                if (ndotl <= 0.0) return vec3(0.0);
                 float atten = 1.0 / (1.0 + 0.72 * dist2);
-                float ndotl = max(dot(N, L), 0.0);
                 vec3 H = normalize(V + L);
                 float spec = pow(max(dot(N, H), 0.0), shininess * 0.55) * 0.42;
                 return (diffuseCol * ndotl + F * spec) * pColorLin * atten * 2.1;
@@ -281,15 +288,16 @@ class MainPbrShader {
                     float gridFade = 1.0 - smoothstep(7.0, 15.5, radialDist);
                     float gx = abs(fract(vWorldPos.x * 0.8) - 0.5);
                     float gz = abs(fract(vWorldPos.z * 0.8) - 0.5);
-                    float line = smoothstep(0.472, 0.496, max(gx, gz)) * gridFade;
-                    float centerRing = 1.0 - smoothstep(0.04, 0.11, abs(radialDist - 3.6));
-                    float innerRing = (1.0 - smoothstep(0.025, 0.075, abs(radialDist - 1.15))) * 0.45;
+                    float line = smoothstep(0.478, 0.497, max(gx, gz)) * gridFade;
+                    float ringPulse = 0.90 + 0.10 * sin(uTime * 1.9);
+                    float centerRing = (1.0 - smoothstep(0.035, 0.095, abs(radialDist - 3.6))) * ringPulse;
+                    float innerRing = (1.0 - smoothstep(0.02, 0.065, abs(radialDist - 1.15))) * 0.40 * ringPulse;
                     float edgeDist = abs(abs(vWorldPos.x) - 6.35);
-                    float cornerLine = (1.0 - smoothstep(0.025, 0.085, edgeDist)) * (1.0 - smoothstep(1.9, 2.5, abs(vWorldPos.z)));
-                    float mask = clamp(line * 0.52 + centerRing * 0.92 + innerRing, 0.0, 1.0);
-                    albedo = mix(albedo, secLin, mask * 0.62);
-                    albedo = mix(albedo, rimLightLin, cornerLine * 0.55);
-                    emissive += secLin * mask * 0.42 + rimLightLin * cornerLine * 0.48;
+                    float cornerLine = (1.0 - smoothstep(0.02, 0.075, edgeDist)) * (1.0 - smoothstep(1.9, 2.5, abs(vWorldPos.z)));
+                    float mask = clamp(line * 0.36 + centerRing * 0.84 + innerRing, 0.0, 1.0);
+                    albedo = mix(albedo, secLin, mask * 0.52);
+                    albedo = mix(albedo, rimLightLin, cornerLine * 0.48);
+                    emissive += secLin * mask * 0.38 + rimLightLin * cornerLine * 0.44;
                 } else if (uPatternType == 3) {
                     float panel = smoothstep(0.455, 0.492, abs(fract(vWorldPos.y * 3.2) - 0.5));
                     float rivet = smoothstep(0.46, 0.495, abs(fract(vWorldPos.x * 4.5 + vWorldPos.z * 4.5) - 0.5));
@@ -329,7 +337,9 @@ class MainPbrShader {
                 float NdotL = max(dot(N, L), 0.0);
                 float NdotV = max(dot(N, V), 0.0);
                 float NdotH = max(dot(N, H), 0.0);
-                float fresnel = pow(1.0 - NdotV, 4.0);
+                float omv = 1.0 - NdotV;
+                float omv2 = omv * omv;
+                float fresnel = omv2 * omv2;
                 vec3 F0 = mix(vec3(0.04), albedo, metal);
                 vec3 F = F0 + (1.0 - F0) * fresnel;
 
@@ -341,19 +351,26 @@ class MainPbrShader {
 
                 float shininess = mix(220.0, 12.0, rough * rough);
                 float specNorm = (shininess + 8.0) / 25.1327;
-                float rim = pow(1.0 - NdotV, 3.2);
+                float rim = omv2 * omv;
                 float hemi = 0.5 + 0.5 * N.y;
                 vec3 diffuseColor = albedo * (1.0 - metal);
 
                 vec3 pointContrib = evalPointLight(uPointLightPos0, pLight0Lin, N, V, diffuseColor, shininess, F) +
                     evalPointLight(uPointLightPos1, pLight1Lin, N, V, diffuseColor, shininess, F);
 
-                // Subtle anisotropic streak & clearcoat gloss on armor, visors, and blades
-                float anisoAxis = max(1.0 - abs(dot(N, normalize(vec3(0.0, 1.0, 0.25))) - dot(H, normalize(vec3(0.0, 1.0, 0.25)))), 0.0001);
-                float anisoBand = pow(anisoAxis, 14.0);
-                vec3 anisoSpec = mix(vec3(0.0), keyLightLin * F * 0.28 * metal * (0.35 + 0.65 * shadow), anisoBand * specPower);
+                // Subtle anisotropic streak & clearcoat gloss on armor, visors, and blades (skipped on matte/non-metal)
+                vec3 anisoSpec = vec3(0.0);
+                if (metal > 0.05) {
+                    const vec3 anisoT = vec3(0.0, 0.9701425, 0.2425356);
+                    float anisoAxis = max(1.0 - abs(dot(N, anisoT) - dot(H, anisoT)), 0.0001);
+                    float anisoBand = pow(anisoAxis, 14.0);
+                    anisoSpec = keyLightLin * F * 0.28 * metal * (0.35 + 0.65 * shadow) * anisoBand * specPower;
+                }
+                vec3 clearcoatSpec = vec3(0.0);
                 float clearcoatMask = (1.0 - smoothstep(0.14, 0.30, rough)) * (1.0 - uSubsurface);
-                vec3 clearcoatSpec = vec3(pow(max(NdotH, 0.0001), 180.0)) * keyLightLin * clearcoatMask * 0.42 * shadow;
+                if (clearcoatMask > 0.01 && shadow > 0.01) {
+                    clearcoatSpec = vec3(pow(max(NdotH, 0.0001), 180.0)) * keyLightLin * clearcoatMask * 0.42 * shadow;
+                }
 
                 // Subtle height-based ground AO anchors fighters and props onto the arena floor
                 float groundAo = mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), clamp(uGroundAoStrength, 0.0, 1.0));
@@ -390,7 +407,7 @@ class MainPbrShader {
                         directDiffuse += albedo * sssTint * (0.35 + 0.65 * shadow);
                     }
                     vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.50 + 0.80 * specPower) * shadow + anisoSpec + clearcoatSpec;
-                    vec3 rimLight = (rimLightLin * 0.42 + skyTopLin * 0.18) * rim * (0.38 + 0.44 * specPower) * rimPop;
+                    vec3 rimLight = (rimLightLin * 0.52 + skyTopLin * 0.22) * rim * (0.40 + 0.44 * specPower) * rimPop;
                     vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.36, hemi);
                     vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.36) * groundAo;
                     color = ambient + directDiffuse + specular + iblSpec * 1.12 + rimLight + pointContrib + emissive;
@@ -404,8 +421,10 @@ class MainPbrShader {
                 }
 
                 float dist = length(uCameraPos - vWorldPos);
-                float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.68));
-                color = mix(color, fogLin, clamp(fogFactor, 0.0, 0.84));
+                float fogDist = dist * uFogDensity;
+                float fogFactor = clamp(1.0 - exp(-(fogDist * fogDist)), 0.0, 0.84);
+                vec3 aerialFog = mix(fogLin, mix(fogLin, skyTopLin, 0.24), fogFactor * 0.65);
+                color = mix(color, aerialFog, fogFactor);
 
                 fragColor = vec4(encodeHdr(color), uAlpha);
             }
@@ -485,7 +504,8 @@ class OutlineShader {
             uniform float uHdrEncodeScale;
             out vec4 fragColor;
             void main() {
-                vec3 lin = pow(max(uOutlineColor, vec3(0.0)), vec3(2.2));
+                vec3 x = max(uOutlineColor, vec3(0.0));
+                vec3 lin = x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878);
                 fragColor = vec4(lin * uHdrEncodeScale, 1.0);
             }
         """
@@ -577,7 +597,8 @@ class SkyboxShader {
             }
 
             vec3 srgbToLinear(vec3 c) {
-                return pow(max(c, vec3(0.0)), vec3(2.2));
+                vec3 x = max(c, vec3(0.0));
+                return x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878);
             }
 
             void main() {
@@ -598,9 +619,9 @@ class SkyboxShader {
                     float c1 = sin(vUv.x * 5.5 + uTime * 0.08) * cos(vUv.x * 11.0 - uTime * 0.05 + vUv.y * 6.0);
                     float c2 = sin(vUv.x * 14.0 - uTime * 0.11 + 1.7) * 0.5 + 0.5;
                     float cloudMask = smoothstep(0.36, 0.58, vUv.y) * (1.0 - smoothstep(0.76, 0.96, vUv.y));
-                    float wisps = smoothstep(0.18, 0.82, 0.5 + 0.38 * c1 + 0.24 * (c2 - 0.5)) * cloudMask;
-                    vec3 cloudCol = mix(rimLin, topLin + vec3(0.12, 0.14, 0.18), 0.55);
-                    sky += cloudCol * wisps * 0.15;
+                    float wisps = smoothstep(0.22, 0.86, 0.5 + 0.34 * c1 + 0.22 * (c2 - 0.5)) * cloudMask;
+                    vec3 cloudCol = mix(rimLin, topLin + vec3(0.10, 0.12, 0.16), 0.55);
+                    sky += cloudCol * wisps * 0.11;
                     float hazeBand = exp(-abs(vUv.y - 0.44) * 14.0) * (0.75 + 0.25 * sin(vUv.x * 6.0 + uTime * 0.06));
                     sky += rimLin * hazeBand * 0.10;
                 } else if (uThemeMode == 1) {
@@ -728,7 +749,8 @@ class ParticleShader {
                     soft = clamp(1.0 - r2 * 0.90, 0.0, 1.0);
                     soft = soft * soft;
                 }
-                vec3 linCol = pow(max(vColorAlpha.rgb, vec3(0.0)), vec3(2.2));
+                vec3 pxCol = max(vColorAlpha.rgb, vec3(0.0));
+                vec3 linCol = pxCol * (pxCol * (pxCol * 0.305306011 + 0.682171111) + 0.012522878);
                 vec3 outCol = linCol * soft * coreBoost * uHdrEncodeScale;
                 if (uHdrEncodeScale < 0.9) {
                     outCol = clamp(outCol, 0.0, 1.0);
@@ -907,7 +929,7 @@ class BloomCompositeShader {
                     vec2 dir = vUv - vec2(0.5);
                     vec2 shift = dir * (uPostFxPulse * 0.018);
                     float r = texture(uSceneTex, clamp(vUv + shift, 0.001, 0.999)).r;
-                    float g = sampleFxaa(vUv).g;
+                    float g = texture(uSceneTex, vUv).g;
                     float b = texture(uSceneTex, clamp(vUv - shift, 0.001, 0.999)).b;
                     vec3 radial = texture(uSceneTex, clamp(vUv - dir * (uPostFxPulse * 0.028), 0.001, 0.999)).rgb;
                     linearScene = mix(vec3(r, g, b), radial, 0.35) * uHdrDecodeScale;
@@ -915,13 +937,13 @@ class BloomCompositeShader {
                     linearScene = sampleFxaa(vUv) * uHdrDecodeScale;
                 }
 
-                float styleBloom = uBloomStrength + uPostFxPulse * 0.50;
-                float exposure = 1.18;
+                float styleBloom = uBloomStrength + uPostFxPulse * 0.48;
+                float exposure = 1.20;
                 if (uVisualStyle == 1) {
-                    styleBloom *= 0.52;
+                    styleBloom *= 0.48;
                     exposure = 1.24;
                 } else if (uVisualStyle == 2) {
-                    styleBloom *= 1.28;
+                    styleBloom *= 1.18;
                     exposure = 1.26;
                 }
                 vec3 tightBloom = texture(uBloomTex, vUv).rgb;
@@ -949,10 +971,17 @@ class BloomCompositeShader {
 
                 // Subtle cinematic radial vignette (keeps arena borders grounded without crushing shadows)
                 float radialDist = length(vUv - vec2(0.5));
-                float vignette = smoothstep(1.15, 0.38, radialDist);
-                mapped *= (0.86 + 0.14 * vignette);
+                float vignette = smoothstep(1.18, 0.42, radialDist);
+                mapped *= (0.89 + 0.11 * vignette);
 
-                vec3 srgb = pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2));
+                // Subtle anti-banding dither removes 8-bit sky/fog gradient steps on dark obsidian stages
+                float dither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+                vec3 m = clamp(mapped, 0.0, 1.0);
+                vec3 s1 = sqrt(m);
+                vec3 s2 = sqrt(s1);
+                vec3 s3 = sqrt(s2);
+                vec3 linToSrgb = 0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * s3 - 0.0225411470 * m;
+                vec3 srgb = clamp(linToSrgb + vec3(dither), 0.0, 1.0);
                 fragColor = vec4(srgb, 1.0);
             }
         """

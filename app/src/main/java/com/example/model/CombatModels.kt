@@ -782,7 +782,9 @@ data class CombatSnapshot(
     val stageHazardsActive: Boolean = false,
     val trainingComboDamage: Float = 0f,
     val trainingPeakComboDamage: Float = 0f,
-    val trainingComboDps: Float = 0f
+    val trainingComboDps: Float = 0f,
+    val trainingPeakComboDps: Float = 0f,
+    val trainingDummyRegenEnabled: Boolean = true
 ) {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = System.identityHashCode(this)

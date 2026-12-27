@@ -53,6 +53,30 @@
           "type": "object",
           "description": "Bounded player customization map (skins, VFX hue, lighting mood, theme, colorblind mode, custom match ruleset, card flair, audio/announcer tuning, updatedAtMillis)."
         },
+        "towerBestTimes": {
+          "type": "object",
+          "description": "Map of Tower floor string to best clear time in seconds."
+        },
+        "drillBestStreaks": {
+          "type": "object",
+          "description": "Map of Training drill preset name to best streak count."
+        },
+        "favoriteStageIds": {
+          "type": "array",
+          "description": "Bounded list of player favorite arena IDs (max 32)."
+        },
+        "weeklyQuestStateRaw": {
+          "type": "string",
+          "description": "Compact encoded Weekly Combat Quest state for current UTC week (max 512 chars)."
+        },
+        "tournamentChampionStreak": {
+          "type": "integer",
+          "description": "Current consecutive Tournament championship streak."
+        },
+        "tournamentBestChampionStreak": {
+          "type": "integer",
+          "description": "Best consecutive Tournament championship streak."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

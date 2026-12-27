@@ -84,7 +84,7 @@ fun ComboTrialBrowserModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.86f))
+            .background(ObsidianVoid.copy(alpha = 0.78f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
             .clickable(onClick = onClose)
@@ -92,8 +92,8 @@ fun ComboTrialBrowserModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, SolarGold.copy(alpha = 0.75f)),
+            color = ObsidianSurface.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, SolarGold.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .widthIn(min = 320.dp, max = 560.dp)
@@ -149,8 +149,11 @@ fun ComboTrialBrowserModal(
                             ComboTrialTier.ADVANCED -> CrimsonStrike
                         }
                         Surface(
-                            color = if (active) chipColor.copy(alpha = 0.22f) else ObsidianElevated,
-                            border = BorderStroke(1.dp, if (active) chipColor else ObsidianOutline),
+                            color = if (active) chipColor.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.82f),
+                            border = BorderStroke(
+                                if (active) 0.75.dp else 0.5.dp,
+                                if (active) chipColor.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                            ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -198,13 +201,13 @@ fun ComboTrialBrowserModal(
                                 ComboTrialTier.ALL -> AetherCyan
                             }
                             Surface(
-                                color = if (isActive) ObsidianElevated else ObsidianVoid.copy(alpha = 0.72f),
+                                color = if (isActive) ObsidianElevated.copy(alpha = 0.92f) else ObsidianVoid.copy(alpha = 0.64f),
                                 border = BorderStroke(
-                                    if (isActive) 1.5.dp else 1.dp,
+                                    if (isActive) 0.75.dp else 0.5.dp,
                                     when {
-                                        isActive -> AetherCyan
-                                        isCleared -> EmeraldGuard.copy(alpha = 0.7f)
-                                        else -> ObsidianOutline
+                                        isActive -> AetherCyan.copy(alpha = 0.78f)
+                                        isCleared -> EmeraldGuard.copy(alpha = 0.52f)
+                                        else -> ObsidianOutline.copy(alpha = 0.52f)
                                     }
                                 ),
                                 shape = RoundedCornerShape(10.dp),
@@ -240,8 +243,8 @@ fun ComboTrialBrowserModal(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Surface(
-                                                color = tierAccent.copy(alpha = 0.16f),
-                                                border = BorderStroke(1.dp, tierAccent.copy(alpha = 0.65f)),
+                                                color = tierAccent.copy(alpha = 0.14f),
+                                                border = BorderStroke(0.5.dp, tierAccent.copy(alpha = 0.48f)),
                                                 shape = RoundedCornerShape(4.dp)
                                             ) {
                                                 Text(

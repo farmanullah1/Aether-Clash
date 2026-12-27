@@ -213,7 +213,7 @@ fun FighterStatusBar(
                 .height(17.dp)
                 .clip(barShape)
                 .background(ObsidianVoid.copy(alpha = 0.88f))
-                .border(if (lowHealth) 1.5.dp else 1.dp, hpBorderColor, barShape)
+                .border(if (lowHealth) 1.dp else 0.5.dp, hpBorderColor, barShape)
         ) {
             Box(
                 modifier = Modifier
@@ -236,6 +236,14 @@ fun FighterStatusBar(
                             }
                         )
                     )
+            )
+            // Subtle top glass sheen hairline for crisp arcade depth
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(state.healthFraction)
+                    .height(2.dp)
+                    .align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
+                    .background(Color.White.copy(alpha = 0.24f))
             )
         }
 
@@ -407,8 +415,8 @@ fun ComboBadge(count: Int, accent: Color, damage: Int = 0) {
     )
     val badgeText = if (damage > 0) "$count HIT • $damage DMG" else "$count HIT COMBO!"
     Surface(
-        color = ObsidianVoid.copy(alpha = 0.84f),
-        border = BorderStroke(1.dp, accent),
+        color = ObsidianVoid.copy(alpha = 0.76f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.75f)),
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.scale(scale)
     ) {
@@ -444,8 +452,8 @@ fun CombatImpactCallout(
             else -> CrimsonStrike
         }
         Surface(
-            color = ObsidianVoid.copy(alpha = 0.85f),
-            border = BorderStroke(1.5.dp, accent),
+            color = ObsidianVoid.copy(alpha = 0.78f),
+            border = BorderStroke(0.75.dp, accent.copy(alpha = 0.8f)),
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(
@@ -470,8 +478,8 @@ fun IntroControlLegend(
         modifier = modifier
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.84f),
-            border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+            color = ObsidianSurface.copy(alpha = 0.76f),
+            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {

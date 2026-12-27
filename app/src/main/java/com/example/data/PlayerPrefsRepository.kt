@@ -85,6 +85,8 @@ class PlayerPrefsRepository(private val context: Context) {
 
         val CLEARED_COMBO_TRIALS = stringSetPreferencesKey("cleared_combo_trials")
         val TOURNAMENT_CROWNS = intPreferencesKey("tournament_crowns")
+        val TOURNAMENT_CHAMPION_STREAK = intPreferencesKey("tournament_champion_streak")
+        val TOURNAMENT_BEST_CHAMPION_STREAK = intPreferencesKey("tournament_best_champion_streak")
         val TOURNAMENT_ACTIVE_BRACKET = stringPreferencesKey("tournament_active_bracket")
         val TOURNAMENT_BO5_FINAL = booleanPreferencesKey("tournament_bo5_final")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
@@ -245,6 +247,14 @@ class PlayerPrefsRepository(private val context: Context) {
 
     val tournamentCrownsFlow: Flow<Int> = context.aetherDataStore.data.map { prefs ->
         (prefs[Keys.TOURNAMENT_CROWNS] ?: 0).coerceAtLeast(0)
+    }.distinctUntilChanged()
+
+    val tournamentChampionStreakFlow: Flow<Int> = context.aetherDataStore.data.map { prefs ->
+        (prefs[Keys.TOURNAMENT_CHAMPION_STREAK] ?: 0).coerceAtLeast(0)
+    }.distinctUntilChanged()
+
+    val tournamentBestChampionStreakFlow: Flow<Int> = context.aetherDataStore.data.map { prefs ->
+        (prefs[Keys.TOURNAMENT_BEST_CHAMPION_STREAK] ?: 0).coerceAtLeast(0)
     }.distinctUntilChanged()
 
     val tournamentActiveBracketFlow: Flow<String?> = context.aetherDataStore.data.map { prefs ->
@@ -468,6 +478,18 @@ class PlayerPrefsRepository(private val context: Context) {
         context.aetherDataStore.edit { prefs ->
             val current = (prefs[Keys.TOURNAMENT_CROWNS] ?: 0).coerceAtLeast(0)
             prefs[Keys.TOURNAMENT_CROWNS] = (current + 1).coerceAtMost(10_000)
+            val nextStreak = ((prefs[Keys.TOURNAMENT_CHAMPION_STREAK] ?: 0).coerceAtLeast(0) + 1).coerceAtMost(10_000)
+            prefs[Keys.TOURNAMENT_CHAMPION_STREAK] = nextStreak
+            val prevBest = (prefs[Keys.TOURNAMENT_BEST_CHAMPION_STREAK] ?: 0).coerceAtLeast(0)
+            if (nextStreak > prevBest) {
+                prefs[Keys.TOURNAMENT_BEST_CHAMPION_STREAK] = nextStreak
+            }
+        }
+    }
+
+    suspend fun resetTournamentChampionStreak() {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.TOURNAMENT_CHAMPION_STREAK] = 0
         }
     }
 
@@ -674,6 +696,41 @@ class PlayerPrefsRepository(private val context: Context) {
                     }
                 }
                 prefs[Keys.TOWER_STARS] = ChallengeTowerCatalog.encodeTowerStars(currentStars)
+            }
+            if (merged.towerBestTimes.isNotEmpty()) {
+                val currentTimes = com.example.model.TowerBestTimesCodec.decode(prefs[Keys.TOWER_BEST_TIMES]).toMutableMap()
+                merged.towerBestTimes.forEach { (floor, sec) ->
+                    if (floor in 1..ChallengeTowerCatalog.floors.size && sec > 0) {
+                        val prev = currentTimes[floor]
+                        if (prev == null || sec < prev) {
+                            currentTimes[floor] = sec
+                        }
+                    }
+                }
+                prefs[Keys.TOWER_BEST_TIMES] = com.example.model.TowerBestTimesCodec.encode(currentTimes)
+            }
+            if (merged.drillBestStreaks.isNotEmpty()) {
+                val currentDrills = com.example.model.DrillBestStreaksCodec.decode(prefs[Keys.DRILL_BEST_STREAKS]).toMutableMap()
+                merged.drillBestStreaks.forEach { (preset, streak) ->
+                    if (streak > (currentDrills[preset] ?: 0)) {
+                        currentDrills[preset] = streak
+                    }
+                }
+                prefs[Keys.DRILL_BEST_STREAKS] = com.example.model.DrillBestStreaksCodec.encode(currentDrills)
+            }
+            if (merged.favoriteStageIds.isNotEmpty()) {
+                val currentFavs = com.example.model.FavoriteStagesCodec.decode(prefs[Keys.FAVORITE_STAGES])
+                prefs[Keys.FAVORITE_STAGES] = com.example.model.FavoriteStagesCodec.encode(currentFavs + merged.favoriteStageIds)
+            }
+            if (merged.weeklyQuestStateRaw.isNotBlank()) {
+                val localWeekly = prefs[Keys.WEEKLY_QUEST_STATE].orEmpty()
+                prefs[Keys.WEEKLY_QUEST_STATE] = com.example.model.mergeWeeklyQuestRaw(localWeekly, merged.weeklyQuestStateRaw)
+            }
+            if (merged.tournamentChampionStreak > (prefs[Keys.TOURNAMENT_CHAMPION_STREAK] ?: 0)) {
+                prefs[Keys.TOURNAMENT_CHAMPION_STREAK] = merged.tournamentChampionStreak.coerceIn(0, 10_000)
+            }
+            if (merged.tournamentBestChampionStreak > (prefs[Keys.TOURNAMENT_BEST_CHAMPION_STREAK] ?: 0)) {
+                prefs[Keys.TOURNAMENT_BEST_CHAMPION_STREAK] = merged.tournamentBestChampionStreak.coerceIn(0, 10_000)
             }
             merged.fighterRecords.forEach { (fighterId, rec) ->
                 val wKey = Keys.winsKey(fighterId)

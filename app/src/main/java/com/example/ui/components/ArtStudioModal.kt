@@ -230,7 +230,7 @@ fun ArtStudioModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.88f))
+            .background(ObsidianVoid.copy(alpha = 0.78f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -241,8 +241,8 @@ fun ArtStudioModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, VioletPlasma.copy(alpha = 0.85f)),
+            color = ObsidianSurface.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, VioletPlasma.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -266,8 +266,8 @@ fun ArtStudioModal(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = VioletPlasma.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.6f)),
+                            color = VioletPlasma.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -391,8 +391,8 @@ fun ArtStudioModal(
                                             else -> AetherCyan
                                         }
                                         Surface(
-                                            color = ObsidianVoid.copy(alpha = 0.80f),
-                                            border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.78f)),
+                                            color = ObsidianVoid.copy(alpha = 0.74f),
+                                            border = BorderStroke(0.5.dp, badgeTint.copy(alpha = 0.55f)),
                                             shape = RoundedCornerShape(6.dp),
                                             modifier = Modifier
                                                 .align(Alignment.TopStart)
@@ -407,8 +407,8 @@ fun ArtStudioModal(
                                         }
                                         if (uiState.isSaved) {
                                             Surface(
-                                                color = ObsidianVoid.copy(alpha = 0.84f),
-                                                border = BorderStroke(1.dp, EmeraldGuard),
+                                                color = ObsidianVoid.copy(alpha = 0.78f),
+                                                border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.72f)),
                                                 shape = RoundedCornerShape(6.dp),
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
@@ -561,8 +561,11 @@ fun ArtStudioModal(
                             availableModes.forEach { mode ->
                                 val selected = mode == selectedMode
                                 Surface(
-                                    color = if (selected) VioletPlasma.copy(alpha = 0.24f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (selected) VioletPlasma else ObsidianOutline),
+                                    color = if (selected) VioletPlasma.copy(alpha = 0.22f) else ObsidianElevated.copy(alpha = 0.82f),
+                                    border = BorderStroke(
+                                        if (selected) 0.75.dp else 0.5.dp,
+                                        if (selected) VioletPlasma.copy(alpha = 0.82f) else ObsidianOutline.copy(alpha = 0.55f)
+                                    ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -587,8 +590,8 @@ fun ArtStudioModal(
                         // Target selector strip
                         val showTargetArrows = selectedMode == ArtMode.FIGHTER_PORTRAIT || selectedMode == ArtMode.ARENA_CONCEPT
                         Surface(
-                            color = ObsidianElevated,
-                            border = BorderStroke(1.dp, ObsidianOutline),
+                            color = ObsidianElevated.copy(alpha = 0.84f),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.58f)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -677,8 +680,8 @@ fun ArtStudioModal(
                                 color = TextSecondary
                             )
                             Surface(
-                                color = SolarGold.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.82f)),
+                                color = SolarGold.copy(alpha = 0.14f),
+                                border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.58f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -722,8 +725,11 @@ fun ArtStudioModal(
                             ArtStylePreset.entries.forEach { preset ->
                                 val selected = preset == selectedStyle
                                 Surface(
-                                    color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                    border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianOutline),
+                                    color = if (selected) SolarGold.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.82f),
+                                    border = BorderStroke(
+                                        if (selected) 0.75.dp else 0.5.dp,
+                                        if (selected) SolarGold.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                                    ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -819,7 +825,7 @@ fun ArtStudioModal(
                                 OutlinedButton(
                                     onClick = triggerEdit,
                                     enabled = !isLoading && promptInput.isNotBlank(),
-                                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = if (promptInput.isNotBlank()) 0.9f else 0.35f)),
+                                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = if (promptInput.isNotBlank()) 0.75f else 0.30f)),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     modifier = Modifier
@@ -883,8 +889,8 @@ fun ArtStudioModal(
                             ) {
                                 chips.forEachIndexed { idx, chip ->
                                     Surface(
-                                        color = ObsidianElevated,
-                                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.5f)),
+                                        color = ObsidianElevated.copy(alpha = 0.84f),
+                                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -908,8 +914,8 @@ fun ArtStudioModal(
                         if (statusBanner != null && statusBanner.message.isNotBlank()) {
                             val bannerColor = if (statusBanner.isWarning) CrimsonStrike else EmeraldGuard
                             Surface(
-                                color = bannerColor.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.65f)),
+                                color = bannerColor.copy(alpha = 0.12f),
+                                border = BorderStroke(0.5.dp, bannerColor.copy(alpha = 0.48f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

@@ -87,6 +87,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.ui.components.FighterPortraitVisual
+import com.example.ui.components.PostMatchCombatBreakdownCard
+import com.example.ui.components.PostMatchH2HDeltaCard
+import com.example.ui.components.PostMatchPbBadgesRow
 import com.example.ui.components.menuFocusableCard
 import com.example.ui.components.shouldStackPanes
 import com.example.ui.theme.AetherCyan
@@ -135,7 +138,8 @@ fun PostMatchScreen(
     onOpenTower: () -> Unit = {},
     isDailyTowerBounty: Boolean = false,
     onRetryTowerBounty: () -> Unit = {},
-    personalBests: com.example.model.PersonalBestFlags = com.example.model.PersonalBestFlags()
+    personalBests: com.example.model.PersonalBestFlags = com.example.model.PersonalBestFlags(),
+    h2hDelta: Pair<String, com.example.model.HeadToHeadRecord>? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -155,6 +159,7 @@ fun PostMatchScreen(
     val isArcadeChampion = telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won && arcadeStageIndex >= 3
     val accuracyPercent = remember(telemetry) { computeMatchAccuracyPercent(telemetry) }
     val matchGrade = remember(telemetry) { computeMatchGrade(telemetry) }
+    val playstyleTag = remember(telemetry) { computePlaystyleTag(telemetry) }
     val gradeColor = when (matchGrade) {
         "S" -> SolarGold
         "A" -> AetherCyan
@@ -166,7 +171,7 @@ fun PostMatchScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.94f))
+            .background(ObsidianVoid.copy(alpha = 0.90f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
@@ -174,13 +179,13 @@ fun PostMatchScreen(
 
         val summaryCard: @Composable (Modifier, Boolean) -> Unit = { cardModifier, isStacked ->
             Surface(
-                color = ObsidianSurface,
+                color = ObsidianSurface.copy(alpha = 0.92f),
                 border = BorderStroke(
-                    1.5.dp,
+                    0.75.dp,
                     when {
-                        isSurvivalWin -> EmeraldGuard
-                        telemetry.p1Won -> SolarGold
-                        else -> CrimsonStrike
+                        isSurvivalWin -> EmeraldGuard.copy(alpha = 0.58f)
+                        telemetry.p1Won -> SolarGold.copy(alpha = 0.58f)
+                        else -> CrimsonStrike.copy(alpha = 0.58f)
                     }
                 ),
                 shape = RoundedCornerShape(14.dp),
@@ -207,64 +212,24 @@ fun PostMatchScreen(
                                 .verticalScroll(rememberScrollState())
                         }
                     ) {
-                    if (personalBests.hasAny) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(bottom = 8.dp)
-                                .testTag("post_match_pb_badges_row"),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (personalBests.newBestCombo) {
-                                Surface(
-                                    color = SolarGold.copy(alpha = 0.2f),
-                                    border = BorderStroke(1.dp, SolarGold),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "★ NEW COMBO PB",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                        color = SolarGold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (personalBests.newBestTowerTime) {
-                                Surface(
-                                    color = AetherCyan.copy(alpha = 0.2f),
-                                    border = BorderStroke(1.dp, AetherCyan),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "⏱ NEW TOWER PB TIME",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                        color = AetherCyan,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (personalBests.newBestTowerStars) {
-                                Surface(
-                                    color = EmeraldGuard.copy(alpha = 0.2f),
-                                    border = BorderStroke(1.dp, EmeraldGuard),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "★ NEW TOWER STARS",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                        color = EmeraldGuard,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
+                    PostMatchPbBadgesRow(personalBests = personalBests)
+                    h2hDelta?.takeIf { it.first == p2.id }?.let { (_, rec) ->
+                        PostMatchH2HDeltaCard(
+                            opponentName = p2.name,
+                            record = rec,
+                            p1Won = telemetry.p1Won
+                        )
                     }
+                    PostMatchCombatBreakdownCard(
+                        telemetry = telemetry,
+                        p1Name = p1.name,
+                        p2Name = p2.name
+                    )
                     if (telemetry.isSpectatorMode) {
                         val winnerName = if (telemetry.p1Won) p1.name.uppercase() else p2.name.uppercase()
                         Surface(
-                            color = VioletPlasma.copy(alpha = 0.16f),
-                            border = BorderStroke(1.5.dp, VioletPlasma),
+                            color = VioletPlasma.copy(alpha = 0.12f),
+                            border = BorderStroke(0.8.dp, VioletPlasma.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -288,8 +253,8 @@ fun PostMatchScreen(
                         val towerAccent = if (telemetry.p1Won) SolarGold else CrimsonStrike
                         val starsEarned = if (telemetry.p1Won) lastTowerStarsEarned.coerceIn(1, 3) else 0
                         Surface(
-                            color = towerAccent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.5.dp, towerAccent),
+                            color = towerAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, towerAccent.copy(alpha = 0.72f)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -336,8 +301,8 @@ fun PostMatchScreen(
                         }
                     } else if (isArcadeChampion) {
                         Surface(
-                            color = SolarGold.copy(alpha = 0.16f),
-                            border = BorderStroke(1.5.dp, SolarGold),
+                            color = SolarGold.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, SolarGold.copy(alpha = 0.72f)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -389,8 +354,8 @@ fun PostMatchScreen(
                         }
                     } else if (telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won) {
                         Surface(
-                            color = ObsidianElevated,
-                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.6f)),
+                            color = ObsidianElevated.copy(alpha = 0.85f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.48f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -412,8 +377,8 @@ fun PostMatchScreen(
                         }
                         val bestStreak = maxOf(survivalProgress.bestStreak, clearedCount)
                         Surface(
-                            color = accent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.2.dp, accent),
+                            color = accent.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, accent.copy(alpha = 0.72f)),
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -471,8 +436,8 @@ fun PostMatchScreen(
                                 }
                             )
                             Surface(
-                                color = gradeColor.copy(alpha = 0.2f),
-                                border = BorderStroke(1.5.dp, gradeColor),
+                                color = gradeColor.copy(alpha = 0.16f),
+                                border = BorderStroke(0.5.dp, gradeColor.copy(alpha = 0.78f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.testTag("post_match_grade_badge")
                             ) {
@@ -483,11 +448,25 @@ fun PostMatchScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+                            Surface(
+                                color = AetherCyan.copy(alpha = 0.10f),
+                                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.testTag("post_match_playstyle_badge")
+                            ) {
+                                Text(
+                                    text = playstyleTag,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = AetherCyan,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                         if (p1Record != null && !telemetry.isP2Human) {
                             Surface(
-                                color = ObsidianElevated,
-                                border = BorderStroke(1.dp, ObsidianOutline),
+                                color = ObsidianElevated.copy(alpha = 0.80f),
+                                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
@@ -502,8 +481,8 @@ fun PostMatchScreen(
 
                     val stageSpec = remember(telemetry.stageId) { StageCatalog.byId(telemetry.stageId) }
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, ObsidianOutline),
+                        color = ObsidianElevated.copy(alpha = 0.68f),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -569,8 +548,8 @@ fun PostMatchScreen(
                     }
                     val rankColor = Color(masteryInfo.rank.colorHex)
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, rankColor.copy(alpha = 0.65f)),
+                        color = ObsidianElevated.copy(alpha = 0.75f),
+                        border = BorderStroke(0.5.dp, rankColor.copy(alpha = 0.48f)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().testTag("post_match_mastery_card")
                     ) {
@@ -621,47 +600,41 @@ fun PostMatchScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Telemetry grid
+                    // Minimal 3x2 Telemetry Matrix (faster to scan than 5 stacked rows)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TelemetryChip("DAMAGE", "${telemetry.p1DamageDealt.toInt()}", AetherCyan, Modifier.weight(1f))
-                        TelemetryChip("MAX COMBO", "${telemetry.p1MaxCombo}x", SolarGold, Modifier.weight(1f))
+                        TelemetryChip("COMBO", "${telemetry.p1MaxCombo}x", SolarGold, Modifier.weight(1f))
+                        TelemetryChip("ACCURACY", "$accuracyPercent%", EmeraldGuard, Modifier.weight(1f))
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TelemetryChip("PARRIES", "${telemetry.p1PerfectBlocks}", EmeraldGuard, Modifier.weight(1f))
-                        TelemetryChip("WHIFFS", "${telemetry.p1WhiffedAttacks}", CrimsonStrike, Modifier.weight(1f))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        TelemetryChip("SPECIALS", "${telemetry.p1SpecialsHit}/${telemetry.p1SpecialsUsed}", p1.accentColor, Modifier.weight(1f))
-                        TelemetryChip("GRABS", "${telemetry.p1GrabsLanded}", AetherCyan, Modifier.weight(1f))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         TelemetryChip("COUNTERS", "${telemetry.p1CounterHits}", SolarGold, Modifier.weight(1f))
-                        TelemetryChip("EX BURSTS", "${telemetry.p1ExSpecialsUsed}", AetherCyan, Modifier.weight(1f))
+                        TelemetryChip("SPECIALS", "${telemetry.p1SpecialsHit}/${telemetry.p1SpecialsUsed}", p1.accentColor, Modifier.weight(1f))
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        color = ObsidianElevated.copy(alpha = 0.65f),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        TelemetryChip("ACCURACY", "$accuracyPercent%", EmeraldGuard, Modifier.weight(1f))
-                        TelemetryChip("BLOCKS", "${telemetry.p1BlocksSucceeded}", AetherCyan, Modifier.weight(1f))
+                        Text(
+                            text = "GRABS ${telemetry.p1GrabsLanded} • EX ${telemetry.p1ExSpecialsUsed} • BLOCKS ${telemetry.p1BlocksSucceeded} • WHIFFS ${telemetry.p1WhiffedAttacks}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     TelemetryChip(
                         label = "OPP (${p2.name.uppercase()}) HABITS",
                         value = "${telemetry.p2SpecialsHit}/${telemetry.p2SpecialsUsed} SP • ${telemetry.p2BlocksSucceeded} BLK • ${telemetry.p2WhiffedAttacks} WHF",
@@ -727,7 +700,7 @@ fun PostMatchScreen(
                             if (activeTowerFloorNumber < com.example.model.ChallengeTowerCatalog.floors.size && telemetry.p1Won) {
                                 OutlinedButton(
                                     onClick = onOpenTower,
-                                    border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.56f)),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp),
                                     modifier = Modifier
@@ -741,7 +714,7 @@ fun PostMatchScreen(
                             if (isDailyTowerBounty) {
                                 OutlinedButton(
                                     onClick = onRetryTowerBounty,
-                                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.8f)),
+                                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.60f)),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp),
                                     modifier = Modifier
@@ -760,7 +733,7 @@ fun PostMatchScreen(
                     ) {
                         OutlinedButton(
                             onClick = onPracticeMatchup,
-                            border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.75f)),
+                            border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.56f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
@@ -775,7 +748,7 @@ fun PostMatchScreen(
                         }
                         OutlinedButton(
                             onClick = onCharacterSelect,
-                            border = BorderStroke(1.dp, ObsidianOutline),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
@@ -790,7 +763,7 @@ fun PostMatchScreen(
                         }
                         OutlinedButton(
                             onClick = onMainMenu,
-                            border = BorderStroke(1.dp, ObsidianOutline),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
@@ -811,8 +784,8 @@ fun PostMatchScreen(
 
         val coachCard: @Composable (Modifier) -> Unit = { cardModifier ->
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+                color = ObsidianSurface.copy(alpha = 0.90f),
+                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = cardModifier
             ) {
@@ -859,8 +832,8 @@ fun PostMatchScreen(
                             onClick = { onSaveReplay(matchGrade) },
                             enabled = !replaySaved,
                             border = BorderStroke(
-                                1.dp,
-                                if (replaySaved) EmeraldGuard.copy(alpha = 0.8f) else AetherCyan.copy(alpha = 0.85f)
+                                0.5.dp,
+                                if (replaySaved) EmeraldGuard.copy(alpha = 0.65f) else AetherCyan.copy(alpha = 0.65f)
                             ),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
@@ -907,7 +880,7 @@ fun PostMatchScreen(
                                 }
                             },
                             enabled = !sharingRecap,
-                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.85f)),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
@@ -930,7 +903,7 @@ fun PostMatchScreen(
                         }
                         OutlinedButton(
                             onClick = { onOpenPosterStudio(matchGrade, isArcadeChampion) },
-                            border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.85f)),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
@@ -954,7 +927,7 @@ fun PostMatchScreen(
                         if (coachState is CoachUiState.Error) {
                             OutlinedButton(
                                 onClick = { onAnalyzeMatch(telemetry) },
-                                border = BorderStroke(1.dp, CrimsonStrike),
+                                border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.78f)),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
@@ -1002,10 +975,10 @@ fun PostMatchScreen(
 
                         existingMessages.forEach { msg ->
                             Surface(
-                                color = if (msg.isUser) AetherCyan.copy(alpha = 0.16f) else ObsidianSurface,
+                                color = if (msg.isUser) AetherCyan.copy(alpha = 0.14f) else ObsidianSurface.copy(alpha = 0.86f),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (msg.isUser) AetherCyan.copy(alpha = 0.5f) else ObsidianOutline
+                                    0.5.dp,
+                                    if (msg.isUser) AetherCyan.copy(alpha = 0.42f) else ObsidianOutline.copy(alpha = 0.40f)
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -1040,8 +1013,8 @@ fun PostMatchScreen(
                             }
                             is CoachUiState.Streaming -> {
                                 Surface(
-                                    color = ObsidianSurface,
-                                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.4f)),
+                                    color = ObsidianSurface.copy(alpha = 0.86f),
+                                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.35f)),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -1056,7 +1029,7 @@ fun PostMatchScreen(
                             is CoachUiState.Error -> {
                                 Surface(
                                     color = CrimsonStrike.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, CrimsonStrike),
+                                    border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.72f)),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -1094,8 +1067,8 @@ fun PostMatchScreen(
                 ) {
                     quickPrompts.forEachIndexed { idx, (pillLabel, fullPrompt) ->
                         Surface(
-                            color = ObsidianElevated,
-                            border = BorderStroke(1.dp, if (coachBusy) ObsidianOutline else AetherCyan.copy(alpha = 0.55f)),
+                            color = ObsidianElevated.copy(alpha = 0.80f),
+                            border = BorderStroke(0.5.dp, if (coachBusy) ObsidianOutline.copy(alpha = 0.40f) else AetherCyan.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1216,14 +1189,14 @@ private fun TelemetryChip(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = ObsidianElevated,
-        border = BorderStroke(1.dp, ObsidianOutline),
+        color = ObsidianElevated.copy(alpha = 0.78f),
+        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-            Text(text = value, style = MaterialTheme.typography.titleLarge, color = accent)
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = accent, maxLines = 1)
         }
     }
 }
@@ -1253,3 +1226,18 @@ internal fun computeMatchGrade(telemetry: MatchTelemetry): String {
         else -> "C"
     }
 }
+
+internal fun computePlaystyleTag(telemetry: MatchTelemetry): String {
+    val accuracy = computeMatchAccuracyPercent(telemetry)
+    return when {
+        telemetry.p1PerfectBlocks >= 3 -> "PARRY MASTER"
+        telemetry.p1MaxCombo >= 6 -> "COMBO SPECIALIST"
+        telemetry.p1CounterHits >= 3 -> "COUNTER PUNCHER"
+        telemetry.p1ExSpecialsUsed >= 2 || telemetry.p1SpecialsHit >= 4 -> "PRESSURE ENGINE"
+        telemetry.p1BlocksSucceeded >= 5 && accuracy >= 55 -> "IRON GUARD"
+        telemetry.p1GrabsLanded >= 3 -> "GRAPPLER"
+        accuracy >= 70 -> "SNIPER"
+        else -> "ALL-ROUNDER"
+    }
+}
+

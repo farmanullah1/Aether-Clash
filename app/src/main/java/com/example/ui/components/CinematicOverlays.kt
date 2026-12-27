@@ -55,9 +55,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -117,9 +119,12 @@ fun FighterPortraitVisual(
             )
         }
         bundledRes != null -> {
-            Image(
-                painter = painterResource(id = bundledRes),
+            val previewPainter = if (LocalInspectionMode.current) painterResource(id = bundledRes) else null
+            AsyncImage(
+                model = bundledRes,
                 contentDescription = "${fighter.name} portrait",
+                placeholder = previewPainter,
+                error = previewPainter,
                 contentScale = ContentScale.Crop,
                 modifier = modifier
                     .size(size)
@@ -222,8 +227,8 @@ fun LaunchSplashOverlay(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                color = SolarGold.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                color = SolarGold.copy(alpha = 0.14f),
+                border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.52f)),
                 shape = RoundedCornerShape(6.dp)
             ) {
                 Text(
@@ -392,9 +397,13 @@ fun VsClashBannerOverlay(
                     }
             )
         } else {
-            Image(
-                painter = painterResource(id = BundledArtCatalog.vsClashBgRes()),
+            val vsBgRes = BundledArtCatalog.vsClashBgRes()
+            val previewPainter = if (LocalInspectionMode.current) painterResource(id = vsBgRes) else null
+            AsyncImage(
+                model = vsBgRes,
                 contentDescription = "Pre-match versus clash banner",
+                placeholder = previewPainter,
+                error = previewPainter,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
@@ -470,8 +479,8 @@ fun VsClashBannerOverlay(
             ) {
                 if (isFeaturedClash) {
                     Surface(
-                        color = SolarGold.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, SolarGold),
+                        color = SolarGold.copy(alpha = 0.18f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.68f)),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
@@ -502,13 +511,13 @@ fun VsClashBannerOverlay(
                 val isSurvival = gameMode == GameMode.SURVIVAL
                 val isTournament = gameMode == GameMode.TOURNAMENT
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.88f),
+                    color = ObsidianSurface.copy(alpha = 0.80f),
                     border = BorderStroke(
-                        1.dp,
+                        0.5.dp,
                         when {
-                            isTournament -> SolarGold
-                            isSurvival -> EmeraldGuard
-                            else -> ObsidianOutline
+                            isTournament -> SolarGold.copy(alpha = 0.72f)
+                            isSurvival -> EmeraldGuard.copy(alpha = 0.72f)
+                            else -> ObsidianOutline.copy(alpha = 0.62f)
                         }
                     ),
                     shape = MaterialTheme.shapes.small
@@ -529,8 +538,8 @@ fun VsClashBannerOverlay(
                 }
                 if (headToHead != null && (headToHead.wins > 0 || headToHead.losses > 0)) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
+                        color = ObsidianSurface.copy(alpha = 0.80f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.52f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("vs_banner_h2h_badge")
                     ) {
@@ -548,8 +557,8 @@ fun VsClashBannerOverlay(
                 }
                 if (isSurvival && survivalTierEscalated) {
                     Surface(
-                        color = SolarGold.copy(alpha = 0.24f),
-                        border = BorderStroke(1.dp, SolarGold),
+                        color = SolarGold.copy(alpha = 0.20f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.70f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("vs_banner_tier_up_badge")
                     ) {
@@ -603,8 +612,8 @@ fun VsClashBannerOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.90f),
-                        border = BorderStroke(2.dp, SolarGold),
+                        color = ObsidianVoid.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.85f)),
                         shape = CircleShape,
                         modifier = Modifier.size(84.dp)
                     ) {
@@ -658,8 +667,8 @@ fun VsClashBannerOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, stage.badgeColor.copy(alpha = 0.78f)),
+                    color = ObsidianSurface.copy(alpha = 0.80f),
+                    border = BorderStroke(0.5.dp, stage.badgeColor.copy(alpha = 0.55f)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -725,8 +734,8 @@ private fun VsFighterBannerCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.88f),
-        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
+        color = ObsidianSurface.copy(alpha = 0.82f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.58f)),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
     ) {
@@ -791,8 +800,8 @@ private fun VsFighterBannerCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Surface(
-                    color = ObsidianElevated.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.55f)),
+                    color = ObsidianElevated.copy(alpha = 0.84f),
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.42f)),
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Row(
@@ -844,9 +853,13 @@ internal fun KeyArtBackdropImage(
             modifier = modifier
         )
     } else {
-        Image(
-            painter = painterResource(id = BundledArtCatalog.heroKeyArtRes()),
+        val heroRes = BundledArtCatalog.heroKeyArtRes()
+        val previewPainter = if (LocalInspectionMode.current) painterResource(id = heroRes) else null
+        AsyncImage(
+            model = heroRes,
             contentDescription = contentDescription,
+            placeholder = previewPainter,
+            error = previewPainter,
             contentScale = ContentScale.Crop,
             modifier = modifier
         )

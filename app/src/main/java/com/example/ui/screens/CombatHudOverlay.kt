@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -90,6 +92,7 @@ import com.example.ui.components.CustomPlacedTouchControls
 import com.example.ui.components.FighterStatusBar
 import com.example.ui.components.FrameDataSideSheet
 import com.example.ui.components.IntroControlLegend
+import com.example.ui.components.PauseModalOverlay
 import com.example.ui.components.ProjectedFloatingTextLayer
 import com.example.ui.components.ReplayPlaybackBar
 import com.example.ui.components.TimedFloatingText
@@ -173,11 +176,17 @@ fun CombatHudOverlay(
     onResetDrillScorecard: () -> Unit = {},
     onResetAllDrillBestStreaks: () -> Unit = {},
     onSwapFighter: () -> Unit = {},
-    onSwapStage: () -> Unit = {}
+    onSwapStage: () -> Unit = {},
+    onToggleDummyRegen: (Boolean) -> Unit = {},
+    onRefillMeters: () -> Unit = {},
+    replayHighlightReelActive: Boolean = false,
+    onToggleReplayHighlightReel: () -> Unit = {},
+    onJumpNextReplayBookmark: () -> Unit = {}
 ) {
     var showFrameDataSheet by remember { mutableStateOf(false) }
     var showControlsGuide by remember { mutableStateOf(false) }
     var showTrialBrowser by remember { mutableStateOf(false) }
+    var focusModeEnabled by remember { mutableStateOf(false) }
     val combatColors = LocalCombatColors.current
 
     val haptic = LocalHapticFeedback.current
@@ -332,14 +341,14 @@ fun CombatHudOverlay(
                     // Timer + 48dp accessible Pause button
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
-                            color = ObsidianSurface.copy(alpha = 0.9f),
+                            color = ObsidianSurface.copy(alpha = 0.80f),
                             border = BorderStroke(
-                                1.5.dp,
+                                0.5.dp,
                                 when {
-                                    gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.75f)
-                                    gameMode == GameMode.TOURNAMENT -> SolarGold.copy(alpha = 0.85f)
-                                    gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.8f)
-                                    else -> ObsidianOutline
+                                    gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.65f)
+                                    gameMode == GameMode.TOURNAMENT -> SolarGold.copy(alpha = 0.68f)
+                                    gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.65f)
+                                    else -> ObsidianOutline.copy(alpha = 0.45f)
                                 }
                             ),
                             shape = RoundedCornerShape(10.dp),
@@ -384,18 +393,38 @@ fun CombatHudOverlay(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = onTogglePause,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("hud_pause_button")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Pause,
-                                contentDescription = "Pause game",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            IconButton(
+                                onClick = onTogglePause,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("hud_pause_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Pause,
+                                    contentDescription = "Pause game",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (!snapshot.isReplayMode) {
+                                IconButton(
+                                    onClick = { focusModeEnabled = !focusModeEnabled },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("hud_focus_mode_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (focusModeEnabled) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (focusModeEnabled) "Show HUD badges" else "Focus mode: hide secondary HUD badges",
+                                        tint = if (focusModeEnabled) AetherCyan else TextSecondary.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -410,10 +439,10 @@ fun CombatHudOverlay(
                     )
                 }
 
-                if (snapshot.isSpectatorMode) {
+                if (!focusModeEnabled && snapshot.isSpectatorMode) {
                     Surface(
-                        color = VioletPlasma.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, VioletPlasma),
+                        color = VioletPlasma.copy(alpha = 0.18f),
+                        border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -428,7 +457,7 @@ fun CombatHudOverlay(
                         )
                     }
                 }
-                if (snapshot.activeTowerFloorNumber > 0) {
+                if (!focusModeEnabled && snapshot.activeTowerFloorNumber > 0) {
                     Row(
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -437,8 +466,8 @@ fun CombatHudOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            color = SolarGold.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, SolarGold),
+                            color = SolarGold.copy(alpha = 0.18f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
@@ -451,8 +480,8 @@ fun CombatHudOverlay(
                         }
                         snapshot.activeTowerModifiers.forEach { mod ->
                             Surface(
-                                color = VioletPlasma.copy(alpha = 0.24f),
-                                border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.85f)),
+                                color = VioletPlasma.copy(alpha = 0.20f),
+                                border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.62f)),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
@@ -469,8 +498,8 @@ fun CombatHudOverlay(
                 if (snapshot.parryTimingTicks > 0) {
                     val parryFraction = (snapshot.parryTimingTicks / 28f).coerceIn(0f, 1f)
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, EmeraldGuard),
+                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.72f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -501,10 +530,10 @@ fun CombatHudOverlay(
                             }
                         }
                     }
-                } else if (snapshot.p1.action == com.example.model.ActionType.HITSTUN && snapshot.p1.isBurstReady && !snapshot.isSpectatorMode) {
+                } else if (!focusModeEnabled && snapshot.p1.action == com.example.model.ActionType.HITSTUN && snapshot.p1.isBurstReady && !snapshot.isSpectatorMode) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, AetherCyan),
+                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.72f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -518,10 +547,11 @@ fun CombatHudOverlay(
                         )
                     }
                 }
+                if (!focusModeEnabled) {
                 snapshot.drillScorecard?.let { sc ->
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.88f),
-                        border = BorderStroke(1.2.dp, if (sc.lastSuccessFrames > 0) EmeraldGuard else AetherCyan.copy(alpha = 0.78f)),
+                        color = ObsidianVoid.copy(alpha = 0.76f),
+                        border = BorderStroke(0.5.dp, if (sc.lastSuccessFrames > 0) EmeraldGuard.copy(alpha = 0.78f) else AetherCyan.copy(alpha = 0.56f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -586,27 +616,28 @@ fun CombatHudOverlay(
                         }
                     }
                 }
-                if (snapshot.p1.comboCount >= 2 && snapshot.comboDamageScalingPct < 100) {
+                }
+                if (!focusModeEnabled && snapshot.p1.comboCount >= 2 && snapshot.comboDamageScalingPct < 100) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.84f),
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.78f)),
+                        color = ObsidianVoid.copy(alpha = 0.58f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
                             .testTag("hud_combo_scaling_badge")
                     ) {
                         Text(
-                            text = "${snapshot.p1.comboCount} HIT • SCALE ${snapshot.comboDamageScalingPct}%",
+                            text = "${snapshot.p1.comboCount} HIT • ${snapshot.comboDamageScalingPct}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
                             color = SolarGold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
-                snapshot.dailyModifier?.let { mod ->
+                if (!focusModeEnabled) snapshot.dailyModifier?.let { mod ->
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
+                        color = ObsidianVoid.copy(alpha = 0.58f),
+                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.50f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -662,6 +693,9 @@ fun CombatHudOverlay(
                             onSelectSlot = onSelectTrainingSlot,
                             onToggleRandomPlayback = onToggleTrainingRandomPlayback,
                             onClearSlot = onClearTrainingSlot,
+                            dummyRegenEnabled = snapshot.trainingDummyRegenEnabled,
+                            onToggleDummyRegen = onToggleDummyRegen,
+                            onRefillMeters = onRefillMeters,
                             modifier = Modifier
                                 .weight(1f, fill = false)
                                 .padding(horizontal = 6.dp)
@@ -710,8 +744,8 @@ fun CombatHudOverlay(
                         )
                     }
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.84f),
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.5f)),
+                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -737,6 +771,14 @@ fun CombatHudOverlay(
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = EmeraldGuard
                             )
+                            if (snapshot.trainingPeakComboDps > 0f) {
+                                Text(
+                                    text = "PK ${snapshot.trainingPeakComboDps.toInt()}/s",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = VioletPlasma,
+                                    modifier = Modifier.testTag("hud_training_peak_dps")
+                                )
+                            }
                         }
                     }
                 } else if (snapshot.isReplayMode && snapshot.inputHistory.isNotEmpty()) {
@@ -767,8 +809,8 @@ fun CombatHudOverlay(
                     ) {
                         if (snapshot.stageHazardsActive) {
                             Surface(
-                                color = CrimsonStrike.copy(alpha = 0.28f),
-                                border = BorderStroke(1.2.dp, CrimsonStrike),
+                                color = CrimsonStrike.copy(alpha = 0.22f),
+                                border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
@@ -781,8 +823,8 @@ fun CombatHudOverlay(
                         }
                         snapshot.dailyModifier?.let { dm ->
                             Surface(
-                                color = SolarGold.copy(alpha = 0.24f),
-                                border = BorderStroke(1.2.dp, SolarGold),
+                                color = SolarGold.copy(alpha = 0.18f),
+                                border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
@@ -795,8 +837,8 @@ fun CombatHudOverlay(
                         }
                         activeMods.forEach { m ->
                             Surface(
-                                color = VioletPlasma.copy(alpha = 0.28f),
-                                border = BorderStroke(1.2.dp, VioletPlasma),
+                                color = VioletPlasma.copy(alpha = 0.20f),
+                                border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
@@ -820,8 +862,8 @@ fun CombatHudOverlay(
                 val quoteText = if (showP2) p2Quote else p1Quote
                 val accent = if (showP2) CrimsonStrike else AetherCyan
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.86f),
-                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
+                    color = ObsidianVoid.copy(alpha = 0.76f),
+                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.72f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -870,8 +912,8 @@ fun CombatHudOverlay(
                     else -> SolarGold
                 }
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.86f),
-                    border = BorderStroke(2.dp, annColor.copy(alpha = 0.88f)),
+                    color = ObsidianVoid.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, annColor.copy(alpha = 0.78f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -924,6 +966,9 @@ fun CombatHudOverlay(
                     bookmarkFrames = replayBookmarks,
                     onToggleBookmark = onToggleReplayBookmark,
                     onJumpBookmark = onReplaySeekFrame,
+                    highlightReelActive = replayHighlightReelActive,
+                    onToggleHighlightReel = onToggleReplayHighlightReel,
+                    onJumpNextBookmark = onJumpNextReplayBookmark,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             } else if (snapshot.isSpectatorMode) {
@@ -933,8 +978,8 @@ fun CombatHudOverlay(
                 val p2MtrPct = snapshot.p2.ultimateMeter.toInt().coerceIn(0, 100)
                 val distMeters = kotlin.math.abs(snapshot.p1.x - snapshot.p2.x)
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.88f),
-                    border = BorderStroke(1.2.dp, VioletPlasma.copy(alpha = 0.85f)),
+                    color = ObsidianVoid.copy(alpha = 0.76f),
+                    border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -961,9 +1006,9 @@ fun CombatHudOverlay(
                             )
                         }
                         Surface(
-                            color = ObsidianElevated,
+                            color = ObsidianElevated.copy(alpha = 0.72f),
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, ObsidianOutline)
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.55f))
                         ) {
                             Text(
                                 text = String.format(java.util.Locale.US, "%.1fm", distMeters),
@@ -988,8 +1033,8 @@ fun CombatHudOverlay(
                             )
                         }
                         Surface(
-                            color = if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.24f) else ObsidianElevated,
-                            border = BorderStroke(1.dp, if (snapshot.spectatorSpeed == 2) SolarGold else ObsidianOutline),
+                            color = if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.72f),
+                            border = BorderStroke(0.5.dp, if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.7f) else ObsidianOutline.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1006,8 +1051,8 @@ fun CombatHudOverlay(
                             }
                         }
                         Surface(
-                            color = VioletPlasma.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, VioletPlasma),
+                            color = VioletPlasma.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1024,8 +1069,8 @@ fun CombatHudOverlay(
                             }
                         }
                         Surface(
-                            color = CrimsonStrike.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, CrimsonStrike.copy(alpha = 0.8f)),
+                            color = CrimsonStrike.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.62f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1155,229 +1200,6 @@ fun CombatHudOverlay(
                 opponentFighter = snapshot.p2.fighter,
                 onClose = { showFrameDataSheet = false }
             )
-        }
-    }
-}
-
-@Composable
-private fun PauseModalOverlay(
-    snapshot: CombatSnapshot,
-    settings: GameSettings,
-    onTogglePause: () -> Unit,
-    onOpenFrameData: () -> Unit,
-    onOpenControls: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenTouchEditor: () -> Unit,
-    onVisualStyleChange: (VisualStyle) -> Unit,
-    onSwapFighter: () -> Unit = {},
-    onSwapStage: () -> Unit = {},
-    onRestart: () -> Unit,
-    onExitToMenu: () -> Unit
-) {
-    val matchupTip = remember(snapshot.p1.fighter.id, snapshot.p2.fighter.id) {
-        com.example.model.FighterMatchupTipsCatalog.tipFor(snapshot.p1.fighter, snapshot.p2.fighter)
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.84f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(vertical = 12.dp, horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, ObsidianOutline),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.widthIn(min = 300.dp, max = 350.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "PAUSED",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White
-                )
-                Text(
-                    text = "${snapshot.p1.fighter.name} vs ${snapshot.p2.fighter.name} • ${snapshot.stage.name}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Surface(
-                    color = ObsidianElevated,
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pause_matchup_tip_card")
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                        Text(
-                            text = "${matchupTip.headline} • ${matchupTip.dangerRange.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = AetherCyan,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = matchupTip.advice,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Button(
-                    onClick = onTogglePause,
-                    colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_resume_button")
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("RESUME", style = MaterialTheme.typography.labelLarge)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenFrameData,
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.7f)),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_frame_data_button")
-                    ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = SolarGold, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("FRAMES", style = MaterialTheme.typography.labelSmall, color = SolarGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenControls,
-                        border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.7f)),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_controls_button")
-                    ) {
-                        Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = VioletPlasma, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("GUIDE", style = MaterialTheme.typography.labelSmall, color = VioletPlasma, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_settings_button")
-                    ) {
-                        Icon(Icons.Filled.Settings, contentDescription = null, tint = AetherCyan, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("SETUP", style = MaterialTheme.typography.labelSmall, color = AetherCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                OutlinedButton(
-                    onClick = {
-                        val styles = VisualStyle.entries
-                        val nextStyle = styles[(styles.indexOf(settings.visualStyle) + 1) % styles.size]
-                        onVisualStyleChange(nextStyle)
-                    },
-                    border = BorderStroke(1.dp, VioletPlasma.copy(alpha = 0.8f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_style_button")
-                ) {
-                    Text(
-                        text = "STYLE: ${settings.visualStyle.label.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VioletPlasma
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenTouchEditor,
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_edit_touch_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.pause_edit_touch),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AetherCyan
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onSwapFighter,
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.72f)),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_swap_fighter_button")
-                    ) {
-                        Text("FIGHTER", style = MaterialTheme.typography.labelSmall, color = SolarGold, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onSwapStage,
-                        border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.72f)),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_swap_stage_button")
-                    ) {
-                        Text("ARENA", style = MaterialTheme.typography.labelSmall, color = EmeraldGuard, maxLines = 1)
-                    }
-                }
-                Button(
-                    onClick = onRestart,
-                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = Color.White),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_restart_button")
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("RESTART MATCH", style = MaterialTheme.typography.labelLarge)
-                }
-                Button(
-                    onClick = onExitToMenu,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonStrike.copy(alpha = 0.85f), contentColor = Color.White),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_exit_button")
-                ) {
-                    Text("EXIT TO MENU", style = MaterialTheme.typography.labelLarge)
-                }
-            }
         }
     }
 }

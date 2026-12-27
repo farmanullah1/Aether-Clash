@@ -75,7 +75,7 @@ fun OnboardingTutorialModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.88f))
+            .background(ObsidianVoid.copy(alpha = 0.78f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
             .clickable(onClick = onDismiss)
@@ -83,8 +83,8 @@ fun OnboardingTutorialModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, AetherCyan.copy(alpha = 0.78f)),
+            color = ObsidianSurface.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, AetherCyan.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .widthIn(min = 320.dp, max = 520.dp)
@@ -159,8 +159,8 @@ fun OnboardingTutorialModal(
 
                 // Current lesson card
                 Surface(
-                    color = ObsidianElevated,
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.55f)),
+                    color = ObsidianElevated.copy(alpha = 0.86f),
+                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.35f)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -169,8 +169,8 @@ fun OnboardingTutorialModal(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = SolarGold.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.65f)),
+                            color = SolarGold.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
@@ -195,8 +195,8 @@ fun OnboardingTutorialModal(
                             color = TextSecondary
                         )
                         Surface(
-                            color = ObsidianVoid.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, ObsidianOutline),
+                            color = ObsidianVoid.copy(alpha = 0.72f),
+                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -224,7 +224,7 @@ fun OnboardingTutorialModal(
                     OutlinedButton(
                         onClick = { if (currentIndex > 0) currentIndex-- },
                         enabled = currentIndex > 0,
-                        border = BorderStroke(1.dp, ObsidianOutline),
+                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.75f)),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -242,7 +242,7 @@ fun OnboardingTutorialModal(
                                     onComplete()
                                     onLaunchTraining()
                                 },
-                                border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.8f)),
+                                border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.6f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .height(48.dp)

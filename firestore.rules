@@ -66,27 +66,34 @@ service cloud.firestore {
              (!('updatedAtMillis' in c) || (c.updatedAtMillis is int && c.updatedAtMillis >= 0 && c.updatedAtMillis <= 4102444800000));
     }
 
-    function isValidUserProfile(data) {
-      return data.userId is string &&
-             data.userId == request.auth.uid &&
-             isSafeDisplayName(data.displayName) &&
-             data.arcadeBestScore is int && data.arcadeBestScore >= 0 && data.arcadeBestScore <= 10000000 &&
-             data.survivalBestStreak is int && data.survivalBestStreak >= 0 && data.survivalBestStreak <= 10000 &&
-             (!('survivalBestFighterId' in data) || (data.survivalBestFighterId is string && data.survivalBestFighterId.size() <= 40)) &&
-             (!('survivalPerFighterBest' in data) || (data.survivalPerFighterBest is map && data.survivalPerFighterBest.size() <= 32)) &&
-             (!('clearedComboTrials' in data) || (data.clearedComboTrials is list && data.clearedComboTrials.size() <= 100 && (data.clearedComboTrials.size() == 0 || data.clearedComboTrials[0] is string))) &&
-             (!('fighterRecords' in data) || (data.fighterRecords is map && data.fighterRecords.size() <= 32)) &&
-             data.dailyCurrentStreak is int && data.dailyCurrentStreak >= 0 && data.dailyCurrentStreak <= 5000 &&
-             data.dailyBestStreak is int && data.dailyBestStreak >= 0 && data.dailyBestStreak <= 5000 &&
-             (!('dailyLastCompletedDateKey' in data) || (data.dailyLastCompletedDateKey is string && data.dailyLastCompletedDateKey.size() <= 10)) &&
-             (!('tournamentCrowns' in data) || (data.tournamentCrowns is int && data.tournamentCrowns >= 0 && data.tournamentCrowns <= 10000)) &&
-             (!('unlockedMilestones' in data) || (data.unlockedMilestones is list && data.unlockedMilestones.size() <= 50 && (data.unlockedMilestones.size() == 0 || data.unlockedMilestones[0] is string))) &&
-             (!('fighterMasteryXp' in data) || (data.fighterMasteryXp is map && data.fighterMasteryXp.size() <= 32)) &&
-             (!('unlockedCodexEndings' in data) || (data.unlockedCodexEndings is list && data.unlockedCodexEndings.size() <= 32 && (data.unlockedCodexEndings.size() == 0 || data.unlockedCodexEndings[0] is string))) &&
-             (!('towerStars' in data) || (data.towerStars is map && data.towerStars.size() <= 20)) &&
-             (!('customization' in data) || isValidCustomization(data.customization)) &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+    function isValidUserProfileCore(d, userId) {
+      return d.userId == userId &&
+             d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 24 && !d.displayName.matches('.*@.*') &&
+             d.arcadeBestScore is int && d.arcadeBestScore >= 0 && d.arcadeBestScore <= 10000000 &&
+             d.survivalBestStreak is int && d.survivalBestStreak >= 0 && d.survivalBestStreak <= 10000 &&
+             d.dailyCurrentStreak is int && d.dailyCurrentStreak >= 0 && d.dailyCurrentStreak <= 5000 &&
+             d.dailyBestStreak is int && d.dailyBestStreak >= 0 && d.dailyBestStreak <= 5000 &&
+             d.createdAt is timestamp && d.createdAt <= request.time &&
+             d.updatedAt is timestamp && d.updatedAt <= request.time;
+    }
+
+    function isValidUserProfileOptional(d) {
+      return d.get('survivalBestFighterId', '') is string && d.get('survivalBestFighterId', '').size() <= 40 &&
+             d.get('survivalPerFighterBest', {}) is map && d.get('survivalPerFighterBest', {}).size() <= 32 &&
+             d.get('clearedComboTrials', []) is list && d.get('clearedComboTrials', []).size() <= 100 &&
+             d.get('fighterRecords', {}) is map && d.get('fighterRecords', {}).size() <= 32 &&
+             d.get('dailyLastCompletedDateKey', '') is string && d.get('dailyLastCompletedDateKey', '').size() <= 10 &&
+             d.get('tournamentCrowns', 0) is int && d.get('tournamentCrowns', 0) >= 0 && d.get('tournamentCrowns', 0) <= 10000 &&
+             d.get('unlockedMilestones', []) is list && d.get('unlockedMilestones', []).size() <= 50 &&
+             d.get('fighterMasteryXp', {}) is map && d.get('fighterMasteryXp', {}).size() <= 32 &&
+             d.get('unlockedCodexEndings', []) is list && d.get('unlockedCodexEndings', []).size() <= 32 &&
+             d.get('towerStars', {}) is map && d.get('towerStars', {}).size() <= 20 &&
+             d.get('towerBestTimes', {}) is map && d.get('towerBestTimes', {}).size() <= 20 &&
+             d.get('drillBestStreaks', {}) is map && d.get('drillBestStreaks', {}).size() <= 16 &&
+             d.get('favoriteStageIds', []) is list && d.get('favoriteStageIds', []).size() <= 32 &&
+             d.get('weeklyQuestStateRaw', '') is string && d.get('weeklyQuestStateRaw', '').size() <= 512 &&
+             d.get('tournamentChampionStreak', 0) is int && d.get('tournamentChampionStreak', 0) >= 0 && d.get('tournamentChampionStreak', 0) <= 10000 &&
+             d.get('tournamentBestChampionStreak', 0) is int && d.get('tournamentBestChampionStreak', 0) >= 0 && d.get('tournamentBestChampionStreak', 0) <= 10000;
     }
 
     function isValidBoardType(boardType) {
@@ -127,37 +134,47 @@ service cloud.firestore {
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
-                       incoming().keys().hasAll([
+                       request.resource.data.keys().hasAll([
                          'userId', 'displayName', 'arcadeBestScore',
                          'survivalBestStreak', 'dailyCurrentStreak', 'dailyBestStreak',
                          'createdAt', 'updatedAt'
                        ]) &&
-                       incoming().keys().hasOnly([
+                       request.resource.data.keys().hasOnly([
                          'userId', 'displayName', 'arcadeBestScore',
                          'survivalBestStreak', 'survivalBestFighterId',
                          'survivalPerFighterBest', 'clearedComboTrials',
                          'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
                          'dailyLastCompletedDateKey', 'tournamentCrowns',
                          'unlockedMilestones', 'fighterMasteryXp',
-                         'unlockedCodexEndings', 'towerStars', 'customization',
-                         'createdAt', 'updatedAt'
+                         'unlockedCodexEndings', 'towerStars', 'towerBestTimes',
+                         'drillBestStreaks', 'favoriteStageIds', 'weeklyQuestStateRaw',
+                         'tournamentChampionStreak', 'tournamentBestChampionStreak',
+                         'customization', 'createdAt', 'updatedAt'
                        ]) &&
-                       isValidUserProfile(incoming());
+                       isValidUserProfileCore(request.resource.data, userId) &&
+                       isValidUserProfileOptional(request.resource.data) &&
+                       (!('customization' in request.resource.data) || isValidCustomization(request.resource.data.customization));
 
       allow update: if isOwner(userId) &&
                        isValidId(userId) &&
-                       isValidUserProfile(incoming()) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                          'displayName', 'arcadeBestScore',
                          'survivalBestStreak', 'survivalBestFighterId',
                          'survivalPerFighterBest', 'clearedComboTrials',
                          'fighterRecords', 'dailyCurrentStreak', 'dailyBestStreak',
                          'dailyLastCompletedDateKey', 'tournamentCrowns',
                          'unlockedMilestones', 'fighterMasteryXp',
-                         'unlockedCodexEndings', 'towerStars', 'customization', 'updatedAt'
-                       ]);
+                         'unlockedCodexEndings', 'towerStars', 'towerBestTimes',
+                         'drillBestStreaks', 'favoriteStageIds', 'weeklyQuestStateRaw',
+                         'tournamentChampionStreak', 'tournamentBestChampionStreak',
+                         'customization', 'updatedAt'
+                       ]) &&
+                       isValidUserProfileCore(request.resource.data, userId) &&
+                       isValidUserProfileOptional(request.resource.data) &&
+                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['customization']) ||
+                        isValidCustomization(request.resource.data.customization));
 
       allow delete: if isOwner(userId) && isValidId(userId);
     }

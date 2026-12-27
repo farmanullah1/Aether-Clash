@@ -244,3 +244,35 @@ test("Profile customization accepts bounded valid fields and rejects shadow or o
     })
   );
 });
+
+test("Wave 14 profile PB and progression sync fields validate bounds", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ref = aliceDb.collection("users").doc(ALICE_UID);
+  await assertSucceeds(
+    ref.set(
+      validProfile(ALICE_UID, {
+        towerBestTimes: { "1": 34, "2": 58 },
+        drillBestStreaks: { DRILL_DEFENSE: 8, DRILL_PARRY: 5 },
+        favoriteStageIds: ["zen_temple", "astral_nexus"],
+        weeklyQuestStateRaw: "2026-W52|WIN_MATCHES:3|2026-W52_wins",
+        tournamentChampionStreak: 2,
+        tournamentBestChampionStreak: 4,
+      })
+    )
+  );
+  // Out-of-bounds tournament streak rejected
+  await assertFails(
+    ref.update({
+      tournamentChampionStreak: 99999,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Oversized weeklyQuestStateRaw rejected
+  await assertFails(
+    ref.update({
+      weeklyQuestStateRaw: "x".repeat(600),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+

@@ -95,8 +95,8 @@ fun ControlRemapSection(
 
         // Touch layout preset selector
         Surface(
-            color = ObsidianElevated,
-            border = BorderStroke(1.dp, ObsidianOutline),
+            color = ObsidianElevated.copy(alpha = 0.88f),
+            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.6f)),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -121,8 +121,11 @@ fun ControlRemapSection(
                             TouchLayoutPreset.WIDE_TABLET -> stringResource(R.string.settings_touch_preset_wide)
                         }
                         Surface(
-                            color = if (selected) AetherCyan.copy(alpha = 0.22f) else ObsidianSurface,
-                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) AetherCyan else ObsidianOutline),
+                            color = if (selected) AetherCyan.copy(alpha = 0.20f) else ObsidianSurface.copy(alpha = 0.84f),
+                            border = BorderStroke(
+                                if (selected) 0.75.dp else 0.5.dp,
+                                if (selected) AetherCyan.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                            ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -181,8 +184,8 @@ fun ControlRemapSection(
                         .testTag("settings_touch_inset_slider")
                 )
                 Surface(
-                    color = AetherCyan.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                    color = AetherCyan.copy(alpha = 0.12f),
+                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -213,8 +216,8 @@ fun ControlRemapSection(
                         if (isCustomTouchLayout) {
                             Spacer(modifier = Modifier.size(8.dp))
                             Surface(
-                                color = SolarGold.copy(alpha = 0.2f),
-                                border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.7f)),
+                                color = SolarGold.copy(alpha = 0.16f),
+                                border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.5f)),
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
@@ -243,8 +246,11 @@ fun ControlRemapSection(
                     BindingProfile.GAMEPAD -> stringResource(R.string.settings_controls_tab_pad)
                 }
                 Surface(
-                    color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) SolarGold else ObsidianOutline),
+                    color = if (selected) SolarGold.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.84f),
+                    border = BorderStroke(
+                        if (selected) 0.75.dp else 0.5.dp,
+                        if (selected) SolarGold.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                    ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -284,8 +290,8 @@ fun ControlRemapSection(
 
         statusFeedback?.let { feedback ->
             Surface(
-                color = EmeraldGuard.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.6f)),
+                color = EmeraldGuard.copy(alpha = 0.12f),
+                border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -310,8 +316,8 @@ fun ControlRemapSection(
                 val keyLabel = formatKeyCodeLabel(code)
                 val rowCd = stringResource(R.string.settings_controls_row_cd, actionLabel, keyLabel)
                 Surface(
-                    color = ObsidianElevated,
-                    border = BorderStroke(1.dp, if (isOverridden) AetherCyan.copy(alpha = 0.65f) else ObsidianOutline),
+                    color = ObsidianElevated.copy(alpha = 0.86f),
+                    border = BorderStroke(0.5.dp, if (isOverridden) AetherCyan.copy(alpha = 0.52f) else ObsidianOutline.copy(alpha = 0.52f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -337,8 +343,8 @@ fun ControlRemapSection(
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
-                            color = if (isOverridden) AetherCyan.copy(alpha = 0.18f) else ObsidianSurface,
-                            border = BorderStroke(1.dp, if (isOverridden) AetherCyan else ObsidianOutline),
+                            color = if (isOverridden) AetherCyan.copy(alpha = 0.16f) else ObsidianSurface.copy(alpha = 0.86f),
+                            border = BorderStroke(0.5.dp, if (isOverridden) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
@@ -356,10 +362,14 @@ fun ControlRemapSection(
             }
         }
 
+        val customBindingCount = remember(bindings, activeProfile) {
+            com.example.model.countOverriddenBindings(bindings, activeProfile)
+        }
         val resetDoneMsg = stringResource(R.string.settings_controls_reset_done, activeProfile.label)
+        val hasOverrides = customBindingCount > 0
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, ObsidianOutline),
+            color = ObsidianSurface.copy(alpha = 0.86f),
+            border = BorderStroke(0.5.dp, if (hasOverrides) SolarGold.copy(alpha = 0.52f) else ObsidianOutline.copy(alpha = 0.55f)),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -367,7 +377,7 @@ fun ControlRemapSection(
                 .minimumInteractiveComponentSize()
                 .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(8.dp))
                 .testTag("settings_bind_reset_button")
-                .clickable {
+                .clickable(enabled = hasOverrides) {
                     onResetProfile(activeProfile)
                     statusFeedback = resetDoneMsg
                 }
@@ -380,13 +390,17 @@ fun ControlRemapSection(
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = null,
-                    tint = SolarGold,
+                    tint = if (hasOverrides) SolarGold else TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = stringResource(R.string.settings_controls_reset_profile, activeProfile.label),
+                    text = if (hasOverrides) {
+                        "${stringResource(R.string.settings_controls_reset_profile, activeProfile.label)} ($customBindingCount)"
+                    } else {
+                        "${activeProfile.label} — Default Layout"
+                    },
                     style = MaterialTheme.typography.labelLarge,
-                    color = SolarGold
+                    color = if (hasOverrides) SolarGold else TextSecondary
                 )
             }
         }
@@ -454,8 +468,8 @@ fun ControlRemapSection(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Surface(
-                        color = ObsidianElevated,
-                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                        color = ObsidianElevated.copy(alpha = 0.88f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.52f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -23,8 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -158,6 +160,27 @@ fun CustomizeFightersTab(
                     onClick = { onUpdate { it.copy(stageMood = mood) } }
                 )
             }
+        }
+
+        val isDefaultLook = com.example.model.isDefaultFighterLook(customization, previewFighter.id)
+        OutlinedButton(
+            onClick = {
+                onUpdate {
+                    com.example.model.resetFighterLook(it, previewFighter.id, System.currentTimeMillis())
+                }
+            },
+            enabled = !isDefaultLook,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("customize_reset_look_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Reset ${previewFighter.name} Look")
         }
     }
 }

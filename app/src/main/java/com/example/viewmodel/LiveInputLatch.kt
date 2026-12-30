@@ -21,6 +21,8 @@ class LiveInputLatch {
     @Volatile private var pendingGrab: Boolean = false
     @Volatile private var pendingBurst: Boolean = false
     @Volatile private var pendingUltimate: Boolean = false
+    @Volatile private var pendingDriveCancel: Boolean = false
+    @Volatile private var pendingAssist: Boolean = false
 
     fun currentUpHeld(): Boolean = upHeld
 
@@ -48,6 +50,8 @@ class LiveInputLatch {
     fun triggerGrab() { pendingGrab = true }
     fun triggerBurst() { pendingBurst = true }
     fun triggerUltimate() { pendingUltimate = true }
+    fun triggerDriveCancel() { pendingDriveCancel = true }
+    fun triggerAssist() { pendingAssist = true }
 
     fun reset() {
         moveX = 0f
@@ -64,6 +68,8 @@ class LiveInputLatch {
         pendingGrab = false
         pendingBurst = false
         pendingUltimate = false
+        pendingDriveCancel = false
+        pendingAssist = false
     }
 
     fun consume(): PlayerInputState {
@@ -81,7 +87,9 @@ class LiveInputLatch {
             exSpecialPressed = pendingExSpecial,
             grabPressed = pendingGrab,
             burstPressed = pendingBurst,
-            ultimatePressed = pendingUltimate
+            ultimatePressed = pendingUltimate,
+            driveCancelPressed = pendingDriveCancel,
+            assistPressed = pendingAssist
         )
         pendingJump = false
         pendingDodge = false
@@ -93,6 +101,8 @@ class LiveInputLatch {
         pendingGrab = false
         pendingBurst = false
         pendingUltimate = false
+        pendingDriveCancel = false
+        pendingAssist = false
         return state
     }
 }

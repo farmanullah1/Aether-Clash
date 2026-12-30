@@ -71,4 +71,73 @@ object FighterDialogueCatalog {
     )
 
     fun forFighter(fighterId: String): FighterDialogue = byFighterId[fighterId] ?: defaultDialogue
+
+    fun rivalryFor(p1Id: String, p2Id: String): RivalryExchange {
+        if (p1Id == p2Id) {
+            val f = forFighter(p1Id)
+            return RivalryExchange(
+                rivalryTitle = "MIRROR ECHO",
+                p1Line = f.introLine,
+                p2Line = "An imitation? Let's prove which frame is real."
+            )
+        }
+        val key = listOf(p1Id, p2Id).sorted().joinToString("_")
+        val curated = rivalriesByKey[key]
+        if (curated != null) {
+            return if (p1Id < p2Id) curated else curated.copy(
+                p1Line = curated.p2Line,
+                p2Line = curated.p1Line
+            )
+        }
+        return RivalryExchange(
+            rivalryTitle = "CLASH PROTOCOL",
+            p1Line = forFighter(p1Id).introLine,
+            p2Line = forFighter(p2Id).introLine
+        )
+    }
+
+    private val rivalriesByKey: Map<String, RivalryExchange> = mapOf(
+        "seraph_titan" to RivalryExchange(
+            rivalryTitle = "EDGE VS SIEGE",
+            p1Line = "Your chassis is heavy, Titan. Let's test your turn speed.",
+            p2Line = "Speed shatters on armor. Brace for hydraulic impact."
+        ),
+        "kaelen_sable" to RivalryExchange(
+            rivalryTitle = "STORM VS SHADOW",
+            p1Line = "Lightning lights every dark corner, Sable.",
+            p2Line = "You only strike where you can see, Kaelen."
+        ),
+        "drax_gor" to RivalryExchange(
+            rivalryTitle = "TITANS OF IRON",
+            p1Line = "Let's crack this stage straight down the center!",
+            p2Line = "First one to blink loses the ring!"
+        ),
+        "mira_rook" to RivalryExchange(
+            rivalryTitle = "RINGSIDE RIVALS",
+            p1Line = "Boxing distance ends the moment my clinch lands.",
+            p2Line = "Step close and meet a clean right hook, Mira."
+        ),
+        "lyn_nyx" to RivalryExchange(
+            rivalryTitle = "GALE VS FROST",
+            p1Line = "Winter slows the careless—I move faster than ice.",
+            p2Line = "Your spinning kicks only stir the blizzard."
+        ),
+        "kaelen_seraph" to RivalryExchange(
+            rivalryTitle = "VOLT CALIBRATION",
+            p1Line = "Let's see which blade conducts cleaner current.",
+            p2Line = "Outputs synced. No holding back."
+        ),
+        "nyx_sable" to RivalryExchange(
+            rivalryTitle = "SILENT PROTOCOL",
+            p1Line = "I read your shadow before you step.",
+            p2Line = "Then catch the echo after I vanish."
+        )
+    )
 }
+
+data class RivalryExchange(
+    val rivalryTitle: String,
+    val p1Line: String,
+    val p2Line: String
+)
+

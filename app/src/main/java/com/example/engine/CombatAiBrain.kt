@@ -35,7 +35,8 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
         p1: FighterState,
         p2: FighterState,
         projectiles: List<ProjectileState>,
-        rivalStyle: AiRivalStyle = AiRivalStyle.BALANCED
+        rivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
+        overrideProfile: AiFighterProfile? = null
     ): PlayerInputState {
         if (mode == GameMode.TRAINING) {
             return computeTrainingDummyInput(preset, frameTick, p1, p2)
@@ -62,14 +63,18 @@ class CombatAiBrain(private val rng: Random = Random.Default) {
         val zDist = abs(p1.z - p2.z)
         val towardP1 = sign(p1.x - p2.x)
         val r = rng.nextFloat()
-        val baseProfile = AiFighterProfile.forStyle(p2.fighter.specialStyle)
-        val styleModProfile = baseProfile.copy(
-            rushLightBias = (baseProfile.rushLightBias + rivalStyle.rushDelta).coerceIn(0.12f, 0.85f),
-            specialPokeBias = (baseProfile.specialPokeBias + rivalStyle.zoneDelta).coerceIn(0.08f, 0.88f),
-            grabBias = (baseProfile.grabBias + rivalStyle.grabDelta).coerceIn(0.06f, 0.82f),
-            antiAirBias = (baseProfile.antiAirBias + rivalStyle.antiAirDelta).coerceIn(0.05f, 0.65f),
-            blockPatienceDelta = (baseProfile.blockPatienceDelta + rivalStyle.blockDelta).coerceIn(-0.28f, 0.34f)
-        )
+        val baseProfile = overrideProfile ?: AiFighterProfile.forStyle(p2.fighter.specialStyle)
+        val styleModProfile = if (overrideProfile != null) {
+            overrideProfile
+        } else {
+            baseProfile.copy(
+                rushLightBias = (baseProfile.rushLightBias + rivalStyle.rushDelta).coerceIn(0.12f, 0.85f),
+                specialPokeBias = (baseProfile.specialPokeBias + rivalStyle.zoneDelta).coerceIn(0.08f, 0.88f),
+                grabBias = (baseProfile.grabBias + rivalStyle.grabDelta).coerceIn(0.06f, 0.82f),
+                antiAirBias = (baseProfile.antiAirBias + rivalStyle.antiAirDelta).coerceIn(0.05f, 0.65f),
+                blockPatienceDelta = (baseProfile.blockPatienceDelta + rivalStyle.blockDelta).coerceIn(-0.28f, 0.34f)
+            )
+        }
         val profile = habitTracker.adaptProfile(styleModProfile, difficulty)
         val effectiveBlockChance = (difficulty.blockChance + profile.blockPatienceDelta).coerceIn(0.08f, 0.85f)
 

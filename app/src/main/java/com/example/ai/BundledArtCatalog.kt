@@ -31,6 +31,25 @@ object BundledArtCatalog {
     fun towerSpireBannerRes(): Int = R.drawable.img_banner_tower_spire_1798368804403
 
     @DrawableRes
+    fun replayArchiveBannerRes(): Int = R.drawable.img_banner_replay_archive_1798451451692
+
+    @DrawableRes
+    fun cloudNexusBannerRes(): Int = R.drawable.img_banner_cloud_nexus_1798451451824
+
+    @DrawableRes
+    fun customizeArmoryBannerRes(): Int = R.drawable.img_banner_customize_armory_1798451688546
+
+    @DrawableRes
+    fun ghostLabBannerRes(): Int = R.drawable.img_banner_ghost_lab_1798558015655
+
+    @DrawableRes
+    fun stageDestructionBannerRes(): Int = R.drawable.img_banner_stage_destruction_1798633758902
+
+    @DrawableRes
+    fun apexDynamicsBannerRes(): Int = R.drawable.img_banner_apex_dynamics_1798634555962
+    fun sovereignImpactBannerRes(): Int = R.drawable.img_banner_sovereign_impact_1798635612061
+
+    @DrawableRes
     fun fighterPortraitRes(fighterId: String): Int? = when (fighterId) {
         FEATURED_P1_ID -> R.drawable.img_portrait_seraph_1797428216657
         FEATURED_P2_ID -> R.drawable.img_portrait_titan_1797428219631

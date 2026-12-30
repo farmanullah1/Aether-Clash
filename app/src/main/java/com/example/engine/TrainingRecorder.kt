@@ -17,8 +17,24 @@ class TrainingRecorder(
 ) {
 
     private val slots: Array<ArrayList<PlayerInputState>> = Array(slotCount) { ArrayList(maxFrames) }
+    private val slotLabels: Array<String> = Array(slotCount) { "Slot ${it + 1}" }
     private var playhead = 0
     private var playbackSlot = 0
+    private var loopGapRemaining = 0
+
+    var loopGapFrames: Int = 0
+        set(value) {
+            field = value.coerceIn(0, 90)
+        }
+
+    fun slotLabel(index: Int): String = slotLabels[index.coerceIn(0, slotCount - 1)]
+
+    fun setSlotLabel(index: Int, label: String) {
+        val clean = label.trim().take(16)
+        if (clean.isNotEmpty()) {
+            slotLabels[index.coerceIn(0, slotCount - 1)] = clean
+        }
+    }
 
     var activeSlot: Int = 0
         private set
@@ -173,10 +189,15 @@ class TrainingRecorder(
         if (current.isEmpty()) {
             return PlayerInputState()
         }
+        if (loopGapRemaining > 0) {
+            loopGapRemaining--
+            return PlayerInputState()
+        }
         val stored = current[playhead % current.size]
         playhead++
         if (playhead >= current.size) {
             playhead = 0
+            loopGapRemaining = loopGapFrames
             if (isRandomPlayback) {
                 val filled = populatedSlotIndices()
                 if (filled.isNotEmpty()) {

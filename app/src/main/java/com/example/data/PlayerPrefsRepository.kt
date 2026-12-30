@@ -101,6 +101,16 @@ class PlayerPrefsRepository(private val context: Context) {
         val REPLAY_BOOKMARKS = stringPreferencesKey("replay_bookmarks")
         val WEEKLY_QUEST_STATE = stringPreferencesKey("weekly_quest_state")
         val FAVORITE_STAGES = stringPreferencesKey("favorite_stages")
+        val AUTO_COMBO_ENABLED = booleanPreferencesKey("auto_combo_enabled")
+        val PREFERRED_STRIKER_ID = stringPreferencesKey("preferred_striker_id")
+        val GHOST_RIVAL_RECORDS = stringPreferencesKey("ghost_rival_records")
+        val IMPORTED_GHOST_CODES = stringPreferencesKey("imported_ghost_codes")
+        val GHOST_LEAGUE_STATE = stringPreferencesKey("ghost_league_state")
+        val ACTIVE_RUN_PERKS = stringPreferencesKey("active_run_perks")
+        val ALT_PALETTES = stringPreferencesKey("alt_palettes")
+        val DAILY_BOUNTY_STATE = stringPreferencesKey("daily_bounty_state")
+        val UNLOCKED_EPILOGUES = stringSetPreferencesKey("unlocked_epilogues")
+        val RECORDER_LOOP_GAP_FRAMES = intPreferencesKey("recorder_loop_gap_frames")
 
         val CUSTOM_TOUCH_LAYOUT = stringPreferencesKey("custom_touch_layout")
         val TOUCH_SNAP_GRID = booleanPreferencesKey("touch_snap_grid")
@@ -167,9 +177,44 @@ class PlayerPrefsRepository(private val context: Context) {
             customTouchLayout = CustomTouchLayout.parse(
                 raw = prefs[Keys.CUSTOM_TOUCH_LAYOUT],
                 snapToGrid = prefs[Keys.TOUCH_SNAP_GRID] ?: true
-            )
+            ),
+            autoComboEnabled = prefs[Keys.AUTO_COMBO_ENABLED] ?: false,
+            preferredStrikerId = prefs[Keys.PREFERRED_STRIKER_ID] ?: ""
         )
     }.distinctUntilChanged()
+
+    val ghostRivalRecordsFlow: Flow<Map<String, com.example.model.GhostRivalRecord>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.GhostRivalRecord.decodeMap(prefs[Keys.GHOST_RIVAL_RECORDS])
+    }.distinctUntilChanged()
+
+    val importedGhostDnaFlow: Flow<List<com.example.model.ShadowGhostDna>> = context.aetherDataStore.data.map { prefs ->
+        com.example.model.GhostDnaCodec.decodeList(prefs[Keys.IMPORTED_GHOST_CODES])
+    }.distinctUntilChanged()
+
+    suspend fun saveGhostRivalOutcome(replayId: String, ghostWon: Boolean) {
+        context.aetherDataStore.edit { prefs ->
+            val current = com.example.model.GhostRivalRecord.decodeMap(prefs[Keys.GHOST_RIVAL_RECORDS]).toMutableMap()
+            val prev = current[replayId] ?: com.example.model.GhostRivalRecord(replayId)
+            current[replayId] = if (ghostWon) {
+                prev.copy(ghostWins = prev.ghostWins + 1)
+            } else {
+                prev.copy(ghostLosses = prev.ghostLosses + 1)
+            }
+            prefs[Keys.GHOST_RIVAL_RECORDS] = com.example.model.GhostRivalRecord.encodeMap(current)
+        }
+    }
+
+    suspend fun saveImportedGhostCode(dna: com.example.model.ShadowGhostDna) {
+        context.aetherDataStore.edit { prefs ->
+            val existing = com.example.model.GhostDnaCodec.decodeList(prefs[Keys.IMPORTED_GHOST_CODES]).toMutableList()
+            existing.removeAll { it.replayId == dna.replayId }
+            existing.add(0, dna)
+            val capped = existing.take(16)
+            prefs[Keys.IMPORTED_GHOST_CODES] = com.example.model.GhostDnaCodec.encodeList(
+                capped.map { com.example.model.GhostDnaCodec.encode(it) }
+            )
+        }
+    }
 
     val fighterRecordsFlow: Flow<Map<String, FighterRecord>> = context.aetherDataStore.data.map { prefs ->
         FighterCatalog.fighters.associate { f ->
@@ -375,6 +420,8 @@ class PlayerPrefsRepository(private val context: Context) {
             prefs[Keys.GAMEPAD_BINDINGS] = ControlBindings.serializeOverrides(settings.controlBindings.gamepadOverrides)
             prefs[Keys.CUSTOM_TOUCH_LAYOUT] = CustomTouchLayout.serialize(settings.customTouchLayout)
             prefs[Keys.TOUCH_SNAP_GRID] = settings.customTouchLayout.snapToGrid
+            prefs[Keys.AUTO_COMBO_ENABLED] = settings.autoComboEnabled
+            prefs[Keys.PREFERRED_STRIKER_ID] = settings.preferredStrikerId
         }
     }
 
@@ -820,7 +867,77 @@ class PlayerPrefsRepository(private val context: Context) {
         }
     }
 
+    val ghostLeagueStateFlow: Flow<com.example.model.GhostLeagueState> = context.aetherDataStore.data
+        .map { prefs -> com.example.model.GhostLeagueState.decode(prefs[Keys.GHOST_LEAGUE_STATE]) }
+        .distinctUntilChanged()
+
+    suspend fun saveGhostLeagueState(state: com.example.model.GhostLeagueState) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.GHOST_LEAGUE_STATE] = state.encode()
+        }
+    }
+
+    val activeRunPerksFlow: Flow<List<String>> = context.aetherDataStore.data
+        .map { prefs ->
+            prefs[Keys.ACTIVE_RUN_PERKS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+        }
+        .distinctUntilChanged()
+
+    suspend fun saveActiveRunPerks(perkIds: List<String>) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_RUN_PERKS] = perkIds.distinct().joinToString(",")
+        }
+    }
+
+    val altPalettesFlow: Flow<Map<String, String>> = context.aetherDataStore.data
+        .map { prefs -> com.example.model.AltPaletteCatalog.decodeMap(prefs[Keys.ALT_PALETTES]) }
+        .distinctUntilChanged()
+
+    suspend fun saveAltPalette(fighterId: String, paletteId: String) {
+        context.aetherDataStore.edit { prefs ->
+            val current = com.example.model.AltPaletteCatalog.decodeMap(prefs[Keys.ALT_PALETTES]).toMutableMap()
+            current[fighterId] = paletteId
+            prefs[Keys.ALT_PALETTES] = com.example.model.AltPaletteCatalog.encodeMap(current)
+        }
+    }
+
+    val dailyBountyStateFlow: Flow<com.example.model.DailyBountyProgressState> = context.aetherDataStore.data
+        .map { prefs -> com.example.model.DailyBountyProgressState.decode(prefs[Keys.DAILY_BOUNTY_STATE]) }
+        .distinctUntilChanged()
+
+    suspend fun saveDailyBountyState(state: com.example.model.DailyBountyProgressState) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.DAILY_BOUNTY_STATE] = state.encode()
+        }
+    }
+
+    val unlockedEpiloguesFlow: Flow<Set<String>> = context.aetherDataStore.data
+        .map { prefs -> prefs[Keys.UNLOCKED_EPILOGUES].orEmpty() }
+        .distinctUntilChanged()
+
+    suspend fun unlockEpilogue(fighterId: String) {
+        context.aetherDataStore.edit { prefs ->
+            val current = prefs[Keys.UNLOCKED_EPILOGUES].orEmpty()
+            prefs[Keys.UNLOCKED_EPILOGUES] = current + fighterId
+        }
+    }
+
+    val recorderLoopGapFramesFlow: Flow<Int> = context.aetherDataStore.data
+        .map { prefs -> (prefs[Keys.RECORDER_LOOP_GAP_FRAMES] ?: 0).coerceIn(0, 90) }
+        .distinctUntilChanged()
+
+    suspend fun saveRecorderLoopGapFrames(frames: Int) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.RECORDER_LOOP_GAP_FRAMES] = frames.coerceIn(0, 90)
+        }
+    }
+
     companion object {
         fun headToHeadKey(p1Id: String, p2Id: String): String = "${p1Id}_vs_${p2Id}"
     }
 }
+

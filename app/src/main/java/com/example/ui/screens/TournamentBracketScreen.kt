@@ -582,6 +582,31 @@ private fun BracketMatchCard(
                 isEliminated = match.isComplete && match.winnerId != b.id,
                 customPortraits = customPortraits
             )
+            if (isActive) {
+                val player = if (a.id == playerFighterId) a else b
+                val opp = if (a.id == playerFighterId) b else a
+                val hpDiff = player.maxHealth.toInt() - opp.maxHealth.toInt()
+                val pwrDiff = player.statPower - opp.statPower
+                val spdDiff = player.statSpeed - opp.statSpeed
+                val fmt = { v: Int -> if (v >= 0) "+$v" else "$v" }
+                Surface(
+                    color = ObsidianVoid.copy(alpha = 0.62f),
+                    border = BorderStroke(0.5.dp, borderColor.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tournament_active_tale_of_tape")
+                ) {
+                    Text(
+                        text = "TAPE: HP ${fmt(hpDiff)} • PWR ${fmt(pwrDiff)} • SPD ${fmt(spdDiff)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = borderColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
     }
 }

@@ -57,12 +57,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.engine.MatchReplayMetadata
 import com.example.model.FighterCatalog
 import com.example.model.GameMode
@@ -100,6 +106,7 @@ fun ReplayTheaterScreen(
     onToggleFavorite: (String) -> Unit = {},
     replayBookmarks: Map<String, List<Int>> = emptyMap(),
     onClearNonFavorites: () -> Unit = {},
+    onFightGhost: (MatchReplayMetadata) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -172,16 +179,38 @@ fun ReplayTheaterScreen(
     var selectedId by remember(filteredReplays) { mutableStateOf(filteredReplays.firstOrNull()?.id) }
     val selected = filteredReplays.firstOrNull { it.id == selectedId } ?: filteredReplays.firstOrNull()
 
+    val archiveBannerRes = remember { BundledArtCatalog.replayArchiveBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(id = archiveBannerRes) else null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("replay_theater_screen")
     ) {
+        AsyncImage(
+            model = archiveBannerRes,
+            contentDescription = "Replay archive hall atmosphere",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
+                        0.32f to ObsidianVoid.copy(alpha = 0.85f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = AetherDimens.ScreenHorizontalPadding, vertical = AetherDimens.ScreenVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(AetherDimens.Space10)
         ) {
@@ -534,6 +563,7 @@ fun ReplayTheaterScreen(
                                     metadata = selected,
                                     bookmarkCount = replayBookmarks[selected.id]?.size ?: 0,
                                     onWatch = { onWatchReplay(selected.id) },
+                                    onFightGhost = { onFightGhost(selected) },
                                     onShare = { shareHighlight(selected) },
                                     onToggleFavorite = { onToggleFavorite(selected.id) },
                                     onDelete = { onDeleteReplay(selected.id) },
@@ -669,6 +699,7 @@ private fun ReplayDetailPane(
     metadata: MatchReplayMetadata,
     bookmarkCount: Int = 0,
     onWatch: () -> Unit,
+    onFightGhost: () -> Unit = {},
     onShare: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
@@ -680,7 +711,7 @@ private fun ReplayDetailPane(
 
     Surface(
         color = ObsidianSurface,
-        border = BorderStroke(AetherDimens.StrokeThin, if (metadata.isFavorite) SolarGold else AetherCyan.copy(alpha = 0.55f)),
+        border = BorderStroke(0.75.dp, if (metadata.isFavorite) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.45f)),
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
@@ -698,6 +729,35 @@ private fun ReplayDetailPane(
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
+            Surface(
+                color = ObsidianElevated.copy(alpha = 0.72f),
+                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("replay_matchup_snapshot")
+            ) {
+                val secs = (metadata.totalFrames / 60).coerceAtLeast(1)
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "${p1.style}  •  PWR ${p1.statPower} / SPD ${p1.statSpeed}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = AetherCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "VS ${p2.style}  •  PWR ${p2.statPower} / SPD ${p2.statSpeed}  •  ${secs}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Text(
                 text = "SCORE ${metadata.p1RoundsWon} - ${metadata.p2RoundsWon} • GRADE ${metadata.grade}",
                 style = MaterialTheme.typography.titleMedium,
@@ -726,6 +786,20 @@ private fun ReplayDetailPane(
                         text = stringResource(R.string.replay_watch_cta),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onFightGhost,
+                    border = BorderStroke(1.dp, com.example.ui.theme.VioletPlasma.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                        .testTag("replay_fight_ghost_button")
+                ) {
+                    Text(
+                        text = "GHOST",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = com.example.ui.theme.VioletPlasma,
+                        maxLines = 1
                     )
                 }
                 IconButton(

@@ -5,12 +5,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,15 +44,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.model.BindableAction
 import com.example.model.BindingProfile
 import com.example.model.Difficulty
@@ -87,6 +100,7 @@ fun SettingsScreen(
     onAnnouncerToggle: (Boolean) -> Unit,
     onHapticsToggle: (Boolean) -> Unit = {},
     onDedicatedDodgeToggle: (Boolean) -> Unit = {},
+    onAutoComboToggle: (Boolean) -> Unit = {},
     onStageHazardsToggle: (Boolean) -> Unit = {},
     onTrainingHitboxesToggle: (Boolean) -> Unit = {},
     onMenuBackdropToggle: (Boolean) -> Unit = {},
@@ -109,14 +123,43 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
     var showResetProgressDialog by remember { mutableStateOf(false) }
     var progressCleared by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var controlsOffsetY by remember { mutableStateOf(0f) }
+    var hubsOffsetY by remember { mutableStateOf(0f) }
+    val settingsBgRes = remember { BundledArtCatalog.cloudNexusBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(id = settingsBgRes) else null
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid)
+    ) {
+        AsyncImage(
+            model = settingsBgRes,
+            contentDescription = "Settings sanctuary atmosphere",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ObsidianVoid.copy(alpha = 0.78f),
+                        0.28f to ObsidianVoid.copy(alpha = 0.90f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.97f)
+                    )
+                )
+        )
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.94f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp, vertical = 14.dp)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -174,7 +217,43 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Compact quick-jump bar for effortless single-tap navigation inside Settings
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_quick_jump_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple("GAMEPLAY", AetherCyan) { scope.launch { scrollState.animateScrollTo(0) } },
+                Triple("CONTROLS", SolarGold) { scope.launch { scrollState.animateScrollTo(controlsOffsetY.toInt().coerceAtLeast(0)) } },
+                Triple("HUBS", VioletPlasma) { scope.launch { scrollState.animateScrollTo(hubsOffsetY.toInt().coerceAtLeast(0)) } }
+            ).forEach { (label, accent, onJump) ->
+                Surface(
+                    color = ObsidianSurface.copy(alpha = 0.78f),
+                    border = BorderStroke(0.5.dp, accent.copy(alpha = 0.48f)),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_jump_${label.lowercase()}")
+                        .clickable { onJump() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = accent,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val stackPanes = shouldStackPanes(maxWidth.value)
@@ -194,8 +273,8 @@ fun SettingsScreen(
                         Difficulty.entries.forEach { d ->
                             val selected = settings.difficulty == d
                             Surface(
-                                color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianOutline),
+                                color = if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianElevated.copy(alpha = 0.80f),
+                                border = BorderStroke(if (selected) 0.75.dp else 0.5.dp, if (selected) SolarGold else ObsidianOutline.copy(alpha = 0.52f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -224,8 +303,8 @@ fun SettingsScreen(
                         GraphicsQuality.entries.forEach { q ->
                             val selected = settings.graphicsQuality == q
                             Surface(
-                                color = if (selected) AetherCyan.copy(alpha = 0.2f) else ObsidianElevated,
-                                border = BorderStroke(1.dp, if (selected) AetherCyan else ObsidianOutline),
+                                color = if (selected) AetherCyan.copy(alpha = 0.2f) else ObsidianElevated.copy(alpha = 0.80f),
+                                border = BorderStroke(if (selected) 0.75.dp else 0.5.dp, if (selected) AetherCyan else ObsidianOutline.copy(alpha = 0.52f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -260,8 +339,8 @@ fun SettingsScreen(
                         VisualStyle.entries.forEach { style ->
                             val selected = settings.visualStyle == style
                             Surface(
-                                color = if (selected) VioletPlasma.copy(alpha = 0.24f) else ObsidianElevated,
-                                border = BorderStroke(1.dp, if (selected) VioletPlasma else ObsidianOutline),
+                                color = if (selected) VioletPlasma.copy(alpha = 0.24f) else ObsidianElevated.copy(alpha = 0.80f),
+                                border = BorderStroke(if (selected) 0.75.dp else 0.5.dp, if (selected) VioletPlasma else ObsidianOutline.copy(alpha = 0.52f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -380,6 +459,14 @@ fun SettingsScreen(
                         onCheckedChange = onDedicatedDodgeToggle
                     )
 
+                    SettingsToggleRow(
+                        title = "One-Button Auto-Combo",
+                        subtitle = "Tap Light repeatedly to chain L → L → H → Special",
+                        checked = settings.autoComboEnabled,
+                        tag = "settings_auto_combo_switch",
+                        onCheckedChange = onAutoComboToggle
+                    )
+
                     Text("HUD Scale (${(settings.hudScale * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
                     Slider(
                         value = settings.hudScale,
@@ -475,10 +562,12 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         Surface(
-            color = ObsidianSurface,
+            color = ObsidianSurface.copy(alpha = 0.90f),
             border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { controlsOffsetY = it.positionInParent().y }
         ) {
             ControlRemapSection(
                 bindings = settings.controlBindings,
@@ -498,10 +587,12 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         Surface(
-            color = ObsidianSurface,
+            color = ObsidianSurface.copy(alpha = 0.90f),
             border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { hubsOffsetY = it.positionInParent().y }
         ) {
             Row(
                 modifier = Modifier
@@ -600,6 +691,7 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
+    }
     }
 
     if (showResetProgressDialog) {

@@ -94,6 +94,7 @@ import com.example.ui.theme.VioletPlasma
 private enum class CareerTab(val label: String) {
     ANALYTICS("ANALYTICS"),
     MATCHUPS("MATCHUPS"),
+    GHOSTS("GHOST LAB"),
     CODEX("CODEX"),
     MILESTONES("TROPHIES"),
     QUESTS("QUESTS")
@@ -119,6 +120,15 @@ fun CareerHubScreen(
     tournamentChampionStreak: Int = 0,
     tournamentBestChampionStreak: Int = 0,
     onOpenCustomize: () -> Unit = {},
+    onOpenCloud: () -> Unit = {},
+    ghostDnaList: List<com.example.model.ShadowGhostDna> = emptyList(),
+    ghostRivalRecords: Map<String, com.example.model.GhostRivalRecord> = emptyMap(),
+    ghostLeagueState: com.example.model.GhostLeagueState = com.example.model.GhostLeagueState(),
+    dailyBountyState: com.example.model.DailyBountyProgressState = com.example.model.DailyBountyProgressState(),
+    onClaimDailyBounty: (String) -> Unit = {},
+    onClaimSeasonTier: (Int) -> Unit = {},
+    onImportGhostCode: (String) -> com.example.model.ShadowGhostDna? = { null },
+    onChallengeGhost: (com.example.model.ShadowGhostDna) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -140,7 +150,13 @@ fun CareerHubScreen(
     val snapWinPct = if (snapWins + snapLosses > 0) (snapWins * 100f / (snapWins + snapLosses)).toInt() else 0
     val snapMastery = remember(fighterMasteryXp) { MasteryRewardCatalog.totalMasterySummary(fighterMasteryXp) }
     val snapStars = remember(towerStars) { ChallengeTowerCatalog.totalStars(towerStars) }
-    val bannerRes = remember { BundledArtCatalog.towerSpireBannerRes() }
+    val bannerRes = remember(activeTab) {
+        if (activeTab == CareerTab.GHOSTS) {
+            BundledArtCatalog.ghostLabBannerRes()
+        } else {
+            BundledArtCatalog.towerSpireBannerRes()
+        }
+    }
     val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
 
     Box(
@@ -234,6 +250,28 @@ fun CareerHubScreen(
                                 fontWeight = FontWeight.ExtraBold
                             ),
                             color = if (weeklyClaimableCount > 0) SolarGold else AetherCyan,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    color = ObsidianElevated.copy(alpha = 0.72f),
+                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.42f)),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("career_open_cloud_pill")
+                        .clickable(onClick = onOpenCloud)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "CLOUD →",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = SolarGold,
                             maxLines = 1
                         )
                     }
@@ -348,6 +386,17 @@ fun CareerHubScreen(
                     CareerTab.MATCHUPS -> MatchupMatrixTabContent(
                         headToHeadRecords = headToHeadRecords,
                         customPortraits = customPortraits
+                    )
+                    CareerTab.GHOSTS -> GhostLabTabContent(
+                        ghosts = ghostDnaList,
+                        rivalRecords = ghostRivalRecords,
+                        leagueState = ghostLeagueState,
+                        dailyBountyState = dailyBountyState,
+                        onClaimDailyBounty = onClaimDailyBounty,
+                        onClaimSeasonTier = onClaimSeasonTier,
+                        customPortraits = customPortraits,
+                        onImportGhostCode = onImportGhostCode,
+                        onChallengeGhost = onChallengeGhost
                     )
                     CareerTab.CODEX -> StoryCodexTabContent(
                         unlockedCodexEndings = unlockedCodexEndings,
@@ -1251,4 +1300,322 @@ private fun CareerSnapshotPill(
         }
     }
 }
+
+@Composable
+private fun GhostLabTabContent(
+    ghosts: List<com.example.model.ShadowGhostDna>,
+    rivalRecords: Map<String, com.example.model.GhostRivalRecord>,
+    leagueState: com.example.model.GhostLeagueState,
+    dailyBountyState: com.example.model.DailyBountyProgressState,
+    onClaimDailyBounty: (String) -> Unit,
+    onClaimSeasonTier: (Int) -> Unit,
+    customPortraits: Map<String, Bitmap>,
+    onImportGhostCode: (String) -> com.example.model.ShadowGhostDna?,
+    onChallengeGhost: (com.example.model.ShadowGhostDna) -> Unit
+) {
+    val context = LocalContext.current
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importCodeInput by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
+
+    if (showImportDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = ObsidianSurface,
+            title = {
+                Text(
+                    text = "IMPORT GHOST DNA",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = VioletPlasma
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Paste an offline AETHER-GHOST:... DNA code to duel a shared rival.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = importCodeInput,
+                        onValueChange = {
+                            importCodeInput = it
+                            importError = null
+                        },
+                        singleLine = false,
+                        maxLines = 3,
+                        placeholder = { Text("AETHER-GHOST:...", style = MaterialTheme.typography.bodySmall) },
+                        isError = importError != null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("career_ghost_import_input")
+                    )
+                    importError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrimsonStrike
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val decoded = onImportGhostCode(importCodeInput)
+                        if (decoded != null) {
+                            importCodeInput = ""
+                            importError = null
+                            showImportDialog = false
+                        } else {
+                            importError = "Invalid or corrupted AETHER-GHOST DNA code."
+                        }
+                    },
+                    modifier = Modifier.testTag("career_ghost_import_confirm")
+                ) {
+                    Text("IMPORT", color = AetherCyan, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        importError = null
+                        showImportDialog = false
+                    }
+                ) {
+                    Text("CANCEL", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        val todayUtcKey = remember {
+            com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis())
+        }
+        com.example.ui.components.DailyBountiesSeasonCard(
+            todayDateKey = todayUtcKey,
+            state = dailyBountyState,
+            onClaimBounty = onClaimDailyBounty,
+            onClaimSeasonTier = onClaimSeasonTier
+        )
+        com.example.ui.components.GhostLeagueHeaderCard(league = leagueState)
+        Surface(
+            color = VioletPlasma.copy(alpha = 0.14f),
+            border = BorderStroke(0.75.dp, VioletPlasma.copy(alpha = 0.65f)),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                .clickable {
+                    importError = null
+                    showImportDialog = true
+                }
+                .testTag("career_ghost_import_button")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "IMPORT GHOST DNA CODE",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = VioletPlasma
+                    )
+                    Text(
+                        text = "Paste a friend's AETHER-GHOST code to add their evolving rival",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "+ IMPORT",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = AetherCyan
+                )
+            }
+        }
+
+        if (ghosts.isEmpty()) {
+            Surface(
+                color = ObsidianSurface.copy(alpha = 0.80f),
+                border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.45f)),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("career_ghost_empty_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "NO SHADOW GHOSTS YET",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = VioletPlasma
+                    )
+                    Text(
+                        text = "Save a replay after any match or import a DNA code to duel an evolving Shadow Ghost rival.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            return
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("career_ghost_list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            items(ghosts, key = { it.replayId }) { dna ->
+                val fighter = remember(dna.fighterId) { FighterCatalog.byId(dna.fighterId) }
+                val record = rivalRecords[dna.replayId] ?: com.example.model.GhostRivalRecord(replayId = dna.replayId)
+                val tier = record.tier
+                val tierColor = when (tier) {
+                    com.example.model.GhostRivalTier.ECHO -> AetherCyan
+                    com.example.model.GhostRivalTier.VETERAN -> EmeraldGuard
+                    com.example.model.GhostRivalTier.APEX -> SolarGold
+                    com.example.model.GhostRivalTier.NEMESIS -> CrimsonStrike
+                }
+                Surface(
+                    color = ObsidianSurface.copy(alpha = 0.84f),
+                    border = BorderStroke(0.75.dp, tierColor.copy(alpha = 0.58f)),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("career_ghost_card_${dna.replayId}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FighterPortraitVisual(
+                            fighter = fighter,
+                            customPortraits = customPortraits,
+                            size = 54.dp,
+                            borderColor = tierColor
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Surface(
+                                    color = tierColor.copy(alpha = 0.18f),
+                                    border = BorderStroke(0.5.dp, tierColor.copy(alpha = 0.72f)),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "${tier.label} ${record.ghostWins}-${record.ghostLosses}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                                        color = tierColor,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Text(
+                                    text = dna.styleTag,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = VioletPlasma,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    color = SolarGold.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.6f)),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = dna.grade,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                        color = SolarGold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = dna.sourceLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = dna.summaryLine,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val code = com.example.model.GhostDnaCodec.encode(dna)
+                                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Aether Clash Shadow Ghost: ${dna.sourceLabel}")
+                                    putExtra(android.content.Intent.EXTRA_TEXT, code)
+                                }
+                                context.startActivity(android.content.Intent.createChooser(sendIntent, "Share Ghost DNA Code"))
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("career_share_ghost_${dna.replayId}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Share Shadow Ghost DNA code",
+                                tint = AetherCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Surface(
+                            color = VioletPlasma.copy(alpha = 0.22f),
+                            border = BorderStroke(0.75.dp, VioletPlasma.copy(alpha = 0.85f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
+                                .minimumInteractiveComponentSize()
+                                .testTag("career_fight_ghost_${dna.replayId}")
+                                .clickable { onChallengeGhost(dna) }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Text(
+                                    text = "FIGHT",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
 

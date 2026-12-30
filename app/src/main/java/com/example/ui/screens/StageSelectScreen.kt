@@ -114,16 +114,36 @@ fun StageSelectScreen(
         onDismissScouting()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
+        val activeStageBitmap = customStageArt[selectedStage.id]
+        val activeStageRes = remember(selectedStage.id) { BundledArtCatalog.stageBackdropRes(selectedStage.id) }
+        if (activeStageBitmap != null) {
+            Image(
+                bitmap = activeStageBitmap.asImageBitmap(),
+                contentDescription = "${selectedStage.name} backdrop preview",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (activeStageRes != null) {
+            val previewPainter = if (LocalInspectionMode.current) painterResource(id = activeStageRes) else null
+            AsyncImage(
+                model = activeStageRes,
+                contentDescription = "${selectedStage.name} backdrop preview",
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianVoid.copy(alpha = 0.88f),
-                            ObsidianVoid.copy(alpha = 0.72f),
-                            ObsidianVoid.copy(alpha = 0.92f)
+                            ObsidianVoid.copy(alpha = 0.80f),
+                            ObsidianVoid.copy(alpha = 0.68f),
+                            ObsidianVoid.copy(alpha = 0.90f)
                         )
                     )
                 )

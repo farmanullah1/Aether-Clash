@@ -148,11 +148,45 @@ fun ScoutingModalCard(
                             )
                         }
                         is ScoutingUiState.Success -> {
-                            Text(
-                                text = scoutingState.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
+                            val card = scoutingState.card
+                            if (card != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        ScoutBadgeTile("WIN CONDITION", card.winCondition, AetherCyan, Modifier.weight(1f))
+                                        ScoutBadgeTile("KEY PUNISH", card.keyPunish, CrimsonStrike, Modifier.weight(1f))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        ScoutBadgeTile("DANGER RANGE", card.dangerRange, Color(0xFFFACC15), Modifier.weight(1f))
+                                        ScoutBadgeTile("STRIKER PICK", card.recommendedStriker, Color(0xFF4ADE80), Modifier.weight(1f))
+                                    }
+                                    Surface(
+                                        color = ObsidianSurface,
+                                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.5f)),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text(
+                                                text = "OPENING TIP",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = AetherCyan
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = card.openingTip,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = scoutingState.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White
+                                )
+                            }
                         }
                         is ScoutingUiState.Error -> {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,6 +206,39 @@ fun ScoutingModalCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScoutBadgeTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -566,14 +566,120 @@ object FighterPoseSolver {
                 out.auraGlow = 2.4f
             }
             ActionType.VICTORY -> {
-                out.hipY = 0.98f
-                out.torsoTwist = 0f
-                out.torsoLean = -4f
+                val pulse = sin(timeSec * 3.2f)
                 out.headYaw = 0f
-                out.frontShoulderPitch = -148f
-                out.frontElbowPitch = -18f
-                out.backShoulderPitch = -28f
-                out.auraGlow = 0.9f + 0.3f * sin(timeSec * 5f)
+                out.torsoTwist = 0f
+                out.auraGlow = 0.95f + 0.35f * sin(timeSec * 5f)
+                when (state.fighter.silhouette) {
+                    FighterSilhouette.BARE_BOXER -> {
+                        // Champion double-fist raise with slight back lean
+                        out.hipY = 1.00f + pulse * 0.015f
+                        out.torsoLean = -8f
+                        out.frontShoulderPitch = -158f
+                        out.frontShoulderRoll = 22f
+                        out.frontElbowPitch = -32f
+                        out.backShoulderPitch = -154f
+                        out.backShoulderRoll = -22f
+                        out.backElbowPitch = -36f
+                    }
+                    FighterSilhouette.CYBER_NINJA -> {
+                        // Crossed-arm stoic crouch-rise silhouette
+                        out.hipY = 0.95f + pulse * 0.01f
+                        out.torsoTwist = 26f
+                        out.torsoLean = 6f
+                        out.headPitch = -8f
+                        out.headYaw = -22f
+                        out.frontShoulderPitch = -78f
+                        out.frontShoulderRoll = -34f
+                        out.frontElbowPitch = -112f
+                        out.backShoulderPitch = -72f
+                        out.backShoulderRoll = 30f
+                        out.backElbowPitch = -108f
+                    }
+                    FighterSilhouette.BLADE_ANDROID -> {
+                        // Elevated blade salute poised skyward
+                        out.hipY = 1.02f + pulse * 0.018f
+                        out.torsoTwist = -18f
+                        out.torsoLean = -6f
+                        out.frontShoulderPitch = -132f
+                        out.frontShoulderRoll = 28f
+                        out.frontElbowPitch = -22f
+                        out.backShoulderPitch = -34f
+                        out.backShoulderRoll = -32f
+                        out.backElbowPitch = -48f
+                        out.auraGlow = 1.35f + 0.35f * pulse
+                    }
+                    FighterSilhouette.ARMORED_WRESTLER, FighterSilhouette.MECH_BRAWLER -> {
+                        // Chest-beating power flex
+                        out.hipY = 0.96f
+                        out.torsoLean = -10f
+                        out.frontHipPitch = -16f
+                        out.backHipPitch = 16f
+                        out.frontShoulderPitch = -102f
+                        out.frontShoulderRoll = 48f
+                        out.frontElbowPitch = -92f
+                        out.backShoulderPitch = -102f
+                        out.backShoulderRoll = -48f
+                        out.backElbowPitch = -92f
+                    }
+                    FighterSilhouette.TAEKWONDO_DOBOK -> {
+                        // High crane salute stance
+                        out.hipY = 1.00f
+                        out.torsoTwist = 16f
+                        out.frontHipPitch = -58f
+                        out.frontKneePitch = 78f
+                        out.frontShoulderPitch = -126f
+                        out.frontElbowPitch = -46f
+                        out.backShoulderPitch = -48f
+                        out.backElbowPitch = -96f
+                    }
+                    FighterSilhouette.MUAY_THAI -> {
+                        // Traditional elevated knee-salute guard bow
+                        out.hipY = 0.97f
+                        out.torsoLean = 8f
+                        out.frontShoulderPitch = -92f
+                        out.frontShoulderRoll = -18f
+                        out.frontElbowPitch = -114f
+                        out.backShoulderPitch = -92f
+                        out.backShoulderRoll = 18f
+                        out.backElbowPitch = -114f
+                    }
+                    FighterSilhouette.TRIBAL_MMA -> {
+                        // Wide intimidating roar pose
+                        out.hipY = 0.94f
+                        out.torsoLean = -14f
+                        out.headPitch = -18f
+                        out.frontShoulderPitch = -64f
+                        out.frontShoulderRoll = 62f
+                        out.frontElbowPitch = -52f
+                        out.backShoulderPitch = -64f
+                        out.backShoulderRoll = -62f
+                        out.backElbowPitch = -52f
+                    }
+                    FighterSilhouette.WAR_MACHINE -> {
+                        // Heavy cannon triumph salute
+                        out.hipY = 0.99f
+                        out.torsoTwist = 22f
+                        out.torsoLean = -4f
+                        out.frontShoulderPitch = -106f
+                        out.frontElbowPitch = -14f
+                        out.backShoulderPitch = -24f
+                        out.backShoulderRoll = -26f
+                        out.backElbowPitch = -82f
+                        out.auraGlow = 1.4f + 0.3f * pulse
+                    }
+                    FighterSilhouette.KARATE_GI -> {
+                        // Disciplined martial kata salute
+                        out.hipY = 0.97f
+                        out.torsoTwist = 10f
+                        out.torsoLean = -3f
+                        out.frontShoulderPitch = -144f
+                        out.frontElbowPitch = -20f
+                        out.backShoulderPitch = -42f
+                        out.backShoulderRoll = -20f
+                        out.backElbowPitch = -94f
+                    }
+                }
             }
         }
 

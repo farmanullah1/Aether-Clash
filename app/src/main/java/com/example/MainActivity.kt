@@ -261,6 +261,7 @@ private fun AetherClashRoot(
     val telemetry by gameVm.lastTelemetry.collectAsStateWithLifecycle()
     val coachState by coachVm.uiState.collectAsStateWithLifecycle()
     val scoutingState by coachVm.scoutingState.collectAsStateWithLifecycle()
+    val highlightRecapState by coachVm.highlightRecapState.collectAsStateWithLifecycle()
     val turntablePreviewAction by gameVm.turntablePreviewAction.collectAsStateWithLifecycle()
     val turntablePreviewFrame by gameVm.turntablePreviewFrame.collectAsStateWithLifecycle()
     val artUiState by artVm.uiState.collectAsStateWithLifecycle()
@@ -274,6 +275,15 @@ private fun AetherClashRoot(
     val dailyChallenge by gameVm.dailyChallenge.collectAsStateWithLifecycle()
     val dailyProgress by gameVm.dailyProgress.collectAsStateWithLifecycle()
     val savedReplays by gameVm.savedReplays.collectAsStateWithLifecycle()
+    val ghostDnaList by gameVm.ghostDnaList.collectAsStateWithLifecycle()
+    val ghostRivalRecords by gameVm.ghostRivalRecords.collectAsStateWithLifecycle()
+    val ghostLeagueState by gameVm.ghostLeagueState.collectAsStateWithLifecycle()
+    val pendingPerkDraft by gameVm.pendingPerkDraft.collectAsStateWithLifecycle()
+    val altPalettes by gameVm.altPalettes.collectAsStateWithLifecycle()
+    val dailyBountyState by gameVm.dailyBountyState.collectAsStateWithLifecycle()
+    val photoModeState by gameVm.photoModeState.collectAsStateWithLifecycle()
+    val activeEpilogue by gameVm.activeEpilogue.collectAsStateWithLifecycle()
+    val previousMatchTelemetry by gameVm.previousMatchTelemetry.collectAsStateWithLifecycle()
     val lastMatchReplaySaved by gameVm.lastMatchReplaySaved.collectAsStateWithLifecycle()
     val showTouchEditor by gameVm.showTouchEditor.collectAsStateWithLifecycle()
     val customization by gameVm.customization.collectAsStateWithLifecycle()
@@ -513,6 +523,8 @@ private fun AetherClashRoot(
                 sceneMode = activeSceneMode,
                 settings = settings,
                 customization = customization,
+                altPalettes = altPalettes,
+                photoModeState = photoModeState,
                 onProjectedText = { projected ->
                     val now = System.currentTimeMillis()
                     floatingClockMs = now
@@ -644,6 +656,41 @@ private fun AetherClashRoot(
                                 gameVm.startMatch()
                             }
                         },
+                        hasSavedGhost = savedReplays.isNotEmpty() || ghostDnaList.isNotEmpty(),
+                        onChallengeLatestGhost = {
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            gameVm.launchLatestShadowGhost()
+                        },
+                        continueLabel = when {
+                            tournamentBracket.isActive -> "CONTINUE TOURNEY"
+                            arcadeProgress.stageIndex in 1 until GameViewModel.ARCADE_LADDER_SIZE -> "ARCADE ${arcadeProgress.stageIndex + 1}/4"
+                            survivalProgress.activeWave > 1 -> "SURVIVAL W${survivalProgress.activeWave}"
+                            else -> null
+                        },
+                        onContinueActive = {
+                            when {
+                                tournamentBracket.isActive -> gameVm.openTournamentBracket()
+                                arcadeProgress.stageIndex in 1 until GameViewModel.ARCADE_LADDER_SIZE -> {
+                                    coachVm.resetSession()
+                                    val resumeIdx = arcadeProgress.stageIndex.coerceIn(1, GameViewModel.ARCADE_LADDER_SIZE - 1)
+                                    val resumeP1 = if (arcadeProgress.fighterId.isNotBlank()) FighterCatalog.byId(arcadeProgress.fighterId) else p1
+                                    val (foe, stg) = gameVm.previewArcadeMatchup(resumeP1, resumeIdx)
+                                    launchVsClash(resumeP1, foe, stg, GameMode.ARCADE, resumeIdx) {
+                                        gameVm.continueArcadeRun()
+                                    }
+                                }
+                                survivalProgress.activeWave > 1 -> {
+                                    coachVm.resetSession()
+                                    coachVm.clearScouting()
+                                    val resumeP1 = FighterCatalog.byId(survivalProgress.activeFighterId)
+                                    val (foe, stg) = gameVm.prepareNextSurvivalMatchup(resumeP1, resetRun = false)
+                                    launchVsClash(resumeP1, foe, stg, GameMode.SURVIVAL, 0, wave = survivalProgress.activeWave.coerceAtLeast(2)) {
+                                        gameVm.continueSurvivalRun()
+                                    }
+                                }
+                            }
+                        },
                         dailyBountyFloorNumber = dailyTowerBounty.floorSpec.floor,
                         dailyBountyClaimed = dailyTowerBountyClaimedDate == com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis()),
                         onOpenDailyBounty = {
@@ -714,6 +761,10 @@ private fun AetherClashRoot(
                             )
                         },
                         onPreviewMove = { gameVm.triggerTurntablePreview() },
+                        strikerId = settings.preferredStrikerId,
+                        onCycleStriker = { gameVm.cyclePreferredStriker() },
+                        altPalettes = altPalettes,
+                        onSelectAltPalette = { fId, pId -> gameVm.selectAltPalette(fId, pId) },
                         onProceed = {
                             coachVm.resetSession()
                             when (gameMode) {
@@ -833,6 +884,8 @@ private fun AetherClashRoot(
                             fighterRecords = fighterRecords,
                             customPortraits = customPortraits,
                             coachState = coachState,
+                            highlightRecapState = highlightRecapState,
+                            onGenerateHighlightRecap = { coachVm.generateHighlightRecap(it) },
                             onAnalyzeMatch = { coachVm.analyzeMatch(it) },
                             onAskFollowUp = { coachVm.askFollowUp(it) },
                             onOpenPosterStudio = { grade, champion ->
@@ -933,7 +986,12 @@ private fun AetherClashRoot(
                                 }
                             },
                             personalBests = lastMatchPersonalBests,
-                            h2hDelta = lastMatchH2HDelta
+                            h2hDelta = lastMatchH2HDelta,
+                            previousTelemetry = previousMatchTelemetry,
+                            onLaunchPrescribedDrill = { preset ->
+                                coachVm.prepareForRematch()
+                                gameVm.launchTrainingWithPreset(preset)
+                            }
                         )
                     }
                 }
@@ -954,6 +1012,7 @@ private fun AetherClashRoot(
                         onAnnouncerToggle = { gameVm.toggleAnnouncer(it) },
                         onHapticsToggle = { gameVm.toggleHaptics(it) },
                         onDedicatedDodgeToggle = { gameVm.toggleDedicatedDodge(it) },
+                        onAutoComboToggle = { gameVm.toggleAutoCombo(it) },
                         onStageHazardsToggle = { gameVm.toggleStageHazards(it) },
                         onTrainingHitboxesToggle = { gameVm.toggleTrainingHitboxes(it) },
                         onMenuBackdropToggle = { gameVm.toggleMenuCinematicBackdrop(it) },
@@ -989,6 +1048,11 @@ private fun AetherClashRoot(
                         onToggleFavorite = { replayId -> gameVm.toggleReplayFavorite(replayId) },
                         replayBookmarks = replayBookmarks,
                         onClearNonFavorites = { gameVm.clearNonFavoriteReplays() },
+                        onFightGhost = { meta ->
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            gameVm.launchShadowGhostFromReplay(meta.id, useP1 = true)
+                        },
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
@@ -1000,7 +1064,8 @@ private fun AetherClashRoot(
                         milestones = milestones,
                         tournamentCrowns = tournamentCrowns,
                         towerBestTimes = towerBestTimes,
-                        drillBestStreaks = drillBestStreaks
+                        drillBestStreaks = drillBestStreaks,
+                        onOpenCareer = { gameVm.navigateTo(ScreenRoute.CAREER_HUB) }
                     )
                 }
                 ScreenRoute.CUSTOMIZE_STUDIO -> {
@@ -1088,11 +1153,47 @@ private fun AetherClashRoot(
                         tournamentChampionStreak = tournamentChampionStreak,
                         tournamentBestChampionStreak = tournamentBestChampionStreak,
                         onOpenCustomize = { gameVm.navigateTo(ScreenRoute.CUSTOMIZE_STUDIO) },
+                        onOpenCloud = { gameVm.openCloudHub() },
+                        ghostDnaList = ghostDnaList,
+                        ghostRivalRecords = ghostRivalRecords,
+                        ghostLeagueState = ghostLeagueState,
+                        dailyBountyState = dailyBountyState,
+                        onClaimDailyBounty = { id -> gameVm.claimDailyBounty(id) },
+                        onClaimSeasonTier = { tier -> gameVm.claimSeasonTier(tier) },
+                        onImportGhostCode = { raw -> gameVm.importGhostCode(raw) },
+                        onChallengeGhost = { dna ->
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            gameVm.launchShadowGhost(dna)
+                        },
                         onBack = { gameVm.navigateTo(ScreenRoute.MAIN_MENU) }
                     )
                 }
             }
         }
+        }
+
+        if (pendingPerkDraft.isNotEmpty()) {
+            com.example.ui.components.RunPerkDraftModal(
+                choices = pendingPerkDraft,
+                onSelectPerk = { perkId -> gameVm.selectRunPerk(perkId) },
+                onSkip = { gameVm.skipPerkDraft() }
+            )
+        }
+
+        if (photoModeState.enabled) {
+            com.example.ui.components.PhotoModeOverlay(
+                state = photoModeState,
+                onUpdate = { next -> gameVm.updatePhotoMode(next) },
+                onExit = { gameVm.exitPhotoMode() }
+            )
+        }
+
+        activeEpilogue?.let { epilogue ->
+            com.example.ui.components.ArcadeEpilogueDialog(
+                epilogue = epilogue,
+                onDismiss = { gameVm.dismissArcadeEpilogue() }
+            )
         }
 
         artStudioLaunch?.let { launch ->
@@ -1228,6 +1329,8 @@ private fun CombatRouteOverlay(
     val drillBestStreaks by gameVm.drillBestStreaks.collectAsStateWithLifecycle()
     val replayBookmarks by gameVm.replayBookmarks.collectAsStateWithLifecycle()
     val replayHighlightReel by gameVm.replayHighlightReel.collectAsStateWithLifecycle()
+    val photoMode by gameVm.photoModeState.collectAsStateWithLifecycle()
+    if (photoMode.enabled) return
     snapshot?.let { snap ->
         CombatHudOverlay(
             snapshot = snap,
@@ -1300,7 +1403,11 @@ private fun CombatRouteOverlay(
             onRefillMeters = { gameVm.refillTrainingMeters() },
             replayHighlightReelActive = replayHighlightReel,
             onToggleReplayHighlightReel = { gameVm.toggleReplayHighlightReel() },
-            onJumpNextReplayBookmark = { gameVm.jumpNextReplayBookmark() }
+            onJumpNextReplayBookmark = { gameVm.jumpNextReplayBookmark() },
+            onDriveCancel = { gameVm.triggerDriveCancel() },
+            onAssist = { gameVm.triggerAssist() },
+            onToggleAutoCombo = { gameVm.toggleAutoCombo(it) },
+            onOpenPhotoMode = { gameVm.enterPhotoMode() }
         )
     }
 }
@@ -1312,6 +1419,8 @@ private fun PersistentGlViewport(
     sceneMode: RenderSceneMode,
     settings: GameSettings,
     customization: PlayerCustomization,
+    altPalettes: Map<String, String> = emptyMap(),
+    photoModeState: com.example.model.PhotoModeState = com.example.model.PhotoModeState(),
     onProjectedText: (ProjectedFloatingText) -> Unit
 ) {
     val context = LocalContext.current
@@ -1321,6 +1430,8 @@ private fun PersistentGlViewport(
             updateQuality(settings.graphicsQuality)
             updateVisualStyle(settings.visualStyle)
             updateCustomization(customization)
+            updateAltPalettes(altPalettes)
+            updatePhotoMode(photoModeState)
             updateScene(sceneMode)
             setRenderActive(glActive)
         }
@@ -1369,6 +1480,14 @@ private fun PersistentGlViewport(
 
     LaunchedEffect(glView, customization) {
         glView.updateCustomization(customization)
+    }
+
+    LaunchedEffect(glView, altPalettes) {
+        glView.updateAltPalettes(altPalettes)
+    }
+
+    LaunchedEffect(glView, photoModeState) {
+        glView.updatePhotoMode(photoModeState)
     }
 
     LaunchedEffect(glView, glActive) {

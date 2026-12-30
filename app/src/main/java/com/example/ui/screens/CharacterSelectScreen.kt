@@ -133,6 +133,11 @@ fun CharacterSelectScreen(
     onDismissScouting: () -> Unit = {},
     onOpenArtStudio: (FighterSpec) -> Unit = {},
     onPreviewMove: () -> Unit = {},
+    strikerId: String = "",
+    onCycleStriker: () -> Unit = {},
+    altPalettes: Map<String, String> = emptyMap(),
+    enforceMasteryLocks: Boolean = true,
+    onSelectAltPalette: (String, String) -> Unit = { _, _ -> },
     onProceed: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -334,19 +339,55 @@ fun CharacterSelectScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(5.dp))
-                Surface(
-                    color = com.example.ui.theme.VioletPlasma.copy(alpha = 0.12f),
-                    border = BorderStroke(0.5.dp, com.example.ui.theme.VioletPlasma.copy(alpha = 0.45f)),
-                    shape = RoundedCornerShape(5.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "ULTIMATE • ${activeFighter.ultimateName.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = com.example.ui.theme.VioletPlasma,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                    Surface(
+                        color = com.example.ui.theme.VioletPlasma.copy(alpha = 0.12f),
+                        border = BorderStroke(0.5.dp, com.example.ui.theme.VioletPlasma.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = "ULTIMATE • ${activeFighter.ultimateName.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = com.example.ui.theme.VioletPlasma,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (!isSingleFighterMode && p1.id != p2.id) {
+                        val foe = if (isSelectingP2) p1 else p2
+                        val edgeLabel = remember(activeFighter.id, foe.id) {
+                            val hpDelta = activeFighter.maxHealth.toInt() - foe.maxHealth.toInt()
+                            val pwrDelta = activeFighter.statPower - foe.statPower
+                            val spdDelta = activeFighter.statSpeed - foe.statSpeed
+                            when {
+                                hpDelta >= 120 -> "HP +$hpDelta"
+                                pwrDelta > 0 -> "PWR +$pwrDelta"
+                                spdDelta > 0 -> "SPD +$spdDelta"
+                                hpDelta < 0 -> "HP $hpDelta"
+                                else -> "EVEN"
+                            }
+                        }
+                        val edgeColor = if (edgeLabel.contains("+")) EmeraldGuard else SolarGold
+                        Surface(
+                            color = edgeColor.copy(alpha = 0.12f),
+                            border = BorderStroke(0.5.dp, edgeColor.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(5.dp),
+                            modifier = Modifier.testTag("char_select_matchup_edge_chip")
+                        ) {
+                            Text(
+                                text = edgeLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = edgeColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -438,6 +479,58 @@ fun CharacterSelectScreen(
                         )
                     }
                 }
+                val resolvedStriker = remember(strikerId, p1.id) {
+                    if (strikerId.isNotEmpty() && strikerId != p1.id) {
+                        FighterCatalog.byId(strikerId)
+                    } else {
+                        FighterCatalog.fighters.firstOrNull { it.id != p1.id } ?: p1
+                    }
+                }
+                Surface(
+                    color = ObsidianElevated.copy(alpha = 0.78f),
+                    border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.62f)),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(top = 4.dp)
+                        .clickable(onClick = onCycleStriker)
+                        .testTag("char_select_striker_pill")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ASSIST STRIKER",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                            color = EmeraldGuard,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${resolvedStriker.name.uppercase()} ↻",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                val p1MasteryLv = remember(p1.id, fighterMasteryXp) {
+                    com.example.model.FighterMasteryCatalog.computeMastery(fighterMasteryXp[p1.id] ?: 0).level
+                }
+                com.example.ui.components.AltPalettePickerRow(
+                    fighterMasteryLevel = p1MasteryLv,
+                    selectedPaletteId = altPalettes[p1.id] ?: com.example.model.AltPaletteCatalog.DEFAULT_ID,
+                    enforceLocks = enforceMasteryLocks,
+                    onSelectPalette = { pal -> onSelectAltPalette(p1.id, pal.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                )
             }
         }
 

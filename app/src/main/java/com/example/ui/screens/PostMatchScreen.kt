@@ -139,7 +139,11 @@ fun PostMatchScreen(
     isDailyTowerBounty: Boolean = false,
     onRetryTowerBounty: () -> Unit = {},
     personalBests: com.example.model.PersonalBestFlags = com.example.model.PersonalBestFlags(),
-    h2hDelta: Pair<String, com.example.model.HeadToHeadRecord>? = null
+    h2hDelta: Pair<String, com.example.model.HeadToHeadRecord>? = null,
+    previousTelemetry: MatchTelemetry? = null,
+    onLaunchPrescribedDrill: (com.example.model.TrainingDummyPreset) -> Unit = {},
+    highlightRecapState: com.example.model.HighlightRecapUiState = com.example.model.HighlightRecapUiState.Idle,
+    onGenerateHighlightRecap: (MatchTelemetry) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -224,6 +228,10 @@ fun PostMatchScreen(
                         telemetry = telemetry,
                         p1Name = p1.name,
                         p2Name = p2.name
+                    )
+                    com.example.ui.components.HighlightRecapCard(
+                        state = highlightRecapState,
+                        onGenerate = { onGenerateHighlightRecap(telemetry) }
                     )
                     if (telemetry.isSpectatorMode) {
                         val winnerName = if (telemetry.p1Won) p1.name.uppercase() else p2.name.uppercase()
@@ -641,6 +649,131 @@ fun PostMatchScreen(
                         accent = CrimsonStrike,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (!telemetry.isSpectatorMode) {
+                        val instantTip = remember(telemetry, accuracyPercent) {
+                            computeInstantCoachingTip(telemetry, accuracyPercent)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = AetherCyan.copy(alpha = 0.08f),
+                            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("post_match_instant_tip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = "Instant coaching tip",
+                                    tint = AetherCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = instantTip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (previousTelemetry != null) {
+                            val delta = remember(telemetry, previousTelemetry) {
+                                com.example.model.MatchDeltaSummary.compute(telemetry, previousTelemetry)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                color = if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.10f) else ObsidianElevated.copy(alpha = 0.72f),
+                                border = BorderStroke(0.5.dp, if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.55f) else ObsidianOutline.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("post_match_delta_strip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "VS LAST",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = if (delta.hasImprovement) EmeraldGuard else TextSecondary
+                                    )
+                                    val dmgStr = "${if (delta.damageDelta >= 0) "+" else ""}${delta.damageDelta} DMG"
+                                    val cmbStr = "${if (delta.maxComboDelta >= 0) "+" else ""}${delta.maxComboDelta} CMB"
+                                    val prryStr = "${if (delta.perfectBlockDelta >= 0) "+" else ""}${delta.perfectBlockDelta} PRY"
+                                    val whfStr = "${if (delta.whiffRateDeltaPct >= 0) "+" else ""}${delta.whiffRateDeltaPct}% WHF"
+                                    Text(
+                                        text = "$dmgStr • $cmbStr • $prryStr • $whfStr",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White.copy(alpha = 0.90f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        val prescribedDrill = remember(telemetry) {
+                            com.example.model.TrainingDrillPrescription.recommend(telemetry)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = VioletPlasma.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("post_match_prescribed_drill_button")
+                                .clickable { onLaunchPrescribedDrill(prescribedDrill.preset) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FitnessCenter,
+                                        contentDescription = "Launch prescribed training drill",
+                                        tint = VioletPlasma,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = prescribedDrill.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = VioletPlasma,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = prescribedDrill.reason,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "TRAIN →",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1238,6 +1371,25 @@ internal fun computePlaystyleTag(telemetry: MatchTelemetry): String {
         telemetry.p1GrabsLanded >= 3 -> "GRAPPLER"
         accuracy >= 70 -> "SNIPER"
         else -> "ALL-ROUNDER"
+    }
+}
+
+internal fun computeInstantCoachingTip(telemetry: MatchTelemetry, accuracyPercent: Int): String {
+    return when {
+        telemetry.p1WhiffedAttacks >= 8 && accuracyPercent < 50 ->
+            "TIP: Tighten spacing before committing to heavy swings (${telemetry.p1WhiffedAttacks} whiffs)."
+        telemetry.p1BlocksSucceeded == 0 && !telemetry.p1Won ->
+            "TIP: Hold guard more on wake-up and look for parry timing windows."
+        telemetry.p2WhiffedAttacks >= 6 && telemetry.p1CounterHits == 0 ->
+            "TIP: Opponent whiffed ${telemetry.p2WhiffedAttacks}x—punish recovery with a quick combo starter."
+        telemetry.p1GrabsLanded == 0 && telemetry.p2BlocksSucceeded >= 4 ->
+            "TIP: Mix in throws to crack high guard (${telemetry.p2BlocksSucceeded} blocks)."
+        telemetry.p1MaxCombo <= 2 && telemetry.p1DamageDealt > 0f ->
+            "TIP: Chain Light → Heavy → Special to push combo scaling past 3 hits."
+        telemetry.p1PerfectBlocks >= 2 ->
+            "TIP: Sharp parries (${telemetry.p1PerfectBlocks})—convert them immediately with an EX punish."
+        else ->
+            "TIP: Balanced match—save EX meter for whiff punishes and corner carry."
     }
 }
 

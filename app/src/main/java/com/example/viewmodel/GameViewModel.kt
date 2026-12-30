@@ -41,6 +41,7 @@ import com.example.model.MilestoneCatalog
 import com.example.model.MilestoneSpec
 import com.example.model.PlayerCustomization
 import com.example.model.ScreenRoute
+import com.example.model.ShadowGhostDna
 import com.example.model.StageCatalog
 import com.example.model.StageSpec
 import com.example.model.SurvivalProgress
@@ -97,7 +98,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 else -> 0
             }
-            audioEngine.playSfx(sfx, comboHint)
+            when (sfx) {
+                SfxType.HIT_LIGHT, SfxType.HIT_HEAVY -> {
+                    val s = _combatSnapshot.value
+                    val attacker = if ((s?.p1?.action?.isAttack == true)) s.p1.fighter else s?.p2?.fighter
+                    if (attacker != null) {
+                        audioEngine.playArchetypeHit(attacker.silhouette, heavy = sfx == SfxType.HIT_HEAVY, comboCount = comboHint)
+                    } else {
+                        audioEngine.playSfx(sfx, comboHint)
+                    }
+                }
+                else -> audioEngine.playSfx(sfx, comboHint)
+            }
         },
         onAnnounce = { msg -> audioEngine.announce(msg) },
         onSpark = { spark -> _sparkEvents.tryEmit(spark) },
@@ -495,6 +507,116 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _savedReplays = MutableStateFlow<List<MatchReplayMetadata>>(emptyList())
     val savedReplays: StateFlow<List<MatchReplayMetadata>> = _savedReplays.asStateFlow()
 
+    private val _ghostDnaList = MutableStateFlow<List<ShadowGhostDna>>(emptyList())
+    val ghostDnaList: StateFlow<List<ShadowGhostDna>> = _ghostDnaList.asStateFlow()
+
+    private val _activeShadowGhostDna = MutableStateFlow<ShadowGhostDna?>(null)
+    val activeShadowGhostDna: StateFlow<ShadowGhostDna?> = _activeShadowGhostDna.asStateFlow()
+
+    private val _previousMatchTelemetry = MutableStateFlow<MatchTelemetry?>(null)
+    val previousMatchTelemetry: StateFlow<MatchTelemetry?> = _previousMatchTelemetry.asStateFlow()
+
+    val ghostRivalRecords: StateFlow<Map<String, com.example.model.GhostRivalRecord>> = prefsRepo.ghostRivalRecordsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val importedGhostDna: StateFlow<List<com.example.model.ShadowGhostDna>> = prefsRepo.importedGhostDnaFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val ghostLeagueState: StateFlow<com.example.model.GhostLeagueState> = prefsRepo.ghostLeagueStateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.model.GhostLeagueState())
+
+    val activeRunPerks: StateFlow<List<String>> = prefsRepo.activeRunPerksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val altPalettes: StateFlow<Map<String, String>> = prefsRepo.altPalettesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val dailyBountyState: StateFlow<com.example.model.DailyBountyProgressState> = prefsRepo.dailyBountyStateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.model.DailyBountyProgressState())
+
+    val unlockedEpilogues: StateFlow<Set<String>> = prefsRepo.unlockedEpiloguesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    private val _photoModeState = MutableStateFlow(com.example.model.PhotoModeState())
+    val photoModeState: StateFlow<com.example.model.PhotoModeState> = _photoModeState.asStateFlow()
+
+    private val _activeEpilogue = MutableStateFlow<com.example.model.ArcadeEpilogueSpec?>(null)
+    val activeEpilogue: StateFlow<com.example.model.ArcadeEpilogueSpec?> = _activeEpilogue.asStateFlow()
+
+    fun selectAltPalette(fighterId: String, paletteId: String) {
+        playUiClick()
+        viewModelScope.launch { prefsRepo.saveAltPalette(fighterId, paletteId) }
+    }
+
+    fun claimDailyBounty(bountyId: String) {
+        playUiClick()
+        val today = com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis())
+        val next = dailyBountyState.value.claimBounty(today, bountyId)
+        viewModelScope.launch { prefsRepo.saveDailyBountyState(next) }
+    }
+
+    fun claimSeasonTier(tier: Int) {
+        playUiClick()
+        val next = dailyBountyState.value.claimSeasonTier(tier)
+        viewModelScope.launch { prefsRepo.saveDailyBountyState(next) }
+    }
+
+    fun enterPhotoMode() {
+        playUiClick()
+        _photoModeState.value = com.example.model.PhotoModeState(enabled = true)
+    }
+
+    fun updatePhotoMode(next: com.example.model.PhotoModeState) {
+        _photoModeState.value = next
+    }
+
+    fun exitPhotoMode() {
+        playUiClick()
+        _photoModeState.value = com.example.model.PhotoModeState(enabled = false)
+    }
+
+    fun openArcadeEpilogue(fighter: com.example.model.FighterSpec) {
+        playUiClick()
+        _activeEpilogue.value = com.example.model.ArcadeEpilogueCatalog.epilogueFor(fighter)
+    }
+
+    fun dismissArcadeEpilogue() {
+        playUiClick()
+        _activeEpilogue.value = null
+    }
+
+    private val _pendingPerkDraft = MutableStateFlow<List<com.example.model.RunPerkSpec>>(emptyList())
+    val pendingPerkDraft: StateFlow<List<com.example.model.RunPerkSpec>> = _pendingPerkDraft.asStateFlow()
+
+    fun selectRunPerk(perkId: String) {
+        playUiClick()
+        val updated = (activeRunPerks.value + perkId).distinct()
+        _pendingPerkDraft.value = emptyList()
+        viewModelScope.launch {
+            prefsRepo.saveActiveRunPerks(updated)
+        }
+        startMatchWithPerks(updated)
+    }
+
+    fun skipPerkDraft() {
+        playUiClick()
+        _pendingPerkDraft.value = emptyList()
+        startMatchWithPerks(activeRunPerks.value)
+    }
+
+    fun clearActiveRunPerks() {
+        viewModelScope.launch { prefsRepo.saveActiveRunPerks(emptyList()) }
+    }
+
+    private fun startMatchWithPerks(overridePerks: List<String>) {
+        val mode = _gameMode.value
+        val activePerks = if (mode == GameMode.SURVIVAL || mode == GameMode.CHALLENGE_TOWER) overridePerks else emptyList()
+        startMatch(overrideActivePerkIds = activePerks)
+    }
+
+    private var autoComboStep = 0
+    private var autoComboLastTapMs = 0L
+
     private val _lastMatchReplaySaved = MutableStateFlow(false)
     val lastMatchReplaySaved: StateFlow<Boolean> = _lastMatchReplaySaved.asStateFlow()
 
@@ -830,6 +952,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openCareerHub() {
         playUiClick()
+        refreshSavedReplays()
         _route.value = ScreenRoute.CAREER_HUB
     }
 
@@ -978,8 +1101,73 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshSavedReplays() {
         viewModelScope.launch {
-            _savedReplays.value = replayRepo.listReplays()
+            val replays = replayRepo.listReplays()
+            _savedReplays.value = replays
+            val ghosts = replays.take(12).mapNotNull { meta ->
+                replayRepo.loadReplay(meta.id)?.let { tape ->
+                    ShadowGhostDna.fromReplay(tape, useP1 = true)
+                }
+            }
+            val imported = importedGhostDna.value
+            _ghostDnaList.value = (imported + ghosts).distinctBy { it.replayId }
         }
+    }
+
+    fun importGhostCode(rawCode: String): ShadowGhostDna? {
+        val decoded = com.example.model.GhostDnaCodec.decode(rawCode) ?: return null
+        playUiClick()
+        viewModelScope.launch {
+            prefsRepo.saveImportedGhostCode(decoded)
+            val cur = _ghostDnaList.value.toMutableList()
+            cur.removeAll { it.replayId == decoded.replayId }
+            cur.add(0, decoded)
+            _ghostDnaList.value = cur
+        }
+        return decoded
+    }
+
+    fun launchShadowGhostFromReplay(replayId: String, useP1: Boolean = true) {
+        playUiClick()
+        viewModelScope.launch {
+            val tape = replayRepo.loadReplay(replayId) ?: return@launch
+            val dna = ShadowGhostDna.fromReplay(tape, useP1 = useP1)
+            launchShadowGhost(dna, stageId = tape.metadata.stageId)
+        }
+    }
+
+    fun launchShadowGhost(dna: ShadowGhostDna, stageId: String? = null) {
+        playUiClick()
+        _activeShadowGhostDna.value = dna
+        _gameMode.value = GameMode.VERSUS
+        _isP2Human.value = false
+        _isSpectatorMode.value = false
+        _selectedP2.value = FighterCatalog.byId(dna.fighterId)
+        if (stageId != null) {
+            _selectedStage.value = StageCatalog.byId(stageId)
+        }
+        startMatch(keepActiveGhost = true)
+    }
+
+    fun launchLatestShadowGhost() {
+        val latest = _ghostDnaList.value.firstOrNull()
+        if (latest != null) {
+            launchShadowGhost(latest)
+            return
+        }
+        val firstReplay = _savedReplays.value.firstOrNull()
+        if (firstReplay != null) {
+            launchShadowGhostFromReplay(firstReplay.id, useP1 = true)
+        }
+    }
+
+    fun launchTrainingWithPreset(preset: TrainingDummyPreset) {
+        playUiClick()
+        _trainingDummyPreset.value = preset
+        _activeShadowGhostDna.value = null
+        _gameMode.value = GameMode.TRAINING
+        _isP2Human.value = false
+        _isSpectatorMode.value = false
+        startMatch()
     }
 
     fun openCloudHub() {
@@ -1471,6 +1659,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         updateAndSaveSettings { it.copy(dedicatedDodgeButton = enabled) }
     }
 
+    fun toggleAutoCombo(enabled: Boolean) {
+        playUiClick()
+        autoComboStep = 0
+        updateAndSaveSettings { it.copy(autoComboEnabled = enabled) }
+    }
+
+    fun setPreferredStriker(fighterId: String) {
+        playUiClick()
+        updateAndSaveSettings { it.copy(preferredStrikerId = fighterId) }
+    }
+
+    fun cyclePreferredStriker() {
+        val p1Id = _selectedP1.value.id
+        val candidates = FighterCatalog.fighters.filter { it.id != p1Id }
+        val currentIdx = candidates.indexOfFirst { it.id == _settings.value.preferredStrikerId }
+        val next = candidates[(currentIdx + 1) % candidates.size]
+        setPreferredStriker(next.id)
+    }
+
     fun updateHudScale(scale: Float) {
         val clamped = scale.coerceIn(0.8f, 1.2f)
         val current = _settings.value
@@ -1723,9 +1930,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         startMatch()
     }
 
-    fun startMatch() {
+    fun startMatch(
+        keepActiveGhost: Boolean = false,
+        overrideActivePerkIds: List<String>? = null
+    ) {
         playUiClick()
         resetLiveInputs()
+        _lastTelemetry.value?.let { prev ->
+            if (!prev.isSpectatorMode) {
+                _previousMatchTelemetry.value = prev
+            }
+        }
+        if (!keepActiveGhost) {
+            _activeShadowGhostDna.value = null
+        }
         lastRecordedTelemetry = null
         _lastCompletedArcadeScore.value = 0
         _lastCompletedArcadeStreak.value = 0
@@ -1807,7 +2025,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             isSpectatorMode = spectator,
             p2RivalStyle = if (mode == GameMode.VERSUS && !p2Human) _aiRivalStyle.value else com.example.model.AiRivalStyle.BALANCED,
             p1RivalStyle = if (spectator) _p1AiRivalStyle.value else com.example.model.AiRivalStyle.BALANCED,
-            towerFloorNumber = if (isTower) towerFloor.floor else 0
+            towerFloorNumber = if (isTower) towerFloor.floor else 0,
+            shadowGhostDna = if (mode == GameMode.VERSUS && !p2Human && !spectator) _activeShadowGhostDna.value else null,
+            shadowGhostTier = _activeShadowGhostDna.value?.let { ghostRivalRecords.value[it.replayId]?.tier } ?: com.example.model.GhostRivalTier.ECHO,
+            p1StrikerId = _settings.value.preferredStrikerId,
+            p1ActivePerkIds = if (mode == GameMode.SURVIVAL || mode == GameMode.CHALLENGE_TOWER) {
+                overrideActivePerkIds ?: activeRunPerks.value
+            } else {
+                emptyList()
+            }
         )
         _combatSnapshot.value = initialSnap
         _lastTelemetry.value = null
@@ -1860,10 +2086,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val won = tel?.p1Won == true
                 if (won) {
                     _survivalWave.value += 1
+                    consumeSurvivalMatchup(_selectedP1.value, resetRun = false)
+                    _pendingPerkDraft.value = com.example.model.RunPerkCatalog.draftChoices(
+                        ownedIds = activeRunPerks.value,
+                        seed = _survivalWave.value * 7 + (tel.p1MaxCombo)
+                    )
+                    return
                 } else {
                     _survivalLastClearedStreak.value = 0
+                    clearActiveRunPerks()
+                    consumeSurvivalMatchup(_selectedP1.value, resetRun = true)
                 }
-                consumeSurvivalMatchup(_selectedP1.value, resetRun = !won)
             }
             GameMode.TOURNAMENT -> {
                 prepareCurrentTournamentMatch() ?: return
@@ -1871,13 +2104,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             GameMode.CHALLENGE_TOWER -> {
                 val won = tel?.p1Won == true
                 val curFloor = _activeTowerFloor.value.floor
-                val nextFloorNum = if (won && curFloor < com.example.model.ChallengeTowerCatalog.floors.size) {
-                    curFloor + 1
-                } else curFloor
+                val hasNextFloor = won && curFloor < com.example.model.ChallengeTowerCatalog.floors.size
+                val nextFloorNum = if (hasNextFloor) curFloor + 1 else curFloor
                 val floorSpec = com.example.model.ChallengeTowerCatalog.floorByNumber(nextFloorNum)
                 _activeTowerFloor.value = floorSpec
                 _selectedP2.value = FighterCatalog.byId(floorSpec.opponentId)
                 _selectedStage.value = StageCatalog.byId(floorSpec.stageId)
+                if (hasNextFloor) {
+                    _pendingPerkDraft.value = com.example.model.RunPerkCatalog.draftChoices(
+                        ownedIds = activeRunPerks.value,
+                        seed = nextFloorNum * 11 + (tel.p1PerfectBlocks)
+                    )
+                    return
+                } else if (!won) {
+                    clearActiveRunPerks()
+                }
             }
             GameMode.VERSUS, GameMode.TRAINING -> Unit
         }
@@ -1906,13 +2147,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun triggerDodge() = p1Latch.triggerDodge()
     fun triggerSidestep(dir: Float) = p1Latch.triggerSidestep(dir)
     fun setBlockHeld(held: Boolean) = p1Latch.setBlockHeld(held)
-    fun triggerLight() = p1Latch.triggerLight()
+    fun triggerLight() {
+        if (_settings.value.autoComboEnabled) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - autoComboLastTapMs > 950L) autoComboStep = 0
+            autoComboLastTapMs = now
+            val snap = _combatSnapshot.value
+            val meter = snap?.p1?.ultimateMeter ?: 0f
+            when (autoComboStep) {
+                0, 1 -> p1Latch.triggerLight()
+                2 -> p1Latch.triggerHeavy()
+                3 -> if (meter >= 100f) p1Latch.triggerUltimate() else if (meter >= 50f) p1Latch.triggerExSpecial() else p1Latch.triggerSpecial()
+                else -> p1Latch.triggerLight()
+            }
+            autoComboStep = (autoComboStep + 1) % 4
+            return
+        }
+        p1Latch.triggerLight()
+    }
     fun triggerHeavy() = p1Latch.triggerHeavy()
     fun triggerSpecial() = p1Latch.triggerSpecial()
     fun triggerExSpecial() = p1Latch.triggerExSpecial()
     fun triggerGrab() = p1Latch.triggerGrab()
     fun triggerBurst() = p1Latch.triggerBurst()
     fun triggerUltimate() = p1Latch.triggerUltimate()
+    fun triggerDriveCancel() = p1Latch.triggerDriveCancel()
+    fun triggerAssist() = p1Latch.triggerAssist()
 
     fun setP2JoystickAxis(moveX: Float, crouch: Boolean, up: Boolean = p2Latch.currentUpHeld()) =
         p2Latch.setAxis(moveX, crouch, up)
@@ -2233,9 +2493,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val lowHp = snap.p1.healthFraction < 0.35f || snap.p2.healthFraction < 0.35f
                     val criticalHp = snap.p1.healthFraction < 0.25f || snap.p2.healthFraction < 0.25f
                     val highCombo = snap.p1.comboCount >= 3 || snap.p2.comboCount >= 3
-                    val finalRound = snap.roundNumber >= 3 || (snap.p1.roundsWon == 1 && snap.p2.roundsWon == 1)
+                    val finalRound = snap.isFinalRound || snap.roundNumber >= 3 || (snap.p1.roundsWon == 1 && snap.p2.roundsWon == 1)
                     var tension = if (_gameMode.value == GameMode.TRAINING) 0.28f else 0.38f
                     if (finalRound) tension += 0.20f
+                    if (snap.clutchZoneActive) tension += 0.16f
                     if (lowHp) tension += 0.22f
                     if (criticalHp) tension += 0.14f
                     if (highCombo || snap.ultimateCutInFrames > 0 || snap.p1.isUltimateReady) tension += 0.16f
@@ -2268,9 +2529,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             persistMatchOutcome(it)
                             if (firstOutcomeRecorded) {
+                                _activeShadowGhostDna.value?.let { ghostDna ->
+                                    if (!it.isSpectatorMode && it.gameMode == GameMode.VERSUS) {
+                                        val priorTier = ghostRivalRecords.value[ghostDna.replayId]?.tier ?: com.example.model.GhostRivalTier.ECHO
+                                        val nextLeague = ghostLeagueState.value.applyDuelResult(
+                                            playerWon = it.p1Won,
+                                            rivalTier = priorTier,
+                                            rivalId = ghostDna.replayId
+                                        )
+                                        viewModelScope.launch {
+                                            prefsRepo.saveGhostRivalOutcome(ghostDna.replayId, ghostWon = !it.p1Won)
+                                            prefsRepo.saveGhostLeagueState(nextLeague)
+                                        }
+                                    }
+                                }
                                 audioEngine.playSfx(if (it.p1Won) SfxType.VICTORY_STING else SfxType.DEFEAT_STING)
+                                if (!it.isSpectatorMode) {
+                                    val today = com.example.model.DailyChallengeCatalog.utcDateKeyFromEpochMillis(System.currentTimeMillis())
+                                    var bounty = dailyBountyState.value.increment(today, com.example.model.DailyBountyKind.CLEAR_TRIAL_OR_MATCH, 1)
+                                    if (it.p1PerfectBlocks > 0) {
+                                        bounty = bounty.increment(today, com.example.model.DailyBountyKind.LAND_PARRIES, it.p1PerfectBlocks)
+                                    }
+                                    if (snap.p1WallSplats > 0) {
+                                        bounty = bounty.increment(today, com.example.model.DailyBountyKind.TRIGGER_WALL_SPLATS, snap.p1WallSplats)
+                                    }
+                                    if (snap.p1PillarsBroken > 0) {
+                                        bounty = bounty.increment(today, com.example.model.DailyBountyKind.BREAK_PILLARS, snap.p1PillarsBroken)
+                                    }
+                                    if (snap.p1RageArtsUsed > 0) {
+                                        bounty = bounty.increment(today, com.example.model.DailyBountyKind.LAND_RAGE_ARTS, snap.p1RageArtsUsed)
+                                    }
+                                    viewModelScope.launch {
+                                        prefsRepo.saveDailyBountyState(bounty)
+                                        if (it.gameMode == GameMode.ARCADE && it.p1Won && _arcadeStageIndex.value >= ARCADE_LADDER_SIZE - 1) {
+                                            prefsRepo.unlockEpilogue(it.p1FighterId)
+                                            _activeEpilogue.value = com.example.model.ArcadeEpilogueCatalog.epilogueFor(_selectedP1.value)
+                                        }
+                                    }
+                                }
                             }
                         }
+                        audioEngine.playCrowdCheer(snap.crowdExcitement)
                         matchOverDelayFrames++
                         if (matchOverDelayFrames >= 85) {
                             _lastTelemetry.value = snap.lastTelemetry

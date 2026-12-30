@@ -108,19 +108,10 @@ class FighterRenderer3D(
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
 
         for (sample in samples) {
-            val ghostState = state.copy(
-                x = sample.x,
-                y = sample.y,
-                z = sample.z,
-                facing = sample.facing,
-                action = sample.action,
-                actionFrame = sample.actionFrame,
-                blendFrames = 0,
-                auraPulse = 1.4f
-            )
-            FighterPoseSolver.solvePoseAtSample(sample.action, sample.actionFrame, ghostState, timeSec, pose)
+            FighterPoseSolver.solvePoseAtSample(sample.action, sample.actionFrame, state, timeSec, pose)
+            pose.auraGlow = maxOf(pose.auraGlow, 1.15f)
             drawFighterGeometry(
-                state = ghostState,
+                state = state,
                 vpMatrix = vpMatrix,
                 timeSec = timeSec,
                 isReflection = false,
@@ -128,7 +119,11 @@ class FighterRenderer3D(
                 turntableAngle = null,
                 pass = RenderPass.PBR,
                 solvePose = false,
-                ghostTint = true
+                ghostTint = true,
+                overrideX = sample.x,
+                overrideY = sample.y,
+                overrideZ = sample.z,
+                overrideFacing = sample.facing
             )
         }
 
@@ -349,24 +344,31 @@ class FighterRenderer3D(
                 patternType = 5,
                 alpha = fade * 0.74f
             )
-            // Secondary trailing energy echo arc on EX Specials & Ultimates for cinematic impact depth
-            if (action == ActionType.EX_SPECIAL || action == ActionType.ULTIMATE) {
+            // Secondary trailing energy echo arc on heavy swings, launchers, EX Specials & Ultimates for cinematic impact depth
+            if (action == ActionType.EX_SPECIAL ||
+                action == ActionType.ULTIMATE ||
+                action == ActionType.HEAVY ||
+                action == ActionType.ANTI_AIR_LAUNCHER
+            ) {
+                val isSuper = action == ActionType.EX_SPECIAL || action == ActionType.ULTIMATE
                 drawPartPbr(
                     parent = rootMat,
                     mesh = meshes.slashArc,
                     tx = 0f, ty = 0f, tz = 0f,
-                    rx = tiltX + 10f, ry = -20f, rz = tiltZ - 14f,
-                    sx = scale * 1.18f, sy = scale * 1.12f, sz = scale * 1.18f,
+                    rx = tiltX + 10f, ry = if (isSuper) -20f else -14f, rz = tiltZ - 14f,
+                    sx = scale * (if (isSuper) 1.18f else 1.09f),
+                    sy = scale * (if (isSuper) 1.12f else 1.04f),
+                    sz = scale * (if (isSuper) 1.18f else 1.09f),
                     vp = vpMatrix,
                     baseColor = trim,
                     secondaryColor = energy,
                     emissiveColor = energy,
-                    emissiveStrength = if (isBloomPass) 2.15f else 1.35f,
+                    emissiveStrength = if (isBloomPass) (if (isSuper) 2.25f else 1.65f) else (if (isSuper) 1.45f else 1.05f),
                     metalness = 0.1f,
                     roughness = 0.16f,
                     subsurface = 0f,
                     patternType = 5,
-                    alpha = fade * 0.46f
+                    alpha = fade * (if (isSuper) 0.48f else 0.30f)
                 )
             }
         }
@@ -385,22 +387,31 @@ class FighterRenderer3D(
         turntableAngle: Float?,
         pass: RenderPass,
         solvePose: Boolean,
-        ghostTint: Boolean
+        ghostTint: Boolean,
+        overrideX: Float? = null,
+        overrideY: Float? = null,
+        overrideZ: Float? = null,
+        overrideFacing: Float? = null
     ) {
         val spec = state.fighter
         if (solvePose) {
             FighterPoseSolver.solveBlendedPose(state, timeSec, pose, prevPose)
         }
 
+        val fx = overrideX ?: state.x
+        val fy = overrideY ?: state.y
+        val fz = overrideZ ?: state.z
+        val fFacing = overrideFacing ?: state.facing
+
         Matrix.setIdentityM(rootMat, 0)
         if (isReflection) {
-            Matrix.translateM(rootMat, 0, state.x, -state.y - 0.02f, state.z)
+            Matrix.translateM(rootMat, 0, fx, -fy - 0.02f, fz)
             Matrix.scaleM(rootMat, 0, 1f, -1f, 1f)
         } else {
-            Matrix.translateM(rootMat, 0, state.x, state.y, state.z)
+            Matrix.translateM(rootMat, 0, fx, fy, fz)
         }
 
-        val yaw = turntableAngle ?: (if (state.facing >= 0f) 90f else -90f)
+        val yaw = turntableAngle ?: (if (fFacing >= 0f) 90f else -90f)
         Matrix.rotateM(rootMat, 0, yaw + pose.bodyYawExtra, 0f, 1f, 0f)
 
         val sx = spec.bodyScale[0]
@@ -649,9 +660,9 @@ class FighterRenderer3D(
                     patternType = 4,
                     alpha = fade * 0.65f
                 )
-            } else if (state.isUltimateReady || state.action == ActionType.ULTIMATE || state.action == ActionType.EX_SPECIAL) {
-                val isEx = state.action == ActionType.EX_SPECIAL
-                val isActivePower = state.action == ActionType.ULTIMATE || isEx
+            } else if (state.isUltimateReady || state.action == ActionType.ULTIMATE || state.action == ActionType.EX_SPECIAL || state.auraPulse > 0.35f || state.overdriveActive) {
+                val isEx = state.action == ActionType.EX_SPECIAL || state.overdriveActive
+                val isActivePower = state.action == ActionType.ULTIMATE || isEx || state.auraPulse > 0.7f
                 val ringCol = if (isEx) scratchExRingGold else energy
                 val pulseScale = 0.95f + 0.12f * sin(timeSec * 6f)
                 drawPart(

@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -50,13 +51,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.BundledArtCatalog
+import com.example.model.FighterSkinId
 import com.example.model.FighterSpec
 import com.example.model.PlayerCustomization
+import com.example.model.StageMoodId
+import com.example.model.VfxHueId
 import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
@@ -93,21 +102,37 @@ fun CustomizeStudioScreen(
     BackHandler { onBack() }
     var activeTab by remember { mutableStateOf(CustomizeTab.FIGHTERS) }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        ObsidianVoid.copy(alpha = 0.14f),
-                        ObsidianVoid.copy(alpha = 0.78f),
-                        ObsidianVoid.copy(alpha = 0.92f)
+    val armoryBannerRes = remember { BundledArtCatalog.customizeArmoryBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(armoryBannerRes) else null
+
+    Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
+        AsyncImage(
+            model = armoryBannerRes,
+            contentDescription = "Fighter customization armory backdrop",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            ObsidianVoid.copy(alpha = 0.56f),
+                            ObsidianVoid.copy(alpha = 0.80f),
+                            ObsidianVoid.copy(alpha = 0.92f)
+                        )
                     )
                 )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        val isWide = maxWidth >= 700.dp
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            val isWide = maxWidth >= 700.dp
 
         val panelContent: @Composable () -> Unit = {
             Column(
@@ -142,6 +167,43 @@ fun CustomizeStudioScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
+                    }
+                    Surface(
+                        onClick = {
+                            val currentSkin = customization.skinFor(previewFighter.id)
+                            val nextSkin = FighterSkinId.entries.filter { it != currentSkin }.random()
+                            val nextHue = VfxHueId.entries.filter { it != customization.vfxHue }.random()
+                            val nextMood = StageMoodId.entries.filter { it != customization.stageMood }.random()
+                            val now = System.currentTimeMillis()
+                            onUpdate {
+                                it.withFighterSkin(previewFighter.id, nextSkin, now)
+                                    .copy(vfxHue = nextHue, stageMood = nextMood, updatedAtMillis = now)
+                            }
+                        },
+                        color = ObsidianSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("customize_randomize_style_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Casino,
+                                contentDescription = "Randomize fighter look",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "SHUFFLE",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
 
@@ -314,11 +376,12 @@ fun CustomizeStudioScreen(
             }
         } else {
             Surface(
-                color = ObsidianVoid.copy(alpha = 0.82f),
+                color = ObsidianVoid.copy(alpha = 0.72f),
                 modifier = Modifier.fillMaxSize()
             ) {
                 panelContent()
             }
+        }
         }
     }
 }

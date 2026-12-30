@@ -11,7 +11,7 @@
 [![UI](https://img.shields.io/badge/UI-Jetpack_Compose_M3-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Graphics](https://img.shields.io/badge/Renderer-OpenGL_ES_3.0_PBR-FF2A55?style=flat-square)](https://www.khronos.org/opengles/)
 [![Backend](https://img.shields.io/badge/AI_%26_Cloud-Firebase_AI_Logic_%7C_Firestore-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Tests](https://img.shields.io/badge/Tests-28_JVM_%26_Robolectric_Suites-10B981?style=flat-square)](#testing-suite-matrix)
+[![Tests](https://img.shields.io/badge/Tests-32_JVM_%26_Robolectric_Suites-10B981?style=flat-square)](#testing-suite-matrix)
 
 <br />
 
@@ -60,7 +60,7 @@ It pairs deterministic 60 Hz arcade combat (startup/active/recovery frame data, 
 
 ## App Screenshots & UI Previews
 
-> **Honesty note:** The cloud build environment does not have an attached Android Emulator or ADB for raw `screencap` captures. The **4 full-screen landscape UI previews** in `docs/screenshots/` are **illustrated UI concept previews** generated to depict the app's actual Material 3 dark esports layout (minor sample labels inside the generated artwork may differ from live runtime strings such as fighter names and AI Coach output). The **31 bundled asset images** below them are the **exact high-resolution in-app drawables** shipped inside `app/src/main/res/drawable/`. See [Build, Run & Capture Live Device Screenshots](#build-run--capture-live-device-screenshots) to swap in raw device captures anytime.
+> **Honesty note:** The cloud build environment does not have an attached Android Emulator or ADB for raw `screencap` captures. The **16 full-screen landscape UI previews** in `docs/screenshots/` are **illustrated UI concept previews** generated to depict the app's actual Material 3 dark esports layout (minor sample or placeholder labels inside the generated artwork may differ from live runtime strings such as fighter names, stats, stage names, headers, and AI Coach output). The **36 bundled raster images** below them are the **exact high-resolution in-app drawables** shipped inside `app/src/main/res/drawable/` (plus 3 adaptive launcher XML vectors). See [Build, Run & Capture Live Device Screenshots](#build-run--capture-live-device-screenshots) to swap in raw device captures anytime.
 
 ### Full-Screen UI Previews
 
@@ -86,7 +86,79 @@ It pairs deterministic 60 Hz arcade combat (startup/active/recovery frame data, 
     <td width="50%" valign="top">
       <img src="docs/screenshots/post_match_coach.jpg" alt="Post-Match AI Fight Coach UI Preview" width="100%" /><br />
       <strong>Post-Match Analytics & AI Fight Coach</strong><br />
-      <sub>Two-pane summary with <code>S/A/B/C</code> grade badge, dynamic playstyle tag (e.g., <code>PARRY MASTER</code>), compact 3×2 combat stat matrix, Mastery XP bar, streaming Gemini Fight Coach, and quick-prompt pills.</sub>
+      <sub>Two-pane summary with <code>S/A/B/C</code> grade badge, dynamic playstyle tag (e.g., <code>PARRY MASTER</code>), compact 3×2 combat stat matrix, instant offline coaching tip, Mastery XP bar, streaming Gemini Fight Coach, and quick-prompt pills.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/challenge_tower.jpg" alt="Challenge Tower UI Preview" width="100%" /><br />
+      <strong>Challenge Tower & Tier Modifiers</strong><br />
+      <sub>Obsidian spire backdrop, Classic/Elite/Boss Rush tier pills, 20-floor progression ladder with 1–3★ criteria, speedrun rank, and daily bounty XP bonus.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/replay_theater.jpg" alt="Replay Theater UI Preview" width="100%" /><br />
+      <strong>Replay Theater & Matchup Scouting</strong><br />
+      <sub>Holographic archive backdrop, search &amp; grade/mode filters, favorites, keyframe bookmarks, and a compact matchup scouting snapshot (styles, <code>PWR/SPD</code> delta, runtime).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/tournament_bracket.jpg" alt="Tournament Bracket UI Preview" width="100%" /><br />
+      <strong>Tournament Bracket & Tale of the Tape</strong><br />
+      <sub>8-fighter elimination tree across Quarterfinals, Semifinals, and Grand Final, <code>BO3/BO5</code> final toggle, shareable seed codes, and active-match <code>HP/PWR/SPD</code> tale of the tape.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/stage_select.jpg" alt="Stage Select UI Preview" width="100%" /><br />
+      <strong>Stage Select & Live Arena Backdrop</strong><br />
+      <sub>Full-bleed live arena preview behind a subtle scrim, environmental filter chips (<code>ALL</code>, <code>LOW-G</code>, <code>EDGE HEAT</code>, <code>WET</code>), hazard toggle, and 13-stage thumbnail strip.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/ghost_lab.jpg" alt="Shadow Ghost Lab UI Preview" width="100%" /><br />
+      <strong>Shadow Ghost Lab & Behavioral DNA</strong><br />
+      <sub>Violet holographic echo arena inside Career Hub displaying distilled <code>ShadowGhostDna</code> profiles (<code>RUSHDOWN</code>, <code>ZONER</code>, <code>TURTLE</code>, <code>GRAPPLER</code>), <code>AGG/GRD/SP</code> stats, grade badge, and one-tap <code>FIGHT</code> duels.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/career_hub.jpg" alt="Career and Codex Hub UI Preview" width="100%" /><br />
+      <strong>Unified Career & Codex Hub</strong><br />
+      <sub>Top snapshot strip (<code>WIN RATE</code>, <code>PEAK LV</code>, <code>TOWER ★</code>, <code>CROWNS</code>), <code>WEEKLY XP</code> &amp; <code>CLOUD →</code> pills, unified tab strip connecting Analytics, Matchups, Ghost Lab, Codex, Trophies, and Quests.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/tag_assist_combat.jpg" alt="Tag-Assist & Stage Destruction Combat Preview" width="100%" /><br />
+      <strong>Tag-Assist Strikers, Auras & Stage Destruction</strong><br />
+      <sub>Escalating <code>DMG L1/L2</code> shattered arena visuals, round-persistent floor cracks, glowing elemental fighter aura rings, evolving rival badge (<code>APEX</code>), and bottom-center <code>DC</code>, <code>AST</code>, and <code>AUTO</code> tactical pills.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/move_list_pause.jpg" alt="In-Pause Move List Card UI Preview" width="100%" /><br />
+      <strong>In-Pause Move List & Auto-Combo Toggle</strong><br />
+      <sub>Streamlined Pause modal with expandable fighter-specific Move List card covering Light Chain, Heavy, Signature Special, EX, Ultimate, Drive-Cancel Dash (<code>25 MTR</code>), Tag-Assist Striker (<code>12s CD</code>), and one-tap <code>AUTO: ON/OFF</code>.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/rivalry_overdrive.jpg" alt="Rivalry Banter, Overdrive & Arena Hazards Preview" width="100%" /><br />
+      <strong>Rivalry Banter, Overdrive & Arena Hazards</strong><br />
+      <sub>Pre-fight pairwise dialogue card during Round 1 fly-in, escalating storm lighting with <code>HAZARD</code> telegraph warnings, golden <code>OVERDRIVE</code> comeback aura, and Super-Armor clashes.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/perk_draft_league.jpg" alt="Run Perk Draft & Ghost League UI Preview" width="100%" /><br />
+      <strong>Run Perk Draft & Offline Ghost League</strong><br />
+      <sub>3-card passive perk draft between Survival waves &amp; Challenge Tower floors paired with the offline seasonal <strong>Ghost League</strong> ladder (<code>BRONZE</code> → <code>APEX</code>) inside Career Hub.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/rage_art_photo_mode.jpg" alt="Rage Art Cut-In & Photo Mode UI Preview" width="100%" /><br />
+      <strong>Rage Art Cut-In & Photo Mode Orbit Camera</strong><br />
+      <sub>Letterboxed cinematic freeze-frame Rage Art splash alongside breakable 3D arena pillars, airborne debris shards, and Pause-accessible <strong>Photo Mode</strong> with drag-to-orbit, 4 camera presets, and 5 color-grading filters.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/epilogue_bounties.jpg" alt="Daily Bounties, Season Track & Arcade Epilogue UI Preview" width="100%" /><br />
+      <strong>Daily Bounties, Season Track & Arcade Epilogues</strong><br />
+      <sub>3 rotating UTC-seeded Daily Bounties feeding a 6-tier Seasonal Reward Track inside Career Hub, paired with multi-panel illustrated <strong>Arcade Epilogue</strong> story cards and Mastery-gated alt palettes.</sub>
     </td>
   </tr>
 </table>
@@ -103,12 +175,25 @@ It pairs deterministic 60 Hz arcade combat (startup/active/recovery frame data, 
 | <img src="app/src/main/res/drawable/img_banner_tournament_1798016242755.jpg" alt="Tournament Mode Banner" width="100%" /> | <img src="app/src/main/res/drawable/img_banner_training_lab_1798016241142.jpg" alt="Training Lab Banner" width="100%" /> |
 | Full-screen backdrop behind the seeded elimination bracket with `QF • SF • FINAL` progress pips, best-of-final toggle, and shareable seed codes. | Dojo lab backdrop framing live hitbox/frame-advantage telemetry, dummy presets, combo trial browser, and move recording. |
 
-### VS Screen Backdrop
+| **Replay Theater — Holographic Fight Archive** | **Cloud Nexus & Settings Sanctuary** |
+| :---: | :---: |
+| <img src="app/src/main/res/drawable/img_banner_replay_archive_1798451451692.jpg" alt="Replay Archive Hall Banner" width="100%" /> | <img src="app/src/main/res/drawable/img_banner_cloud_nexus_1798451451824.jpg" alt="Cloud Nexus Sanctuary Banner" width="100%" /> |
+| Full-bleed atmospheric backdrop framing saved replay curation, archive runtime stats, and the matchup scouting snapshot. | Orbital sanctuary backdrop shared by **Cloud Hub** (Google Sign-In & Firestore sync) and **Settings** (quick-jump controls & graphics tuning). |
 
-<div align="center">
-<img src="app/src/main/res/drawable/img_vs_clash_arena_bg_1798016241982.jpg" alt="VS Clash Screen Backdrop" width="100%" />
-<p><em>Pre-match VS Clash backdrop separating Character/Stage Select from live OpenGL ES 3.0 arena combat.</em></p>
-</div>
+| **Customize Studio — Fighter Armory Hangar** | **VS Clash — Pre-Match Arena Backdrop** |
+| :---: | :---: |
+| <img src="app/src/main/res/drawable/img_banner_customize_armory_1798451688546.jpg" alt="Customize Armory Hangar Banner" width="100%" /> | <img src="app/src/main/res/drawable/img_vs_clash_arena_bg_1798016241982.jpg" alt="VS Clash Screen Backdrop" width="100%" /> |
+| Full-bleed armory hangar backdrop framing **Customize Studio** skin, VFX hue, stage mood, audio, and one-tap **SHUFFLE** styling. | Pre-match VS Clash backdrop separating Character/Stage Select from live OpenGL ES 3.0 arena combat. |
+
+| **Shadow Ghost Lab — Echo Arena Banner** | **Dynamic Stage Destruction & Tag-Assist Banner** |
+| :---: | :---: |
+| <img src="app/src/main/res/drawable/img_banner_ghost_lab_1798558015655.jpg" alt="Shadow Ghost Lab Arena Banner" width="100%" /> | <img src="app/src/main/res/drawable/img_banner_stage_destruction_1798633758902.jpg" alt="Stage Destruction & Tag-Assist Banner" width="100%" /> |
+| Full-bleed obsidian holographic arena backdrop backing the **Ghost Lab** tab inside Career Hub with shareable `AETHER-GHOST:...` DNA codes and evolving rival tiers (`ECHO` → `NEMESIS`). | Shattered obsidian arena fissures and dashing striker burst illustrating escalating Corner Break stage destruction (`DMG L1/L2`) and Tag-Assist call-ins (`BundledArtCatalog.stageDestructionBannerRes()`). |
+
+| **Apex Dynamics — Super-Armor & Storm Arena** | **Sovereign Impact — Shattering Pillars & Parry Counter** |
+| :---: | :---: |
+| <img src="app/src/main/res/drawable/img_banner_apex_dynamics_1798634555962.jpg" alt="Apex Dynamics Super-Armor Clash Banner" width="100%" /> | <img src="app/src/main/res/drawable/img_banner_sovereign_impact_1798635612061.jpg" alt="Sovereign Impact Shattering Pillars Banner" width="100%" /> |
+| Registered via <code>BundledArtCatalog.apexDynamicsBannerRes()</code> highlighting Overdrive comeback clashes, dynamic lightning weather escalation, and interactive floor hazard eruptions. | Registered via <code>BundledArtCatalog.sovereignImpactBannerRes()</code> showcasing destructible 3D stage pillars, flying debris, Parry Counters, Ground Bounce &amp; Wall Splat physics, and Rage Art cut-ins. |
 
 ### App Icon & Adaptive Launcher Identity
 
@@ -294,12 +379,12 @@ All 13 arenas feature procedural 3D architecture, dynamic sky gradients, atmosph
 - **Versus (1v1 & Local 2P)** — Pick any matchup & stage with customizable rounds, timer, starting meter, damage scale, and modifiers.
 - **Arcade Ladder** — 4-stage gauntlet with score, win streak, time bonus, champion banner, and fighter-specific **Arcade Endings** unlocked in the Codex.
 - **Survival** — Endless waves carrying remaining HP forward, tracking best wave streak.
-- **Tournament Bracket** — Seeded 8-fighter elimination bracket with shareable seed codes, best-of-final toggle, `QF • SF • FINAL` progress indicators, crowns, and champion streak tracking.
+- **Tournament Bracket** — Seeded 8-fighter elimination bracket with shareable seed codes, best-of-final toggle, `QF • SF • FINAL` progress indicators, active-match **Tale of the Tape** (`HP/PWR/SPD` delta), crowns, and champion streak tracking.
 - **Challenge Tower (20 Floors)** — Escalating ladder across Classic (`F1–10`), Elite (`F11–15`), and Boss Rush (`F16–20`) tiers with 1–3★ conditions, speedrun PBs & rank, completion %, and a **Daily Tower Bounty** for bonus Mastery XP.
 - **Training Lab** — Live frame-data side sheet, 11 dummy presets, input recording/playback, combo trial browser (3 per fighter), and one-tap **DRILL** directly from Post-Match.
 - **Spectator / Exhibition Mode** — Watch CPU vs CPU fights with `1x`/`2x` speed toggle, live distance & meter telemetry strip, pause, and exit controls.
-- **Replay Theater** — Save graded matches, filter by mode/grade/favorites, search by fighter or stage, bookmark keyframes, view archive runtime & best grade, and share highlights.
-- **Career & Codex Hub** — 5 tabs (**Analytics**, **Matchups**, **Codex**, **Trophies**, **Quests**) with a top snapshot strip (`Win Rate`, `Peak Lv`, `Tower ★`, `Crowns`), weekly XP quests, head-to-head deltas, and shareable Career Cards.
+- **Replay Theater** — Save graded matches, filter by mode/grade/favorites, search by fighter or stage, bookmark keyframes, inspect a **matchup scouting snapshot** (styles, `PWR/SPD` comparison, runtime in seconds), view archive runtime & best grade, and share highlights.
+- **Career & Codex Hub** — 5 tabs (**Analytics**, **Matchups**, **Codex**, **Trophies**, **Quests**) with a top snapshot strip (`Win Rate`, `Peak Lv`, `Tower ★`, `Crowns`), direct `CLOUD →` hub switcher pill, weekly XP quests, head-to-head deltas, and shareable Career Cards.
 
 ---
 
@@ -401,9 +486,10 @@ Built directly on **OpenGL ES 3.0** (`app/src/main/java/com/example/gl/`):
 
 **Key Engine Optimizations:**
 - **Zero-GC Render Loops:** `ArenaRenderer3D.kt` (including all 13 stage shadow casters and VFX passes), `FighterRenderer3D.kt`, and `CombatGLSurfaceView.kt` reuse pre-allocated scratch `FloatArray` fields with zero per-frame array allocations.
-- **Efficient PBR Shaders (`ShaderProgram.kt`):** Polynomial Fresnel approximations, branched metallic anisotropic (`metal > 0.05`) & clearcoat (`clearcoatMask > 0.01`) passes, early-exit point-light evaluation (`ndotl <= 0.0`), aerial horizon fog blending, and interleaved-gradient-noise soft shadow filtering (`PCF 2×2`, `5-tap`, `9-tap`).
-- **Dynamic Point-Light Priority:** Fresh impact sparks claim slot-0 point-light priority with quadratic decay so clashes illuminate both fighters even during projectile exchanges.
-- **Articulated Fighters & Halo VFX:** 10 silhouettes with procedural armor, hydraulic pistons, glowing energy blades, flowing cloth/belts, dual-layer slash ribbons + EX/Ult echo arcs, and counter-rotating energy aura halo rings on perfect blocks, Aether Bursts, EX Specials, and Ultimates.
+- **Efficient PBR Shaders (`ShaderProgram.kt`):** Polynomial Fresnel approximations, upward-biased Fresnel silhouette rim contours across PBR, Cel-Anime, and Neon Arcade styles, procedural arena floor scuff roughness micro-variation, subtle radial floor sheen ripple, harmonic energy-grid pulsing, branched metallic anisotropic (`metal > 0.05`) & clearcoat (`clearcoatMask > 0.01`) passes, early-exit point-light evaluation (`ndotl <= 0.0`), aerial horizon fog blending, dynamic `uPostFxPulse` radial vignette tightening, and interleaved-gradient-noise soft shadow filtering (`PCF 2×2`, `5-tap`, `9-tap`).
+- **Atmospheric Skybox Shaders (`SkyboxShader`):** Twinkling polar stars behind the Arctic Base aurora, nebula depth band on Space Station/Final Throne, golden-hour sun corona shimmer ring (Sky Dojo, Desert Ruins, Ancient Temple), and volumetric diagonal light shafts.
+- **Dynamic Camera & Impact Feel (`CombatGLSurfaceView.kt`):** Tighter live-combat & KO slow-mo zoom/FOV sweeps, subtle Dutch-angle camera roll during Ultimate cut-ins, guard breaks, KO slow-mo, and heavy shake, plus auto-spawned 3D shockwaves and slot-0 point-light priority for fresh impact sparks.
+- **Articulated Fighters, Wind Particles & Shockwave VFX:** 10 silhouettes with procedural armor, hydraulic pistons, glowing energy blades, flowing cloth/belts, dual-layer slash ribbons + trailing echo arcs on Heavy/Launcher/EX/Ultimate strikes, rising ground pressure-wave rings, counter-rotating energy aura halo rings, and sinusoidal wind-swaying ambient particles (`SNOW`, `CHERRY_BLOSSOM`, `EMBERS`, `STEAM_SPARKS`, `SHATTER_SPARKS`).
 - **Background Texture Thread (`GlTextureThread.kt`):** Keeps texture decoding/uploading off the main UI thread.
 
 ---
@@ -439,7 +525,7 @@ flowchart LR
 - **AI Art Studio (`ai/ArtStudioViewModel.kt`):** View, edit/remix, and share bundled key art, fighter portraits, arena concepts, and custom victory posters.
 - **Cloud Sync (`cloud/CloudSyncRepository.kt` & `GoogleAuthHelper.kt`):** Optional **Google Sign-In via Jetpack Credential Manager** paired with **Firebase Firestore** (zero-trust `firestore.rules`) for durable cross-device sync.
 - **Local Storage (`data/`):** **DataStore Preferences** (`PlayerPrefsRepository.kt`) and replay archive storage (`MatchReplayRepository.kt`).
-- **Procedural Combat Audio (`audio/CombatAudioEngine.kt`):** Low-latency synthesized hits, parries, dashes, guard breaks, and UI feedback cues.
+- **Procedural Combat Audio (`audio/CombatAudioEngine.kt`):** Versioned `v3_` synthesized WAV cache with multi-layer sub-bass drop + transient crack + soft-clipped noise snap (`synthImpactLayer`), shimmering bell-chord decay (`synthBellChord`), combo-pitch risers (capped at `1.48×`), stereo pan spread on combat exchanges, and dynamic music layering (ghost kick, alternating hi-hat accents, downbeat octave pad breath).
 
 ---
 
@@ -449,26 +535,26 @@ All 12 navigation routes (`ScreenRoute`) plus supporting studio & modal overlays
 
 | Screen / File | Purpose |
 | :--- | :--- |
-| `MainMenuScreen.kt` | Grouped 3-zone `NavigationRail`, hero backdrop, live 3D showcase turntable card with `PWR/SPD/RCH` bars, mode tiles |
-| `CharacterSelectScreen.kt` | Roster grid, archetype tag, win/loss/combo record, trial mastery badge, special + `ULTIMATE` badge, move preview, frame data, AI Scout |
-| `StageSelectScreen.kt` | Filterable 13-stage gallery with `LOW-G`, `EDGE HEAT`, and `WET / REFLECT` tags, hazard toggle, matchup chip |
-| `CombatHudOverlay.kt` | Edge-to-edge 3D fight HUD with Focus Mode toggle, specular-sheen health bars, stamina/meter/guard bars, floating text, spectator strip, pause & frame-data drawer |
-| `PostMatchScreen.kt` | Victory/Defeat header, grade + playstyle badge, compact 3×2 combat stat matrix, PB badges, H2H delta, Mastery XP bar, AI Fight Coach, Share & Save Replay |
+| `MainMenuScreen.kt` | Grouped 3-zone `NavigationRail`, hero backdrop, compact **Quick-Play bar** (`QUICK`, `CONTINUE`, `GHOST`), one-tap Quick Match hero card, live 3D showcase turntable card with `PWR/SPD/RCH` bars, mode tiles |
+| `CharacterSelectScreen.kt` | Roster grid, archetype tag, win/loss/combo record, trial mastery badge, special + `ULTIMATE` badge, **Matchup Edge chip**, move preview, frame data, cached AI Scout |
+| `StageSelectScreen.kt` | Filterable 13-stage gallery with live full-bleed stage backdrop preview, `LOW-G`, `EDGE HEAT`, and `WET / REFLECT` tags, hazard toggle, matchup chip |
+| `CombatHudOverlay.kt` | Edge-to-edge 3D fight HUD with Clutch Zone radial vignette, Final Round/Ghost timer highlights, Corner Durability pips, Focus Mode toggle, specular-sheen health bars, floating text, pause & frame-data drawer |
+| `PostMatchScreen.kt` | Victory/Defeat header, grade + playstyle badge, compact 3×2 combat stat matrix, **Match-over-Match Delta strip**, instant offline tip, **one-tap Prescribed Training Drill button**, Mastery XP bar, delta-aware AI Fight Coach, Share & Save Replay |
 | `ChallengeTowerScreen.kt` | Spire backdrop, 20-floor ladder, fighter switcher, tier filters, completion %, speedrun PB totals, Daily Tower Bounty |
-| `TournamentBracketScreen.kt` | 8-fighter elimination bracket, `QF • SF • FINAL` progress pips, seed code, share recap, champion streak |
-| `CareerHubScreen.kt` | Spire backdrop, top snapshot strip (`Win Rate`, `Peak Lv`, `Tower ★`, `Crowns`), Analytics, Matchups, Codex, Trophies, Weekly Quests |
-| `ReplayTheaterScreen.kt` | Filter/search/sort replays, favorites, keyframe bookmarks, total runtime & best-grade summary, share highlights |
-| `CustomizeStudioScreen.kt` | Visual themes, callsign/profile, audio mixing, combat rulesets, touch preset customization |
-| `SettingsScreen.kt` | Graphics quality, visual styles, haptics, accessibility, key remapping, Freeform Touch Layout Editor, onboarding replay |
-| `CloudHubScreen.kt` | Google Sign-In status, cloud sync state, error reporting, sign-out controls |
+| `TournamentBracketScreen.kt` | 8-fighter elimination bracket, `QF • SF • FINAL` progress pips, active **Tale of the Tape** comparison bar, seed code, share recap, champion streak |
+| `CareerHubScreen.kt` | Spire & Ghost Lab backdrops, top snapshot strip (`Win Rate`, `Peak Lv`, `Tower ★`, `Crowns`), `CLOUD →` switcher pill, Analytics, Matchups, **Ghost Lab**, Codex, Trophies, Weekly Quests |
+| `ReplayTheaterScreen.kt` | Holographic archive backdrop, filter/search/sort replays, favorites, keyframe bookmarks, matchup scouting snapshot, **one-tap `GHOST` duel button**, share highlights |
+| `CustomizeStudioScreen.kt` | Armory hangar backdrop, one-tap **SHUFFLE** look button, fighter skins, VFX hues, stage moods, themes, callsign/profile, audio mixing, combat rulesets |
+| `SettingsScreen.kt` | Orbital sanctuary backdrop, Quick-Jump strip (`GAMEPLAY`, `CONTROLS`, `HUBS`), graphics quality, visual styles, haptics, accessibility, key remapping, Freeform Touch Layout Editor, onboarding replay |
+| `CloudHubScreen.kt` | Orbital sanctuary backdrop, `CAREER →` switcher pill, Google Sign-In status, cloud sync state, error reporting, sign-out controls |
 
 ---
 
 ## Project Structure
 
 ```text
-docs/screenshots/                    # 4 full-screen landscape UI preview mockups (kept out of APK)
-app/src/main/res/drawable/           # Launcher icon, hero art, 4 mode banners, 10 portraits, 13 stage backdrops
+docs/screenshots/                    # 16 full-screen landscape UI concept previews (kept out of APK)
+app/src/main/res/drawable/           # 36 raster drawables + 3 XMLs: icon, hero art, 10 mode banners, 10 portraits, 13 stages, VS bg
 app/src/main/java/com/example/
 ├── MainActivity.kt                  # Edge-to-edge entry point & Compose host
 ├── ai/                              # Firebase AI Logic (Fight Coach, Art Studio, BundledArtCatalog, Share Helpers)
@@ -502,12 +588,12 @@ app/src/main/java/com/example/
 
 ## Testing Suite Matrix
 
-**28 JVM & Robolectric test files** live under `app/src/test/java/com/example/`:
+**32 JVM & Robolectric test files** live under `app/src/test/java/com/example/`:
 
 | Category | Test Files |
 | :--- | :--- |
 | **Combat Core & Boundaries** | `CombatEngineTest.kt`, `CombatArchitectureBoundaryTest.kt`, `CombatWaveOneTest.kt`, `CombatWaveThreeTest.kt`, `AuditFixesTest.kt` |
-| **Graphics, AI & Persistence** | `WaveSixGraphicsPolicyTest.kt`, `ArtStudioPromptTest.kt`, `SettingsPersistenceTest.kt` |
+| **Graphics, AI & Persistence** | `WaveSixGraphicsPolicyTest.kt`, `ArtStudioPromptTest.kt`, `SettingsPersistenceTest.kt`, `ShadowGhostAndDeltaTest.kt`, `NextGenEvolutionTest.kt`, `ApexDynamicsTest.kt`, `SovereignImpactTest.kt` |
 | **UI Smoke Flows** | `LaunchToFightSmokeTest.kt`, `UiFlowsSmokeTest.kt`, `WaveThreeUiSmokeTest.kt`, `WaveFourUiSmokeTest.kt`, `WaveFiveUiSmokeTest.kt`, `ExampleRobolectricTest.kt` |
 | **Pure JVM & Feature Waves** | `WaveOneUpgradesTest.kt`, `WaveThreeUpgradesTest.kt`, `WaveFourPureJvmTest.kt`, `WaveFivePureJvmTest.kt`, `WaveSevenFeaturesTest.kt`, `WaveEightFeaturesTest.kt`, `WaveNineFeaturesTest.kt`, `WaveTenFeaturesTest.kt`, `WaveElevenFeaturesTest.kt`, `WaveTwelveFeaturesTest.kt`, `WaveThirteenFeaturesTest.kt`, `WaveFourteenFeaturesTest.kt`, `WaveFifteenFeaturesTest.kt`, `WaveSeventeenFeaturesTest.kt` |
 
@@ -531,6 +617,18 @@ adb exec-out screencap -p > docs/screenshots/live_post_match.png
 adb exec-out screencap -p > docs/screenshots/live_challenge_tower.png
 adb exec-out screencap -p > docs/screenshots/live_tournament.png
 ```
+
+---
+
+## Recent Engineering Highlights
+
+- **Combat Depth & Arena Drama:** Once-per-combo **Wall-Bounce** mechanics with 3-hit **Corner Durability & Corner Break** (`-36 HP`, `+18 MTR`, `FLOOR_CRACK` VFX, hitstop, inward spacing reset), **Final Round** gold tension lighting, and **Clutch Zone** crimson rim pulses + HUD radial vignette.
+- **Shadow Ghost AI Lab:** Distills saved `MatchReplayTape` inputs into pure-JVM `ShadowGhostDna` profiles (`RUSHDOWN`, `TURTLE`, `ZONER`, `GRAPPLER`, `AERIAL`, `BALANCED`) feeding directly into `CombatAiBrain`. Challenge ghosts from the **Main Menu Quick-Play bar**, **Replay Theater**, or the unified **Career Hub → Ghost Lab** tab.
+- **3D Visuals, Zero-GC Trails & Audio:** Unique articulated 3D **Victory poses** for all 10 fighter silhouettes, zero-allocation afterimage trail rendering in `FighterRenderer3D`, live Final Round/Clutch/Corner Break Fresnel rim pulses, plus `WALL_BOUNCE`, `CORNER_BREAK`, and `GHOST_CHIME` procedural `v3_` SFX.
+- **Smarter AI Coach & Drill Linking:** Match-over-match telemetry deltas (`MatchDeltaSummary`) injected directly into the **Firebase AI Logic** prompt and rendered post-match alongside a one-tap **Prescribed Training Lab Drill** launcher (`TrainingDrillPrescription`). Pre-match scouting reports are now LRU-cached per matchup/difficulty/record key.
+- **Visual Polish & Navigation:** Full-bleed Coil `AsyncImage` backdrops across Challenge Tower, Career Hub, **Ghost Lab**, Replay Theater, Cloud Hub, Settings, Stage Select (live selected stage), and Customize Studio (armory hangar); grouped Quick-Jump Settings strip, Quick-Play launch bar (`QUICK` / `CONTINUE` / `GHOST`), Career ↔ Cloud switcher pills, one-tap **SHUFFLE** look randomizer, and an **in-pause expandable Move List Card** with instant **Auto-Combo** toggle.
+- **Next-Gen Combat & Progression Evolution:** **Drive-Cancel Dash** (`25` meter mid-attack cancel with shockwave & `DRIVE_CANCEL` SFX), **Dynamic Stage Destruction** (escalating `DMG L1/L2` heat & fissures on Corner Break), **Tag-Assist Striker Call-Ins** (`12s` cooldown partner attack, selectable in Character Select), **Cinematic Round 1 Fly-In & Corner Break Cameras**, **One-Button Auto-Combo** casual mode (`L → L → H → Special/EX`), **Shareable Checksummed Ghost DNA Codes** (`AETHER-GHOST:...` CRC-16) with **Evolving Rival Tiers** (`ECHO` → `VETERAN` → `APEX` → `NEMESIS`), round-persistent floor crack decals (`1800f`) & continuous elemental fighter aura rings, and archetype-tuned weapon/element hit SFX across all 10 fighters.
+- **Apex Dynamics Update:** **Interactive 3D Arena Hazards** (`THERMAL VENT`, `SHOCK CONDUIT`, `CRYO PULSE`, `VOID RIFT` with 90-frame telegraphs & stage transitions), **Dynamic Mid-Match Weather & Lightning Pulses** escalating across rounds/destruction, **Overdrive Comeback State** (auto-triggered below 30% HP with golden-crimson aura & `+15%` meter surge) & **Super-Armor Clashes** (`ARMOR_CLASH` SFX, shockwave freeze), extended orbiting **Last-Hit Slow-Mo Finish Camera**, **Survival & Challenge Tower Passive Perk Draft** (8 stackable perks across 3-card drafts), **Pre-Fight Rivalry Banter Cards** (pairwise iconic exchanges + mirror matches), offline **Ghost League Seasonal Ladder** (`BRONZE` → `APEX` with LP, streaks & promotion bonuses), and **Post-Match Gemini AI Play-by-Play Highlight Recap Cards** (structured JSON via Firebase AI Logic `gemini-4-hydrogen` + `gemini-3.5-flash-lite` failover).
 
 ---
 

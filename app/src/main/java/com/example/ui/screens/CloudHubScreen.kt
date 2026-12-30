@@ -51,18 +51,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.ai.BundledArtCatalog
 import com.example.cloud.CloudSyncRepository
 import com.example.cloud.onGoogleSignInClicked
 import com.example.cloud.signOutGoogle
@@ -104,7 +110,8 @@ fun CloudHubScreen(
     milestones: List<MilestoneSpec> = emptyList(),
     tournamentCrowns: Int = localSnapshot.tournamentCrowns,
     towerBestTimes: Map<Int, Int> = emptyMap(),
-    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap()
+    drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
+    onOpenCareer: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -124,16 +131,38 @@ fun CloudHubScreen(
 
     val cancelledMsg = stringResource(R.string.cloud_auth_cancelled)
 
+    val cloudBannerRes = remember { BundledArtCatalog.cloudNexusBannerRes() }
+    val previewPainter = if (LocalInspectionMode.current) painterResource(id = cloudBannerRes) else null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("cloud_hub_screen")
     ) {
+        AsyncImage(
+            model = cloudBannerRes,
+            contentDescription = "Cloud nexus sanctuary atmosphere",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
+                        0.32f to ObsidianVoid.copy(alpha = 0.85f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = AetherDimens.ScreenHorizontalPadding, vertical = AetherDimens.ScreenVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(AetherDimens.Space12)
         ) {
@@ -163,6 +192,28 @@ fun CloudHubScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                }
+                Surface(
+                    color = ObsidianElevated.copy(alpha = 0.72f),
+                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("cloud_open_career_pill")
+                        .clickable(onClick = onOpenCareer)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "CAREER →",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+                            color = AetherCyan,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

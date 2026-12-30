@@ -152,7 +152,11 @@ fun MainMenuScreen(
     onOpenDailyBounty: () -> Unit = {},
     loadoutPresets: List<com.example.model.FighterLoadoutPreset> = emptyList(),
     onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
-    unclaimedWeeklyQuestsCount: Int = 0
+    unclaimedWeeklyQuestsCount: Int = 0,
+    hasSavedGhost: Boolean = false,
+    onChallengeLatestGhost: () -> Unit = {},
+    continueLabel: String? = null,
+    onContinueActive: () -> Unit = {}
 ) {
     var showControlsGuide by remember { mutableStateOf(false) }
     var showTutorialModal by remember { mutableStateOf(false) }
@@ -383,14 +387,87 @@ fun MainMenuScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Surface(
-                    color = ObsidianSurface.copy(alpha = 0.78f),
-                    border = BorderStroke(0.8.dp, CrimsonStrike.copy(alpha = 0.58f)),
-                    shape = RoundedCornerShape(10.dp),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .menuFocusableCard(accent = CrimsonStrike, shape = RoundedCornerShape(10.dp))
+                        .testTag("menu_quick_play_bar"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = CrimsonStrike.copy(alpha = 0.14f),
+                        border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.65f)),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("menu_quick_chip")
+                            .clickable(onClick = onQuickMatch)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = "⚡ QUICK",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = CrimsonStrike,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (continueLabel != null) {
+                        Surface(
+                            color = SolarGold.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("menu_continue_chip")
+                                .clickable(onClick = onContinueActive)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = continueLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = SolarGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (hasSavedGhost) {
+                        Surface(
+                            color = VioletPlasma.copy(alpha = 0.16f),
+                            border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.70f)),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("menu_ghost_chip")
+                                .clickable(onClick = onChallengeLatestGhost)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "◈ GHOST",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = VioletPlasma,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Surface(
+                    color = ObsidianSurface.copy(alpha = 0.80f),
+                    border = BorderStroke(0.75.dp, CrimsonStrike.copy(alpha = 0.68f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .menuFocusableCard(accent = CrimsonStrike, shape = RoundedCornerShape(12.dp))
                         .testTag("menu_quick_match_button")
                         .clickable(onClick = onQuickMatch)
                 ) {
@@ -405,31 +482,47 @@ fun MainMenuScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Launch quick match",
-                                tint = CrimsonStrike
-                            )
+                            Surface(
+                                color = CrimsonStrike.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = "Launch quick match",
+                                        tint = CrimsonStrike,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             Column {
                                 Text(
                                     text = "QUICK MATCH",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black, letterSpacing = 0.6.sp),
                                     color = Color.White,
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Random fighters & arena",
+                                    text = "One-tap fight • Random fighters & arena",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     maxLines = 1
                                 )
                             }
                         }
-                        Text(
-                            text = "PLAY →",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = SolarGold
-                        )
+                        Surface(
+                            color = SolarGold.copy(alpha = 0.14f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "FIGHT →",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = SolarGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 

@@ -552,7 +552,9 @@ data class GameSettings(
     val touchLayoutPreset: TouchLayoutPreset = TouchLayoutPreset.DEFAULT,
     val touchEdgeInsetDp: Float = 0f,
     val controlBindings: ControlBindings = ControlBindings(),
-    val customTouchLayout: CustomTouchLayout = CustomTouchLayout()
+    val customTouchLayout: CustomTouchLayout = CustomTouchLayout(),
+    val autoComboEnabled: Boolean = false,
+    val preferredStrikerId: String = ""
 )
 
 data class FighterRecord(
@@ -607,7 +609,9 @@ data class PlayerInputState(
     val exSpecialPressed: Boolean = false,
     val grabPressed: Boolean = false,
     val ultimatePressed: Boolean = false,
-    val burstPressed: Boolean = false
+    val burstPressed: Boolean = false,
+    val driveCancelPressed: Boolean = false,
+    val assistPressed: Boolean = false
 )
 
 data class FighterState(
@@ -645,7 +649,10 @@ data class FighterState(
     val roundsWon: Int = 0,
     val isGrounded: Boolean = true,
     val invulnerableFrames: Int = 0,
-    val auraPulse: Float = 0f
+    val auraPulse: Float = 0f,
+    val overdriveActive: Boolean = false,
+    val overdriveUsedThisRound: Boolean = false,
+    val superArmorActive: Boolean = false
 ) {
     val healthFraction: Float get() = (health / fighter.maxHealth).coerceIn(0f, 1f)
     val trailingHealthFraction: Float get() = (trailingHealth / fighter.maxHealth).coerceIn(0f, 1f)
@@ -784,7 +791,40 @@ data class CombatSnapshot(
     val trainingPeakComboDamage: Float = 0f,
     val trainingComboDps: Float = 0f,
     val trainingPeakComboDps: Float = 0f,
-    val trainingDummyRegenEnabled: Boolean = true
+    val trainingDummyRegenEnabled: Boolean = true,
+    val leftCornerHp: Int = 3,
+    val rightCornerHp: Int = 3,
+    val isFinalRound: Boolean = false,
+    val clutchZoneActive: Boolean = false,
+    val cornerBreakFlashFrames: Int = 0,
+    val activeGhostLabel: String? = null,
+    val stageDestructionLevel: Int = 0,
+    val assistCooldownFraction: Float = 0f,
+    val assistActiveFrames: Int = 0,
+    val assistFighterId: String = "",
+    val driveCancelFlashFrames: Int = 0,
+    val introFlyInActive: Boolean = false,
+    val activeGhostRivalTier: String? = null,
+    val hazardNode: ArenaHazardNode = ArenaHazardNode(),
+    val weatherIntensity: Float = 0.25f,
+    val lightningFlashFrames: Int = 0,
+    val armorClashFlashFrames: Int = 0,
+    val stageTransitionPhase: Int = 0,
+    val activePerkIds: List<String> = emptyList(),
+    val lastHitSlowMoActive: Boolean = false,
+    val pillars: List<StagePillarState> = emptyList(),
+    val debrisParticles: List<DebrisParticle> = emptyList(),
+    val wallSplatFrames: Int = 0,
+    val wallSplatIsP1: Boolean = false,
+    val groundBounceFlashFrames: Int = 0,
+    val parryCounterActiveFrames: Int = 0,
+    val parryCounterIsP1: Boolean = true,
+    val rageArtCutIn: RageArtCutInState = RageArtCutInState(),
+    val trialTimingFeedback: TrialTimingFeedback? = null,
+    val crowdExcitement: Float = 0.25f,
+    val p1PillarsBroken: Int = 0,
+    val p1WallSplats: Int = 0,
+    val p1RageArtsUsed: Int = 0
 ) {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = System.identityHashCode(this)

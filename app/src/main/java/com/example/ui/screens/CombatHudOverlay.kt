@@ -95,6 +95,7 @@ import com.example.ui.components.IntroControlLegend
 import com.example.ui.components.PauseModalOverlay
 import com.example.ui.components.ProjectedFloatingTextLayer
 import com.example.ui.components.ReplayPlaybackBar
+import com.example.ui.components.RivalryBanterBanner
 import com.example.ui.components.TimedFloatingText
 import com.example.ui.components.TrainingComboTrialCard
 import com.example.ui.components.TrainingHudBar
@@ -181,7 +182,11 @@ fun CombatHudOverlay(
     onRefillMeters: () -> Unit = {},
     replayHighlightReelActive: Boolean = false,
     onToggleReplayHighlightReel: () -> Unit = {},
-    onJumpNextReplayBookmark: () -> Unit = {}
+    onJumpNextReplayBookmark: () -> Unit = {},
+    onDriveCancel: () -> Unit = {},
+    onAssist: () -> Unit = {},
+    onToggleAutoCombo: (Boolean) -> Unit = {},
+    onOpenPhotoMode: () -> Unit = {}
 ) {
     var showFrameDataSheet by remember { mutableStateOf(false) }
     var showControlsGuide by remember { mutableStateOf(false) }
@@ -236,6 +241,25 @@ fun CombatHudOverlay(
     val hudScale = settings.hudScale.coerceIn(0.8f, 1.2f)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle crimson edge pulse during Clutch Zone (low HP / final tension)
+        if (snapshot.clutchZoneActive && snapshot.screenFlashFrames == 0) {
+            val clutchAlpha = (0.14f + 0.10f * ((ultPulseScale - 0.96f) / 0.11f)).coerceIn(0.08f, 0.28f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Transparent,
+                                CrimsonStrike.copy(alpha = clutchAlpha)
+                            )
+                        )
+                    )
+                    .testTag("hud_clutch_vignette")
+            )
+        }
+
         // Radial Screen Flash Overlay on Heavy / Special / Perfect Block / KO impacts
         if (snapshot.screenFlashFrames > 0) {
             val rgb = snapshot.screenFlashColorRgb
@@ -343,8 +367,11 @@ fun CombatHudOverlay(
                         Surface(
                             color = ObsidianSurface.copy(alpha = 0.80f),
                             border = BorderStroke(
-                                0.5.dp,
+                                if (snapshot.clutchZoneActive || snapshot.isFinalRound || snapshot.activeGhostLabel != null) 1.dp else 0.5.dp,
                                 when {
+                                    snapshot.clutchZoneActive -> CrimsonStrike.copy(alpha = 0.85f)
+                                    snapshot.isFinalRound -> SolarGold.copy(alpha = 0.82f)
+                                    snapshot.activeGhostLabel != null -> VioletPlasma.copy(alpha = 0.78f)
                                     gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.65f)
                                     gameMode == GameMode.TOURNAMENT -> SolarGold.copy(alpha = 0.68f)
                                     gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.65f)
@@ -363,26 +390,31 @@ fun CombatHudOverlay(
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = if (snapshot.timerSeconds <= 15 && !timerInfinite) CrimsonStrike else Color.White
                                 )
-                                val roundLabel = when (gameMode) {
-                                    GameMode.TRAINING -> "LAB"
-                                    GameMode.ARCADE -> if (arcadeStageIndex >= 3) {
+                                val roundLabel = when {
+                                    snapshot.activeGhostLabel != null -> "GHOST•R${snapshot.roundNumber}"
+                                    snapshot.isFinalRound && gameMode == GameMode.VERSUS -> "FINAL"
+                                    gameMode == GameMode.TRAINING -> "LAB"
+                                    gameMode == GameMode.ARCADE -> if (arcadeStageIndex >= 3) {
                                         "R${snapshot.roundNumber} • BOSS"
                                     } else {
                                         "R${snapshot.roundNumber} • ${arcadeStageIndex + 1}/4"
                                     }
-                                    GameMode.SURVIVAL -> stringResource(
+                                    gameMode == GameMode.SURVIVAL -> stringResource(
                                         R.string.hud_survival_tier,
                                         stringResource(R.string.hud_survival_wave, survivalWave),
                                         survivalDifficulty.label.uppercase().take(4)
                                     )
-                                    GameMode.TOURNAMENT -> "R${snapshot.roundNumber} • ${(tournamentRoundLabel ?: "TRN").take(3)}"
-                                    GameMode.CHALLENGE_TOWER -> "R${snapshot.roundNumber} • TWR"
-                                    GameMode.VERSUS -> if (snapshot.isSpectatorMode) "CPU•R${snapshot.roundNumber}" else "R${snapshot.roundNumber}"
+                                    gameMode == GameMode.TOURNAMENT -> "R${snapshot.roundNumber} • ${(tournamentRoundLabel ?: "TRN").take(3)}"
+                                    gameMode == GameMode.CHALLENGE_TOWER -> "R${snapshot.roundNumber} • TWR"
+                                    else -> if (snapshot.isSpectatorMode) "CPU•R${snapshot.roundNumber}" else "R${snapshot.roundNumber}"
                                 }
                                 Text(
                                     text = roundLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when {
+                                        snapshot.clutchZoneActive -> CrimsonStrike
+                                        snapshot.activeGhostLabel != null -> VioletPlasma
+                                        snapshot.isFinalRound -> SolarGold
                                         gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold
                                         gameMode == GameMode.TOURNAMENT || gameMode == GameMode.CHALLENGE_TOWER -> SolarGold
                                         gameMode == GameMode.SURVIVAL -> EmeraldGuard
@@ -391,6 +423,131 @@ fun CombatHudOverlay(
                                     },
                                     maxLines = 1
                                 )
+                            }
+                        }
+                        if (snapshot.leftCornerHp < 3 || snapshot.rightCornerHp < 3 || snapshot.activeGhostLabel != null || snapshot.stageDestructionLevel > 0) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.testTag("hud_corner_ghost_strip")
+                            ) {
+                                if (snapshot.leftCornerHp < 3) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        repeat(3) { idx ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(
+                                                        color = if (idx < snapshot.leftCornerHp) SolarGold else CrimsonStrike.copy(alpha = 0.35f),
+                                                        shape = androidx.compose.foundation.shape.CircleShape
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                                snapshot.activeGhostLabel?.let { ghostLabel ->
+                                    val tierPrefix = snapshot.activeGhostRivalTier?.let { "$it•" } ?: ""
+                                    Surface(
+                                        color = VioletPlasma.copy(alpha = 0.18f),
+                                        border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            text = "$tierPrefix${ghostLabel.take(10)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                                            color = VioletPlasma,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                if (snapshot.stageDestructionLevel > 0) {
+                                    Surface(
+                                        color = CrimsonStrike.copy(alpha = 0.22f),
+                                        border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.72f)),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.testTag("hud_stage_destruction_pill")
+                                    ) {
+                                        Text(
+                                            text = "DMG L${snapshot.stageDestructionLevel}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
+                                            color = SolarGold,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                if (snapshot.rightCornerHp < 3) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        repeat(3) { idx ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(
+                                                        color = if (idx < snapshot.rightCornerHp) SolarGold else CrimsonStrike.copy(alpha = 0.35f),
+                                                        shape = androidx.compose.foundation.shape.CircleShape
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (snapshot.hazardNode.isVisible || snapshot.p1.overdriveActive || snapshot.p2.overdriveActive || snapshot.activePerkIds.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (snapshot.hazardNode.isVisible) {
+                                    val hzColor = if (snapshot.hazardNode.isActive) CrimsonStrike else SolarGold
+                                    Surface(
+                                        color = hzColor.copy(alpha = 0.24f),
+                                        border = BorderStroke(0.5.dp, hzColor),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.testTag("hud_hazard_warning_pill")
+                                    ) {
+                                        Text(
+                                            text = if (snapshot.hazardNode.isActive) "⚠ ${snapshot.hazardNode.element.label}!" else "⚠ ${snapshot.hazardNode.element.label}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black),
+                                            color = hzColor,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                if (snapshot.p1.overdriveActive || snapshot.p2.overdriveActive) {
+                                    Surface(
+                                        color = SolarGold.copy(alpha = 0.24f),
+                                        border = BorderStroke(0.5.dp, SolarGold),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.testTag("hud_overdrive_badge")
+                                    ) {
+                                        Text(
+                                            text = "OVERDRIVE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black),
+                                            color = SolarGold,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                snapshot.activePerkIds.take(3).forEach { perkId ->
+                                    val badge = com.example.model.RunPerkCatalog.byId(perkId)?.shortBadge ?: return@forEach
+                                    Surface(
+                                        color = EmeraldGuard.copy(alpha = 0.18f),
+                                        border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.72f)),
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, fontWeight = FontWeight.Bold),
+                                            color = EmeraldGuard,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         Row(
@@ -1154,6 +1311,115 @@ fun CombatHudOverlay(
                         }
                 )
             }
+
+            // Compact Bottom-Center Tactical Strip: Drive-Cancel (DC), Tag-Assist (AST), and AUTO badge
+            if (!snapshot.isReplayMode && !snapshot.isSpectatorMode && !focusModeEnabled) {
+                val dcReady = snapshot.p1.ultimateMeter >= 25f
+                val assistReady = snapshot.assistCooldownFraction <= 0f
+                val assistAllowed = snapshot.drillScorecard == null
+                val strikerName = remember(snapshot.assistFighterId) {
+                    if (snapshot.assistFighterId.isNotEmpty()) {
+                        com.example.model.FighterCatalog.byId(snapshot.assistFighterId).name.take(3).uppercase()
+                    } else "AST"
+                }
+                val cdPct = ((1f - snapshot.assistCooldownFraction) * 100f).toInt().coerceIn(0, 100)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .alpha(hudAlpha.coerceAtLeast(0.75f)),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (dcReady) AetherCyan.copy(alpha = 0.24f) else ObsidianSurface.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            if (dcReady) 1.dp else 0.5.dp,
+                            if (dcReady) AetherCyan else ObsidianOutline.copy(alpha = 0.45f)
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(enabled = dcReady, onClick = onDriveCancel)
+                            .testTag("hud_drive_cancel_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                            Text(
+                                text = "DC",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+                                color = if (dcReady) AetherCyan else TextSecondary.copy(alpha = 0.55f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (assistAllowed) {
+                        Surface(
+                            color = if (assistReady) EmeraldGuard.copy(alpha = 0.24f) else ObsidianSurface.copy(alpha = 0.65f),
+                            border = BorderStroke(
+                                if (assistReady) 1.dp else 0.5.dp,
+                                if (assistReady) EmeraldGuard else ObsidianOutline.copy(alpha = 0.45f)
+                            ),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable(enabled = assistReady, onClick = onAssist)
+                                .testTag("hud_assist_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Text(
+                                    text = if (assistReady) "AST $strikerName" else "AST $cdPct%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+                                    color = if (assistReady) EmeraldGuard else TextSecondary.copy(alpha = 0.7f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (settings.autoComboEnabled) {
+                        Surface(
+                            color = SolarGold.copy(alpha = 0.20f),
+                            border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.80f)),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.testTag("hud_auto_combo_badge")
+                        ) {
+                            Text(
+                                text = "AUTO",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 9.sp),
+                                color = SolarGold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pre-Fight Rivalry Banter Card during Round 1 camera fly-in
+        if (snapshot.introFlyInActive && !snapshot.isReplayMode && !snapshot.isPaused) {
+            RivalryBanterBanner(
+                p1 = snapshot.p1.fighter,
+                p2 = snapshot.p2.fighter,
+                customPortraits = customPortraits,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 26.dp)
+            )
+        }
+
+        // Live Combo Trial beat-window timing grade in Training Lab
+        if (gameMode == GameMode.TRAINING && snapshot.trialTimingFeedback != null && !snapshot.isPaused) {
+            com.example.ui.components.TrialTimingBarBadge(
+                feedback = snapshot.trialTimingFeedback,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 86.dp)
+            )
+        }
+
+        // Cinematic Ultimate Rage Art letterbox cut-in splash
+        if (snapshot.rageArtCutIn.active) {
+            com.example.ui.components.RageArtCutInOverlay(state = snapshot.rageArtCutIn)
         }
 
         // Pause Modal Overlay
@@ -1169,6 +1435,8 @@ fun CombatHudOverlay(
                 onVisualStyleChange = onVisualStyleChange,
                 onSwapFighter = onSwapFighter,
                 onSwapStage = onSwapStage,
+                onToggleAutoCombo = onToggleAutoCombo,
+                onOpenPhotoMode = onOpenPhotoMode,
                 onRestart = onRestart,
                 onExitToMenu = onExitToMenu
             )

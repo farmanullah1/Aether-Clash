@@ -102,6 +102,21 @@ class CombatEngine(
     private var ultimateCasterIsP1 = true
     private var koSlowMoFrames = 0
     private var announcementText: String? = "ROUND 1"
+    private var pillars: List<com.example.model.StagePillarState> = com.example.model.StagePillarState.defaultForStage()
+    private val debrisParticles = ArrayList<com.example.model.DebrisParticle>()
+    private var wallSplatFrames = 0
+    private var wallSplatIsP1 = false
+    private var groundBounceFlashFrames = 0
+    private var p1GroundBouncedThisCombo = false
+    private var p2GroundBouncedThisCombo = false
+    private var parryCounterActiveFrames = 0
+    private var parryCounterIsP1 = true
+    private var rageArtCutIn = com.example.model.RageArtCutInState()
+    private var trialTimingFeedback: com.example.model.TrialTimingFeedback? = null
+    private var crowdExcitement = 0.25f
+    private var p1PillarsBroken = 0
+    private var p1WallSplats = 0
+    private var p1RageArtsUsed = 0
     private var transientBannerFrames = 0
     private var calloutText: String? = null
     private var calloutIsP1: Boolean = true
@@ -120,6 +135,31 @@ class CombatEngine(
     private var nextProjectileId = 1
     private var nextSparkId = 1
     private var nextVfxId = 1
+
+    private var leftCornerHp = 3
+    private var rightCornerHp = 3
+    private var cornerBreakFlashFrames = 0
+    private var p1WallBouncedThisCombo = false
+    private var p2WallBouncedThisCombo = false
+    private var activeGhostProfile: AiFighterProfile? = null
+    private var activeGhostLabel: String? = null
+    private var activeGhostRivalTier: String? = null
+    private var stageDestructionLevel = 0
+    private var driveCancelFlashFrames = 0
+    private var assistFighterId = ""
+    private var assistCooldownFrames = 0
+    private var assistActiveFrames = 0
+    private var assistHitApplied = false
+    private val assistMaxCooldownFrames = 720 // 12s at 60 Hz
+    private var activePerkIds: List<String> = emptyList()
+    private var activePerkMods: com.example.model.RunPerkModifiers = com.example.model.RunPerkModifiers()
+    private var hazardNode: com.example.model.ArenaHazardNode = com.example.model.ArenaHazardNode()
+    private var hazardCooldownFrames = 360
+    private var weatherIntensity = 0.25f
+    private var lightningFlashFrames = 0
+    private var armorClashFlashFrames = 0
+    private var stageTransitionPhase = 0
+    private var lastHitSlowMoActive = false
 
     // Telemetry accumulators for Gemini AI Coach
     private var p1DamageDealt = 0f
@@ -153,7 +193,7 @@ class CombatEngine(
     private fun activeDamageMultiplier(): Float {
         val base = activeRuleset.damageScale
         val glass = if (MatchModifier.GLASS_CANNON in activeRuleset.modifiers) 1.45f else 1.0f
-        return base * glass
+        return base * glass * activePerkMods.damageMult
     }
 
     private fun activeMoveSpeedMultiplier(): Float =
@@ -179,7 +219,11 @@ class CombatEngine(
         isSpectatorMode: Boolean = false,
         p2RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
         p1RivalStyle: AiRivalStyle = AiRivalStyle.BALANCED,
-        towerFloorNumber: Int = 0
+        towerFloorNumber: Int = 0,
+        shadowGhostDna: com.example.model.ShadowGhostDna? = null,
+        shadowGhostTier: com.example.model.GhostRivalTier = com.example.model.GhostRivalTier.ECHO,
+        p1StrikerId: String = "",
+        p1ActivePerkIds: List<String> = emptyList()
     ): CombatSnapshot {
         val safeRules = customRuleset.sanitized
         p1Spec = p1Fighter
@@ -195,6 +239,41 @@ class CombatEngine(
         this.p1RivalStyle = p1RivalStyle
         this.p2RivalStyle = p2RivalStyle
         this.activeTowerFloorNumber = if (gameMode == GameMode.CHALLENGE_TOWER) towerFloorNumber else 0
+        this.activeGhostProfile = shadowGhostDna?.let { AiFighterProfile.fromGhostDna(it, shadowGhostTier) }
+        this.activeGhostLabel = shadowGhostDna?.styleTag
+        this.activeGhostRivalTier = if (shadowGhostDna != null) shadowGhostTier.label else null
+        this.stageDestructionLevel = 0
+        this.driveCancelFlashFrames = 0
+        this.assistCooldownFrames = 0
+        this.assistActiveFrames = 0
+        this.assistHitApplied = false
+        this.assistFighterId = p1StrikerId.takeIf { it.isNotBlank() && it != p1Fighter.id }
+            ?: FighterCatalog.fighters.firstOrNull { it.id != p1Fighter.id && it.id != p2Fighter.id }?.id
+            ?: FighterCatalog.fighters.first().id
+        this.activePerkIds = p1ActivePerkIds.toList()
+        this.activePerkMods = com.example.model.RunPerkCatalog.combineModifiers(this.activePerkIds)
+        this.hazardNode = com.example.model.ArenaHazardNode(element = com.example.model.ArenaHazardElement.forStage(stageSpec.id))
+        this.hazardCooldownFrames = 360
+        this.weatherIntensity = 0.25f
+        this.lightningFlashFrames = 0
+        this.armorClashFlashFrames = 0
+        this.stageTransitionPhase = 0
+        this.lastHitSlowMoActive = false
+        this.pillars = com.example.model.StagePillarState.defaultForStage(arenaHalfWidth)
+        this.debrisParticles.clear()
+        this.wallSplatFrames = 0
+        this.wallSplatIsP1 = false
+        this.groundBounceFlashFrames = 0
+        this.p1GroundBouncedThisCombo = false
+        this.p2GroundBouncedThisCombo = false
+        this.parryCounterActiveFrames = 0
+        this.parryCounterIsP1 = true
+        this.rageArtCutIn = com.example.model.RageArtCutInState()
+        this.trialTimingFeedback = null
+        this.crowdExcitement = 0.25f
+        this.p1PillarsBroken = 0
+        this.p1WallSplats = 0
+        this.p1RageArtsUsed = 0
         this.parryTimingTicks = 0
         this.drillScorecard = TrainingDrillScorecard(dummyPreset)
         this.activeRuleset = if (gameMode == GameMode.VERSUS || gameMode == GameMode.TRAINING || gameMode == GameMode.CHALLENGE_TOWER) safeRules else CustomMatchRuleset.STANDARD
@@ -469,6 +548,20 @@ class CombatEngine(
         )
         p1CrouchBlocking = false
         p2CrouchBlocking = false
+        leftCornerHp = 3
+        rightCornerHp = 3
+        cornerBreakFlashFrames = 0
+        driveCancelFlashFrames = 0
+        assistCooldownFrames = 0
+        assistActiveFrames = 0
+        assistHitApplied = false
+        p1WallBouncedThisCombo = false
+        p2WallBouncedThisCombo = false
+        hazardCooldownFrames = 320
+        hazardNode = com.example.model.ArenaHazardNode(element = com.example.model.ArenaHazardElement.forStage(stage.id))
+        lightningFlashFrames = 0
+        armorClashFlashFrames = 0
+        lastHitSlowMoActive = false
         projectiles.clear()
         p1Buffer.consume()
         p2Buffer.consume()
@@ -485,15 +578,27 @@ class CombatEngine(
         screenFlashFrames = 0
         postFxPulse = 0f
         ultimateCutInFrames = 0
+        rageArtCutIn = com.example.model.RageArtCutInState()
         koSlowMoFrames = 0
+        wallSplatFrames = 0
+        groundBounceFlashFrames = 0
+        p1GroundBouncedThisCombo = false
+        p2GroundBouncedThisCombo = false
+        parryCounterActiveFrames = 0
+        debrisParticles.clear()
+        pillars = com.example.model.StagePillarState.defaultForStage(arenaHalfWidth)
         transientBannerFrames = 0
         calloutText = null
         calloutFrames = 0
         announcementText = when {
             mode == GameMode.TRAINING -> "TRAINING"
             mode == GameMode.SURVIVAL -> "SURVIVAL"
-            roundsToWin > 1 && roundNumber == 3 -> "FINAL ROUND"
+            activeGhostLabel != null && roundNumber == 1 -> "GHOST DUEL"
+            roundsToWin > 1 && p1Rounds == roundsToWin - 1 && p2Rounds == roundsToWin - 1 -> "FINAL ROUND"
             else -> "ROUND $roundNumber"
+        }
+        if (activeGhostLabel != null && roundNumber == 1) {
+            onSfx(SfxType.GHOST_CHIME)
         }
     }
 
@@ -565,7 +670,27 @@ class CombatEngine(
         }
 
         if (screenFlashFrames > 0) screenFlashFrames--
+        if (cornerBreakFlashFrames > 0) cornerBreakFlashFrames--
+        if (driveCancelFlashFrames > 0) driveCancelFlashFrames--
+        if (assistCooldownFrames > 0) assistCooldownFrames--
+        if (assistActiveFrames > 0) assistActiveFrames--
         if (parryTimingTicks > 0) parryTimingTicks--
+        if (parryCounterActiveFrames > 0) parryCounterActiveFrames--
+        if (wallSplatFrames > 0) wallSplatFrames--
+        if (groundBounceFlashFrames > 0) groundBounceFlashFrames--
+        trialTimingFeedback = trialTimingFeedback?.let {
+            if (it.remainingFrames <= 1) null else it.copy(remainingFrames = it.remainingFrames - 1)
+        }
+        crowdExcitement = (crowdExcitement - 0.0018f).coerceAtLeast(if (roundNumber >= 3) 0.42f else 0.22f)
+        tickPillarsAndDebris()
+        if (p1.action != ActionType.HITSTUN && p1.action != ActionType.KNOCKDOWN) {
+            p1WallBouncedThisCombo = false
+            p1GroundBouncedThisCombo = false
+        }
+        if (p2.action != ActionType.HITSTUN && p2.action != ActionType.KNOCKDOWN) {
+            p2WallBouncedThisCombo = false
+            p2GroundBouncedThisCombo = false
+        }
         if (mode == GameMode.TRAINING) {
             if (p1.comboCount > 0) {
                 trainingComboDurationFrames++
@@ -632,9 +757,28 @@ class CombatEngine(
         p1 = p1.copy(trailingHealth = p1.trailingHealth + (p1.health - p1.trailingHealth) * 0.08f)
         p2 = p2.copy(trailingHealth = p2.trailingHealth + (p2.health - p2.trailingHealth) * 0.08f)
         cameraShake *= 0.85f
+        if (lightningFlashFrames > 0) lightningFlashFrames--
+        if (armorClashFlashFrames > 0) armorClashFlashFrames--
+        // Dynamic weather escalation across rounds and stage destruction
+        val targetWeather = (0.20f + (roundNumber - 1) * 0.24f + stageDestructionLevel * 0.18f).coerceIn(0.20f, 1.0f)
+        weatherIntensity += (targetWeather - weatherIntensity) * 0.02f
+        val targetStagePhase = maxOf(stageDestructionLevel, (roundNumber - 1).coerceAtMost(2))
+        if (targetStagePhase > stageTransitionPhase) {
+            stageTransitionPhase = targetStagePhase
+        }
+        if (weatherIntensity > 0.52f && phase == MatchPhase.FIGHTING && frameTick % 240L == 0L) {
+            lightningFlashFrames = 7
+        }
 
         if (ultimateCutInFrames > 0) {
             ultimateCutInFrames--
+            if (rageArtCutIn.active) {
+                rageArtCutIn = if (ultimateCutInFrames <= 0) {
+                    com.example.model.RageArtCutInState()
+                } else {
+                    rageArtCutIn.copy(remainingFrames = ultimateCutInFrames)
+                }
+            }
             return buildSnapshot()
         }
 
@@ -707,18 +851,128 @@ class CombatEngine(
                             p1 = p1,
                             p2 = p2,
                             projectiles = projectiles,
-                            rivalStyle = p2RivalStyle
+                            rivalStyle = p2RivalStyle,
+                            overrideProfile = activeGhostProfile
                         )
                     }
                 }
                 lastEffectiveP2Input = effectiveP2Input
+
+                // Drive-Cancel: spend 25 meter mid-attack to snap into an advancing dash for combo extensions
+                if (effectiveP1Input.driveCancelPressed &&
+                    p1.ultimateMeter >= 25f &&
+                    p1.action in setOf(
+                        ActionType.LIGHT_1, ActionType.LIGHT_2, ActionType.LIGHT_3,
+                        ActionType.HEAVY, ActionType.LOW_SWEEP, ActionType.SPECIAL, ActionType.EX_SPECIAL
+                    ) &&
+                    p1.actionFrame >= 4 &&
+                    p1.isGrounded
+                ) {
+                    p1 = p1.copy(
+                        ultimateMeter = (p1.ultimateMeter - 25f).coerceAtLeast(0f),
+                        action = ActionType.RUN,
+                        actionFrame = 0,
+                        vx = p1.facing * 0.42f,
+                        hitConnectedThisAction = false,
+                        auraPulse = 1.4f
+                    )
+                    driveCancelFlashFrames = 18
+                    hitStopFrames = 3
+                    postFxPulse = 0.56f
+                    screenFlashFrames = 3
+                    screenFlashColorRgb = floatArrayOf(0.15f, 0.92f, 1.0f)
+                    onSfx(SfxType.DRIVE_CANCEL)
+                    emitVfx(CombatVfxType.SHOCKWAVE_RING, p1.x, 1.05f, p1.z, floatArrayOf(0.2f, 0.95f, 1f), 1.35f)
+                    triggerCallout("DRIVE CANCEL!", true, frames = 30)
+                }
+
+                // Tag-Assist Striker call-in (12s cooldown, disabled in training drills)
+                if (effectiveP1Input.assistPressed &&
+                    assistCooldownFrames <= 0 &&
+                    assistFighterId.isNotBlank() &&
+                    !drillScorecard.isDrill &&
+                    !spectatorMode
+                ) {
+                    val striker = FighterCatalog.byId(assistFighterId)
+                    assistCooldownFrames = assistMaxCooldownFrames
+                    assistActiveFrames = 42
+                    assistHitApplied = false
+                    onSfx(SfxType.ASSIST_STRIKE)
+                    triggerCallout("ASSIST: ${striker.name.uppercase()}!", true, frames = 36)
+                    emitVfx(CombatVfxType.SHOCKWAVE_RING, p1.x - p1.facing * 0.6f, 1.15f, p1.z - 0.35f, striker.energyRgb, 1.25f)
+                }
+                if (assistActiveFrames in 16..26 && !assistHitApplied) {
+                    val striker = FighterCatalog.byId(assistFighterId)
+                    val strikeX = p1.x + p1.facing * 1.45f
+                    if (kotlin.math.abs(strikeX - p2.x) <= 2.65f && p2.action != ActionType.DODGE) {
+                        assistHitApplied = true
+                        val blocked = p2.action == ActionType.BLOCK
+                        val assistDmg = if (blocked) 8f else (34f + striker.statPower * 2.5f)
+                        p2 = p2.copy(
+                            health = (p2.health - assistDmg).coerceAtLeast(if (mode == GameMode.TRAINING) 1f else 0f),
+                            action = if (blocked) ActionType.BLOCK else ActionType.HITSTUN,
+                            actionFrame = 0,
+                            vx = p1.facing * (if (blocked) 0.08f else 0.16f)
+                        )
+                        if (!blocked) {
+                            p1 = p1.copy(comboCount = p1.comboCount + 1, comboDamage = p1.comboDamage + assistDmg)
+                            p1DamageDealt += assistDmg
+                            if (p1.comboCount > p1MaxCombo) p1MaxCombo = p1.comboCount
+                        }
+                        onSpark(HitSparkEvent(nextSparkId++, p2.x, 1.15f, p2.z, striker.energyRgb, 1.35f))
+                        emitVfx(CombatVfxType.FLOATING_TEXT, p2.x, 1.85f, p2.z, striker.energyRgb, 1.0f, if (blocked) "ASSIST BLK" else "ASSIST -${assistDmg.toInt()}")
+                        cameraShake = maxOf(cameraShake, 0.12f)
+                    }
+                }
+
                 p1 = updateFighter(p1, p2, effectiveP1Input, isP1 = true)
                 p2 = updateFighter(p2, p1, effectiveP2Input, isP1 = false)
+                // Super-armor active window during Overdrive Heavy/Special/EX/Ultimate
+                p1 = p1.copy(
+                    superArmorActive = p1.overdriveActive && p1.action in setOf(ActionType.HEAVY, ActionType.SPECIAL, ActionType.EX_SPECIAL, ActionType.ULTIMATE) &&
+                        p1.actionFrame in 2..12
+                )
+                p2 = p2.copy(
+                    superArmorActive = p2.overdriveActive && p2.action in setOf(ActionType.HEAVY, ActionType.SPECIAL, ActionType.EX_SPECIAL, ActionType.ULTIMATE) &&
+                        p2.actionFrame in 2..12
+                )
+                // Overdrive comeback auto-activation below 30% HP (once per round)
+                if (mode != GameMode.TRAINING) {
+                    if (!p1.overdriveUsedThisRound && p1.health > 0f && p1.healthFraction <= 0.30f) {
+                        p1 = p1.copy(
+                            overdriveActive = true,
+                            overdriveUsedThisRound = true,
+                            ultimateMeter = (p1.ultimateMeter + 15f * activePerkMods.meterGainMult).coerceAtMost(100f),
+                            auraPulse = 1.6f
+                        )
+                        onSfx(SfxType.OVERDRIVE_SURGE)
+                        triggerScreenFlash(4, floatArrayOf(1.0f, 0.72f, 0.18f))
+                        emitVfx(CombatVfxType.SHOCKWAVE_RING, p1.x, 1.0f, p1.z, floatArrayOf(1.0f, 0.72f, 0.18f), 1.65f)
+                        triggerCallout("OVERDRIVE!", true, frames = 45)
+                    }
+                    if (!p2.overdriveUsedThisRound && p2.health > 0f && p2.healthFraction <= 0.30f) {
+                        p2 = p2.copy(
+                            overdriveActive = true,
+                            overdriveUsedThisRound = true,
+                            ultimateMeter = (p2.ultimateMeter + 15f).coerceAtMost(100f),
+                            auraPulse = 1.6f
+                        )
+                        onSfx(SfxType.OVERDRIVE_SURGE)
+                        triggerScreenFlash(4, floatArrayOf(1.0f, 0.45f, 0.18f))
+                        emitVfx(CombatVfxType.SHOCKWAVE_RING, p2.x, 1.0f, p2.z, floatArrayOf(1.0f, 0.45f, 0.18f), 1.65f)
+                        triggerCallout("OVERDRIVE!", false, frames = 45)
+                    }
+                }
 
                 if (dailyModifier == DailyModifier.TURBO_METER || MatchModifier.HYPER_METER in activeRuleset.modifiers) {
                     val meterBoost = if (MatchModifier.HYPER_METER in activeRuleset.modifiers) 0.14f else 0.08f
-                    p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + meterBoost).coerceAtMost(100f))
+                    p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + meterBoost * activePerkMods.meterGainMult).coerceAtMost(100f))
                     p2 = p2.copy(ultimateMeter = (p2.ultimateMeter + meterBoost).coerceAtMost(100f))
+                } else if (activePerkMods.meterGainMult > 1f) {
+                    p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + 0.04f * (activePerkMods.meterGainMult - 1f)).coerceAtMost(100f))
+                }
+                if (activePerkMods.guardRegenMult > 1f && p1.action != ActionType.BLOCK) {
+                    p1 = p1.copy(guardMeter = (p1.guardMeter + 0.08f * (activePerkMods.guardRegenMult - 1f)).coerceAtMost(100f))
                 }
 
                 applyStageHazards()
@@ -826,6 +1080,57 @@ class CombatEngine(
                 }
             }
         }
+        // Interactive periodic floor hazard nodes (telegraph 90f -> erupt 24f)
+        if (stageHazardsEnabled && mode != GameMode.TRAINING && !spectatorMode) {
+            if (hazardNode.telegraphFrames > 0) {
+                val nextTele = hazardNode.telegraphFrames - 1
+                hazardNode = if (nextTele == 0) {
+                    onSfx(SfxType.HAZARD_BLAST)
+                    cameraShake = maxOf(cameraShake, 0.16f)
+                    emitVfx(CombatVfxType.SHOCKWAVE_RING, hazardNode.x, 0.12f, 0f, floatArrayOf(1f, 0.55f, 0.15f), 1.55f)
+                    hazardNode.copy(telegraphFrames = 0, activeFrames = 24)
+                } else {
+                    hazardNode.copy(telegraphFrames = nextTele)
+                }
+            } else if (hazardNode.activeFrames > 0) {
+                val nextAct = hazardNode.activeFrames - 1
+                if (nextAct == 18) {
+                    val rad = hazardNode.radius
+                    val dmg = 34f + stageTransitionPhase * 10f
+                    if (abs(p1.x - hazardNode.x) <= rad && p1.isGrounded && p1.invulnerableFrames <= 0) {
+                        val push = if (p1.x >= hazardNode.x) 0.18f else -0.18f
+                        p1 = p1.copy(health = (p1.health - dmg).coerceAtLeast(1f), vx = push, vy = 0.12f, isGrounded = false)
+                        onSpark(HitSparkEvent(nextSparkId++, p1.x, 0.85f, p1.z, floatArrayOf(1f, 0.45f, 0.1f), 1.25f))
+                        triggerCallout("HAZARD HIT!", true, frames = 28)
+                    }
+                    if (abs(p2.x - hazardNode.x) <= rad && p2.isGrounded && p2.invulnerableFrames <= 0) {
+                        val push = if (p2.x >= hazardNode.x) 0.18f else -0.18f
+                        p2 = p2.copy(health = (p2.health - dmg).coerceAtLeast(1f), vx = push, vy = 0.12f, isGrounded = false)
+                        onSpark(HitSparkEvent(nextSparkId++, p2.x, 0.85f, p2.z, floatArrayOf(1f, 0.45f, 0.1f), 1.25f))
+                        triggerCallout("HAZARD HIT!", false, frames = 28)
+                    }
+                }
+                hazardNode = if (nextAct == 0) {
+                    hazardCooldownFrames = 420
+                    hazardNode.copy(activeFrames = 0)
+                } else {
+                    hazardNode.copy(activeFrames = nextAct)
+                }
+            } else {
+                hazardCooldownFrames--
+                if (hazardCooldownFrames <= 0) {
+                    val midX = ((p1.x + p2.x) * 0.5f).coerceIn(-3.6f, 3.6f)
+                    hazardNode = com.example.model.ArenaHazardNode(
+                        x = midX,
+                        radius = 1.15f,
+                        element = com.example.model.ArenaHazardElement.forStage(stage.id),
+                        telegraphFrames = 90,
+                        activeFrames = 0
+                    )
+                    triggerCallout("${hazardNode.element.label}!", true, frames = 36)
+                }
+            }
+        }
     }
 
     private fun handleRoundEnd() {
@@ -836,14 +1141,15 @@ class CombatEngine(
         }
         val wasKo = p1.health <= 0f || p2.health <= 0f
         if (wasKo) {
-            koSlowMoFrames = 36
-            cameraShake = 0.28f
-            postFxPulse = 0.95f
-            triggerScreenFlash(5, floatArrayOf(1f, 0.9f, 0.7f))
+            lastHitSlowMoActive = true
+            koSlowMoFrames = 56
+            cameraShake = 0.30f
+            postFxPulse = 1.0f
+            triggerScreenFlash(6, floatArrayOf(1f, 0.9f, 0.7f))
             val loser = if (p1Win) p2 else p1
-            triggerCameraCue(CameraCueType.KO_FINISH, 72, loser.x)
-            emitVfx(CombatVfxType.FLOOR_CRACK, loser.x, 0.02f, loser.z, loser.fighter.energyRgb, 1.5f)
-            emitVfx(CombatVfxType.SHOCKWAVE_RING, loser.x, 0.9f, loser.z, floatArrayOf(1f, 0.85f, 0.35f), 1.8f)
+            triggerCameraCue(CameraCueType.KO_FINISH, 96, loser.x)
+            emitVfx(CombatVfxType.FLOOR_CRACK, loser.x, 0.02f, loser.z, loser.fighter.energyRgb, 1.55f)
+            emitVfx(CombatVfxType.SHOCKWAVE_RING, loser.x, 0.9f, loser.z, floatArrayOf(1f, 0.85f, 0.35f), 1.9f)
             onSfx(SfxType.KO_BOOM)
             val winner = if (p1Win) p1 else p2
             val isPerfect = winner.health >= winner.fighter.maxHealth - 0.01f
@@ -1123,38 +1429,114 @@ class CombatEngine(
             var nextActionFrame = nextFrame
             var wallBounced = false
 
+            val alreadyBounced = if (isP1) p1WallBouncedThisCombo else p2WallBouncedThisCombo
             if ((s.action == ActionType.HITSTUN || s.action == ActionType.KNOCKDOWN) &&
+                !alreadyBounced &&
                 abs(rawX) >= arenaHalfWidth &&
                 abs(s.vx) >= 0.14f
             ) {
+                val isLeftWall = rawX < 0f
                 val bounceDir = -sign(rawX)
-                nx = sign(rawX) * (arenaHalfWidth - 0.12f)
-                nvx = bounceDir * 0.18f
-                nvy = 0.13f
+                if (isP1) p1WallBouncedThisCombo = true else p2WallBouncedThisCombo = true
+                val remainingCornerHp = if (isLeftWall) {
+                    leftCornerHp = (leftCornerHp - 1).coerceAtLeast(0)
+                    leftCornerHp
+                } else {
+                    rightCornerHp = (rightCornerHp - 1).coerceAtLeast(0)
+                    rightCornerHp
+                }
+                val isCornerBreak = remainingCornerHp == 0
+                if (isCornerBreak) {
+                    // Reset corner durability and award attacker bonus meter while blasting fighters inward
+                    if (isLeftWall) leftCornerHp = 3 else rightCornerHp = 3
+                    nx = sign(rawX) * (arenaHalfWidth - 1.35f)
+                    nvx = bounceDir * 0.28f
+                    nvy = 0.18f
+                    cornerBreakFlashFrames = 26
+                    hitStopFrames = 7
+                    cameraShake = 0.28f
+                    postFxPulse = 0.72f
+                    screenFlashFrames = 6
+                    screenFlashColorRgb = floatArrayOf(1f, 0.78f, 0.25f)
+                    s = s.copy(health = (s.health - 36f).coerceAtLeast(0f))
+                    if (isP1) {
+                        p2 = p2.copy(ultimateMeter = (p2.ultimateMeter + 18f).coerceAtMost(100f))
+                    } else {
+                        p1 = p1.copy(ultimateMeter = (p1.ultimateMeter + 18f).coerceAtMost(100f))
+                    }
+                    triggerCallout("CORNER BREAK!", !isP1, frames = 48)
+                    onSfx(SfxType.CORNER_BREAK)
+                    if (stageDestructionLevel < 2) {
+                        stageDestructionLevel += 1
+                        onSfx(SfxType.STAGE_DESTRUCT)
+                        emitVfx(CombatVfxType.DUST_PUFF, 0f, 0.6f, 0f, floatArrayOf(1f, 0.52f, 0.16f), 2.1f)
+                    }
+                    emitVfx(CombatVfxType.FLOOR_CRACK, sign(rawX) * (arenaHalfWidth - 0.35f), 0.02f, nz, floatArrayOf(1f, 0.56f, 0.14f), 1.65f)
+                    emitVfx(CombatVfxType.FLOATING_TEXT, nx, ny + 1.95f, nz, floatArrayOf(1f, 0.85f, 0.25f), 1.30f, "BREAK -36 • +18 MTR")
+                } else {
+                    nx = sign(rawX) * (arenaHalfWidth - 0.12f)
+                    nvx = bounceDir * 0.18f
+                    nvy = 0.13f
+                    cameraShake = 0.16f
+                    postFxPulse = 0.42f
+                    wallSplatFrames = 26
+                    wallSplatIsP1 = isP1
+                    crowdExcitement = (crowdExcitement + 0.24f).coerceAtMost(1.0f)
+                    s = s.copy(health = (s.health - 18f).coerceAtLeast(0f))
+                    if (!isP1) p1WallSplats++
+                    damageNearestPillar(nx, attackerIsP1 = !isP1)
+                    triggerCallout("WALL BOUNCE!", !isP1, frames = 38)
+                    onSfx(SfxType.WALL_SPLAT)
+                    onAnnounce("Wall Splat!")
+                    emitVfx(CombatVfxType.FLOATING_TEXT, nx, ny + 1.75f, nz, floatArrayOf(1f, 0.78f, 0.25f), 1.15f, "WALL SPLAT -18")
+                }
                 grounded = false
                 nextAction = ActionType.HITSTUN
                 nextActionFrame = 0
                 wallBounced = true
-                s = s.copy(health = (s.health - 18f).coerceAtLeast(0f))
-                cameraShake = 0.16f
-                postFxPulse = 0.42f
-                triggerCallout("WALL BOUNCE!", !isP1, frames = 34)
-                onSfx(SfxType.HIT_HEAVY)
-                onSpark(HitSparkEvent(nextSparkId++, nx, ny + 1.0f, nz, floatArrayOf(1f, 0.65f, 0.2f), 1.45f))
-                emitVfx(CombatVfxType.SHOCKWAVE_RING, nx, ny + 0.9f, nz, floatArrayOf(1f, 0.72f, 0.25f), 1.2f)
-                emitVfx(CombatVfxType.DUST_PUFF, nx, 0.4f, nz, floatArrayOf(0.95f, 0.72f, 0.4f), 1.1f)
-                emitVfx(CombatVfxType.FLOATING_TEXT, nx, ny + 1.75f, nz, floatArrayOf(1f, 0.78f, 0.25f), 1.15f, "WALL -18")
+                onSpark(HitSparkEvent(nextSparkId++, nx, ny + 1.0f, nz, floatArrayOf(1f, 0.65f, 0.2f), if (isCornerBreak) 1.9f else 1.45f))
+                emitVfx(CombatVfxType.SHOCKWAVE_RING, nx, ny + 0.9f, nz, floatArrayOf(1f, 0.72f, 0.25f), if (isCornerBreak) 1.6f else 1.2f)
+                emitVfx(CombatVfxType.DUST_PUFF, nx, 0.4f, nz, floatArrayOf(0.95f, 0.72f, 0.4f), if (isCornerBreak) 1.45f else 1.1f)
             }
 
             var landedFromAirAttack = false
+            var groundBounced = false
             if (ny <= 0f) {
-                if (!s.isGrounded && s.vy < -0.06f) {
-                    emitVfx(CombatVfxType.DUST_PUFF, nx, 0.04f, nz, stage.particleRgb, 0.85f)
+                val alreadyGroundBounced = if (isP1) p1GroundBouncedThisCombo else p2GroundBouncedThisCombo
+                if (!s.isGrounded &&
+                    !alreadyGroundBounced &&
+                    s.action == ActionType.HITSTUN &&
+                    s.vy < -0.14f
+                ) {
+                    // Aerial juggle Ground Bounce: pop defender back up once per combo for crisp extension
+                    if (isP1) p1GroundBouncedThisCombo = true else p2GroundBouncedThisCombo = true
+                    ny = 0.06f
+                    nvy = 0.24f
+                    nvx = s.vx * 0.45f
+                    grounded = false
+                    groundBounced = true
+                    groundBounceFlashFrames = 18
+                    cameraShake = maxOf(cameraShake, 0.14f)
+                    crowdExcitement = (crowdExcitement + 0.18f).coerceAtMost(1.0f)
+                    onSfx(SfxType.GROUND_BOUNCE)
+                    triggerCallout("GROUND BOUNCE!", !isP1, frames = 30)
+                    emitVfx(CombatVfxType.SHOCKWAVE_RING, nx, 0.08f, nz, floatArrayOf(0.25f, 0.92f, 1f), 1.15f)
+                    emitVfx(CombatVfxType.DUST_PUFF, nx, 0.06f, nz, stage.particleRgb, 1.15f)
+                    nextAction = ActionType.HITSTUN
+                    nextActionFrame = 0
+                } else {
+                    if (!s.isGrounded && s.vy < -0.06f) {
+                        emitVfx(CombatVfxType.DUST_PUFF, nx, 0.04f, nz, stage.particleRgb, 0.85f)
+                    }
+                    ny = 0f; nvy = 0f; grounded = true
+                    if (!s.isGrounded && (s.action == ActionType.AIR_LIGHT || s.action == ActionType.AIR_HEAVY || s.action == ActionType.AIR_SPECIAL)) {
+                        landedFromAirAttack = true
+                    }
                 }
-                ny = 0f; nvy = 0f; grounded = true
-                if (!s.isGrounded && (s.action == ActionType.AIR_LIGHT || s.action == ActionType.AIR_HEAVY || s.action == ActionType.AIR_SPECIAL)) {
-                    landedFromAirAttack = true
-                }
+            }
+
+            if (groundBounced) {
+                wallBounced = true
             }
 
             val done = if (wallBounced) {
@@ -1235,13 +1617,28 @@ class CombatEngine(
         if (input.ultimatePressed && s.isUltimateReady && s.isGrounded) {
             activeBuffer?.consume()
             onSfx(SfxType.ULTIMATE)
-            onAnnounce(s.fighter.ultimateName)
-            ultimateCutInFrames = 26
+            onAnnounce("Rage Art! ${s.fighter.ultimateName}")
+            val freezeFrames = com.example.model.RageArtCutInState.RAGE_ART_FREEZE_FRAMES
+            ultimateCutInFrames = freezeFrames
             ultimateCasterIsP1 = isP1
-            postFxPulse = 0.90f
-            triggerCameraCue(CameraCueType.ULTIMATE_CUTIN, 48, s.x)
-            emitVfx(CombatVfxType.SHOCKWAVE_RING, s.x, 1.0f, s.z, s.fighter.energyRgb, 1.5f)
-            if (isP1) p1UltimatesUsed++
+            rageArtCutIn = com.example.model.RageArtCutInState(
+                active = true,
+                casterIsP1 = isP1,
+                fighterName = s.fighter.name,
+                moveTitle = s.fighter.ultimateName,
+                remainingFrames = freezeFrames,
+                totalFrames = freezeFrames
+            )
+            crowdExcitement = 1.0f
+            postFxPulse = 0.96f
+            triggerScreenFlash(6, s.fighter.energyRgb)
+            triggerCameraCue(CameraCueType.ULTIMATE_CUTIN, 56, s.x)
+            emitVfx(CombatVfxType.SHOCKWAVE_RING, s.x, 1.0f, s.z, s.fighter.energyRgb, 1.65f)
+            damageNearestPillar(s.x, attackerIsP1 = isP1)
+            if (isP1) {
+                p1UltimatesUsed++
+                p1RageArtsUsed++
+            }
             return transitionAction(s, ActionType.ULTIMATE).copy(
                 ultimateMeter = 0f,
                 hitConnectedThisAction = false,
@@ -1618,6 +2015,22 @@ class CombatEngine(
 
     private fun resolveCombatHits() {
         if (tryResolveThrowTech()) return
+        // Super-Armor Clash when two armored fighters collide within strike reach
+        if (p1.superArmorActive && p2.superArmorActive && abs(p1.x - p2.x) <= 2.25f) {
+            val dir = if (p2.x >= p1.x) 1f else -1f
+            val midX = (p1.x + p2.x) * 0.5f
+            p1 = p1.copy(vx = -dir * 0.28f, superArmorActive = false, ultimateMeter = (p1.ultimateMeter + 12f).coerceAtMost(100f))
+            p2 = p2.copy(vx = dir * 0.28f, superArmorActive = false, ultimateMeter = (p2.ultimateMeter + 12f).coerceAtMost(100f))
+            armorClashFlashFrames = 20
+            hitStopFrames = 6
+            cameraShake = maxOf(cameraShake, 0.22f)
+            postFxPulse = 0.72f
+            triggerScreenFlash(4, floatArrayOf(1f, 0.86f, 0.35f))
+            onSfx(SfxType.ARMOR_CLASH)
+            emitVfx(CombatVfxType.SHOCKWAVE_RING, midX, 1.15f, 0f, floatArrayOf(1f, 0.86f, 0.35f), 1.8f)
+            triggerCallout("ARMOR CLASH!", true, frames = 38)
+            return
+        }
         checkMeleeHit(attackerIsP1 = true)
         checkMeleeHit(attackerIsP1 = false)
     }
@@ -1794,13 +2207,19 @@ class CombatEngine(
             } else if (isPerfect) {
                 val reflected = baseDmg * 0.18f
                 newAtk = newAtk.copy(health = (newAtk.health - reflected).coerceAtLeast(1f))
-                hitStopFrames = 3
-                triggerScreenFlash(4, floatArrayOf(0f, 0.92f, 1f))
-                triggerCallout("PARRY!", !attackerIsP1, 34)
+                newDef = newDef.copy(ultimateMeter = (newDef.ultimateMeter + 12f).coerceAtMost(100f))
+                hitStopFrames = 5
+                parryCounterActiveFrames = 36
+                parryCounterIsP1 = !attackerIsP1
+                lastFrameAdvantage = 12
+                crowdExcitement = (crowdExcitement + 0.28f).coerceAtMost(1.0f)
+                triggerScreenFlash(5, floatArrayOf(1f, 0.88f, 0.25f))
+                triggerCallout("PARRY COUNTER!", !attackerIsP1, 38)
                 onSfx(SfxType.PERFECT_BLOCK)
-                onSpark(HitSparkEvent(nextSparkId++, hitX, 1.18f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.4f, isBlock = true, isPerfectBlock = true))
-                emitVfx(CombatVfxType.SHOCKWAVE_RING, hitX, 1.15f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.0f)
-                emitVfx(CombatVfxType.FLOATING_TEXT, hitX, def.y + 1.95f, hitZ, floatArrayOf(0f, 0.95f, 1f), 1.1f, "PARRY!")
+                onAnnounce("Parry!")
+                onSpark(HitSparkEvent(nextSparkId++, hitX, 1.18f, hitZ, floatArrayOf(1f, 0.88f, 0.25f), 1.65f, isBlock = true, isPerfectBlock = true))
+                emitVfx(CombatVfxType.SHOCKWAVE_RING, hitX, 1.15f, hitZ, floatArrayOf(1f, 0.88f, 0.25f), 1.25f)
+                emitVfx(CombatVfxType.FLOATING_TEXT, hitX, def.y + 1.95f, hitZ, floatArrayOf(1f, 0.90f, 0.28f), 1.2f, "PARRY +12 MTR")
                 if (!attackerIsP1) {
                     p1PerfectBlocks++
                     parryTimingTicks = 28
@@ -2001,7 +2420,20 @@ class CombatEngine(
                 p1DamageDealt += finalDmg
                 if (newCombo > p1MaxCombo) p1MaxCombo = newCombo
                 if (mode == GameMode.TRAINING) {
+                    val prevStep = trialTracker.buildState(mode)?.completedSteps ?: 0
                     trialTracker.onAttackConnected(atk.action)
+                    val deltaF = atk.actionFrame - (atk.action.startupFrames + (atk.action.activeFrames / 2))
+                    val grade = when {
+                        abs(deltaF) <= 2 -> com.example.model.TrialTimingGrade.PERFECT
+                        deltaF < 0 -> com.example.model.TrialTimingGrade.EARLY
+                        else -> com.example.model.TrialTimingGrade.LATE
+                    }
+                    trialTimingFeedback = com.example.model.TrialTimingFeedback(
+                        grade = grade,
+                        deltaFrames = deltaF,
+                        stepIndex = prevStep,
+                        remainingFrames = 36
+                    )
                     val scoredAntiAir = trainingDummyPreset == TrainingDummyPreset.DRILL_ANTI_AIR && isAirborneTarget
                     val scoredWhiff = trainingDummyPreset == TrainingDummyPreset.DRILL_WHIFF_PUNISH && def.action.isAttack &&
                         def.actionFrame >= (def.action.startupFrames + def.action.activeFrames)
@@ -2343,8 +2775,128 @@ class CombatEngine(
             0f
         },
         trainingPeakComboDps = if (mode == GameMode.TRAINING) trainingPeakComboDps else 0f,
-        trainingDummyRegenEnabled = trainingDummyRegenEnabled
+        trainingDummyRegenEnabled = trainingDummyRegenEnabled,
+        leftCornerHp = leftCornerHp,
+        rightCornerHp = rightCornerHp,
+        isFinalRound = roundsToWin > 1 && p1.roundsWon == roundsToWin - 1 && p2.roundsWon == roundsToWin - 1,
+        clutchZoneActive = phase == MatchPhase.FIGHTING && (
+            (p1.health > 0f && p1.health / p1.fighter.maxHealth <= 0.25f) ||
+                (p2.health > 0f && p2.health / p2.fighter.maxHealth <= 0.25f)
+            ),
+        cornerBreakFlashFrames = cornerBreakFlashFrames,
+        activeGhostLabel = activeGhostLabel,
+        stageDestructionLevel = stageDestructionLevel,
+        assistCooldownFraction = (assistCooldownFrames.toFloat() / assistMaxCooldownFrames.toFloat()).coerceIn(0f, 1f),
+        assistActiveFrames = assistActiveFrames,
+        assistFighterId = assistFighterId,
+        driveCancelFlashFrames = driveCancelFlashFrames,
+        introFlyInActive = phase == MatchPhase.INTRO && roundNumber == 1,
+        activeGhostRivalTier = activeGhostRivalTier,
+        hazardNode = hazardNode,
+        weatherIntensity = weatherIntensity,
+        lightningFlashFrames = lightningFlashFrames,
+        armorClashFlashFrames = armorClashFlashFrames,
+        stageTransitionPhase = stageTransitionPhase,
+        activePerkIds = activePerkIds,
+        lastHitSlowMoActive = lastHitSlowMoActive,
+        pillars = pillars,
+        debrisParticles = debrisParticles.toList(),
+        wallSplatFrames = wallSplatFrames,
+        wallSplatIsP1 = wallSplatIsP1,
+        groundBounceFlashFrames = groundBounceFlashFrames,
+        parryCounterActiveFrames = parryCounterActiveFrames,
+        parryCounterIsP1 = parryCounterIsP1,
+        rageArtCutIn = rageArtCutIn,
+        trialTimingFeedback = trialTimingFeedback,
+        crowdExcitement = crowdExcitement,
+        p1PillarsBroken = p1PillarsBroken,
+        p1WallSplats = p1WallSplats,
+        p1RageArtsUsed = p1RageArtsUsed
     )
+
+    private fun damageNearestPillar(worldX: Float, attackerIsP1: Boolean) {
+        val idx = pillars.indices
+            .filter { pillars[it].integrity != com.example.model.PillarIntegrity.SHATTERED }
+            .minByOrNull { abs(pillars[it].worldX - worldX) } ?: return
+        val target = pillars[idx]
+        if (abs(target.worldX - worldX) > 3.2f) return
+        val damaged = target.applyDamage(1)
+        val updated = pillars.toMutableList()
+        updated[idx] = damaged
+        pillars = updated
+        val brokeNow = target.integrity != com.example.model.PillarIntegrity.SHATTERED &&
+            damaged.integrity == com.example.model.PillarIntegrity.SHATTERED
+        spawnPillarDebris(damaged.worldX, damaged.worldZ, if (brokeNow) 14 else 6)
+        if (brokeNow) {
+            if (attackerIsP1) p1PillarsBroken++
+            crowdExcitement = (crowdExcitement + 0.25f).coerceAtMost(1.0f)
+            cameraShake = maxOf(cameraShake, 0.22f)
+            onSfx(SfxType.PILLAR_BREAK)
+            triggerCallout("PILLAR BREAK!", attackerIsP1, frames = 36)
+            emitVfx(CombatVfxType.DUST_PUFF, damaged.worldX, 0.65f, damaged.worldZ, stage.particleRgb, 1.55f)
+        }
+    }
+
+    private fun spawnPillarDebris(originX: Float, originZ: Float, count: Int) {
+        val rgb = stage.particleRgb
+        repeat(count) { i ->
+            val angle = (i * 0.95f) + (frameTick % 7L) * 0.3f
+            val speed = 0.08f + (i % 4) * 0.035f
+            debrisParticles.add(
+                com.example.model.DebrisParticle(
+                    x = originX + kotlin.math.cos(angle) * 0.22f,
+                    y = 0.85f + (i % 5) * 0.35f,
+                    z = originZ + kotlin.math.sin(angle) * 0.22f,
+                    vx = kotlin.math.cos(angle) * speed,
+                    vy = 0.14f + (i % 3) * 0.06f,
+                    vz = kotlin.math.sin(angle) * speed * 0.7f,
+                    spin = (i * 37f) % 360f,
+                    scale = 0.12f + (i % 3) * 0.06f,
+                    framesLeft = 72 + (i % 4) * 14,
+                    rgb = rgb
+                )
+            )
+        }
+        while (debrisParticles.size > 48) {
+            debrisParticles.removeAt(0)
+        }
+    }
+
+    private fun tickPillarsAndDebris() {
+        pillars = pillars.map { it.tickFlash() }
+        if (debrisParticles.isEmpty()) return
+        val iter = debrisParticles.listIterator()
+        while (iter.hasNext()) {
+            val d = iter.next()
+            val left = d.framesLeft - 1
+            if (left <= 0) {
+                iter.remove()
+                continue
+            }
+            var ny = d.y + d.vy
+            var nvy = d.vy - 0.012f
+            var nvx = d.vx * 0.97f
+            var nvz = d.vz * 0.97f
+            if (ny < 0.06f) {
+                ny = 0.06f
+                nvy = kotlin.math.abs(nvy) * 0.38f
+                nvx *= 0.78f
+                nvz *= 0.78f
+            }
+            iter.set(
+                d.copy(
+                    x = d.x + nvx,
+                    y = ny,
+                    z = d.z + nvz,
+                    vx = nvx,
+                    vy = nvy,
+                    vz = nvz,
+                    spin = d.spin + 9.5f,
+                    framesLeft = left
+                )
+            )
+        }
+    }
 
     companion object {
         const val INTRO_TOTAL_FRAMES = 75

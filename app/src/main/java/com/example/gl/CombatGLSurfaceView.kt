@@ -117,6 +117,14 @@ class CombatGLSurfaceView(context: Context) : TextureView(context), TextureView.
         renderer.quality = quality
     }
 
+    fun updateAltPalettes(palettes: Map<String, String>) {
+        renderer.altPalettes = palettes
+    }
+
+    fun updatePhotoMode(photo: com.example.model.PhotoModeState) {
+        renderer.photoMode = photo
+    }
+
     fun updateVisualStyle(style: VisualStyle) {
         renderer.visualStyle = style
     }
@@ -286,6 +294,8 @@ private class AetherRenderer(
     @Volatile var quality: GraphicsQuality = GraphicsQuality.HIGH
     @Volatile var visualStyle: VisualStyle = VisualStyle.PBR_REALISTIC
     @Volatile var customization: PlayerCustomization = PlayerCustomization()
+    @Volatile var altPalettes: Map<String, String> = emptyMap()
+    @Volatile var photoMode: com.example.model.PhotoModeState = com.example.model.PhotoModeState()
     @Volatile var onProjectedFloatingText: ((ProjectedFloatingText) -> Unit)? = null
 
     private val fighterTintCache = HashMap<String, FighterSpec>()
@@ -294,9 +304,10 @@ private class AetherRenderer(
     private var lastTintCustomizationKey = ""
 
     private fun ensureTintCacheFresh(c: PlayerCustomization) {
-        if (c === lastTintCustomizationRef) return
+        val altKey = com.example.model.AltPaletteCatalog.encodeMap(altPalettes)
+        val key = "${c.vfxHue.name}|${c.stageMood.name}|${PlayerCustomization.serializeFighterSkins(c.fighterSkins)}|$altKey"
+        if (c === lastTintCustomizationRef && key == lastTintCustomizationKey) return
         lastTintCustomizationRef = c
-        val key = "${c.vfxHue.name}|${c.stageMood.name}|${PlayerCustomization.serializeFighterSkins(c.fighterSkins)}"
         if (key != lastTintCustomizationKey) {
             lastTintCustomizationKey = key
             fighterTintCache.clear()
@@ -305,9 +316,27 @@ private class AetherRenderer(
     }
 
     private fun tintedFighter(spec: FighterSpec, skinId: FighterSkinId, c: PlayerCustomization): FighterSpec {
-        val cacheKey = "${spec.id}|${skinId.name}"
+        val altId = altPalettes[spec.id] ?: com.example.model.AltPaletteCatalog.DEFAULT_ID
+        val cacheKey = "${spec.id}|${skinId.name}|$altId"
         return fighterTintCache.getOrPut(cacheKey) {
-            applySkinAndVfx(spec, skinId, c.vfxHue)
+            val base = applySkinAndVfx(spec, skinId, c.vfxHue)
+            if (altId == com.example.model.AltPaletteCatalog.DEFAULT_ID) {
+                base
+            } else {
+                val pal = com.example.model.AltPaletteCatalog.byId(altId)
+                base.copy(
+                    primaryOutfitRgb = floatArrayOf(
+                        (base.primaryOutfitRgb[0] * pal.primaryTintRgb[0]).coerceIn(0.05f, 1f),
+                        (base.primaryOutfitRgb[1] * pal.primaryTintRgb[1]).coerceIn(0.05f, 1f),
+                        (base.primaryOutfitRgb[2] * pal.primaryTintRgb[2]).coerceIn(0.05f, 1f)
+                    ),
+                    secondaryTrimRgb = floatArrayOf(
+                        (base.secondaryTrimRgb[0] * pal.accentTintRgb[0]).coerceIn(0.05f, 1f),
+                        (base.secondaryTrimRgb[1] * pal.accentTintRgb[1]).coerceIn(0.05f, 1f),
+                        (base.secondaryTrimRgb[2] * pal.accentTintRgb[2]).coerceIn(0.05f, 1f)
+                    )
+                )
+            }
         }
     }
 
@@ -611,13 +640,17 @@ private class AetherRenderer(
         }
         while (true) {
             val ev = pendingSparks.poll() ?: break
-            val count = if (ev.isPerfectBlock) 16 else (8 + (ev.intensity * 8f).toInt())
+            val count = if (ev.isPerfectBlock) 18 else (9 + (ev.intensity * 9f).toInt())
             val sparkRgb = if (vfxOverrideRgb != null && !ev.isPerfectBlock) vfxOverrideRgb else ev.colorRgb
-            arena.spawnHitSparks(ev.x, ev.y, ev.z, sparkRgb, count, 0.14f + ev.intensity * 0.12f)
+            arena.spawnHitSparks(ev.x, ev.y, ev.z, sparkRgb, count, 0.15f + ev.intensity * 0.14f)
+            if (ev.isPerfectBlock || ev.intensity >= 0.68f) {
+                val ringScale = if (ev.isPerfectBlock) 0.92f else (0.58f + ev.intensity * 0.46f)
+                arena.spawnShockwave(ev.x, ev.y, ev.z, sparkRgb, ringScale)
+            }
             sparkLightPos[0] = ev.x
             sparkLightPos[1] = ev.y
             sparkLightPos[2] = ev.z + 0.35f
-            val boost = if (ev.isPerfectBlock) 2.15f else (1.15f + ev.intensity * 0.85f)
+            val boost = if (ev.isPerfectBlock) 2.25f else (1.20f + ev.intensity * 0.90f)
             sparkLightCol[0] = sparkRgb[0] * boost
             sparkLightCol[1] = sparkRgb[1] * boost
             sparkLightCol[2] = sparkRgb[2] * boost
@@ -904,12 +937,29 @@ private class AetherRenderer(
                     snap.phase == MatchPhase.INTRO -> {
                         val t = snap.introProgress.coerceIn(0f, 1f)
                         val ease = t * t * (3f - 2f * t)
+                        if (snap.introFlyInActive) {
+                            desiredTargetX = midX + sin(t * kotlin.math.PI.toFloat()) * 0.9f
+                            desiredTargetY = 1.40f - ease * 0.20f
+                            desiredZ = 8.9f - ease * (8.9f - (4.9f + dist * 0.72f).coerceIn(5.0f, 8.6f))
+                            desiredCamY = 3.15f - ease * 1.05f
+                            desiredAzimuth = -44f * (1f - ease) + sin(t * kotlin.math.PI.toFloat()) * 10f
+                            desiredFov = 50f - ease * 6f
+                        } else {
+                            desiredTargetX = midX
+                            desiredTargetY = 1.25f
+                            desiredZ = 7.6f - ease * (7.6f - (4.9f + dist * 0.72f).coerceIn(5.0f, 8.6f))
+                            desiredCamY = 2.65f - ease * 0.55f
+                            desiredAzimuth = -28f * (1f - ease)
+                            desiredFov = 46f - ease * 2f
+                        }
+                    }
+                    snap.cornerBreakFlashFrames > 10 -> {
                         desiredTargetX = midX
-                        desiredTargetY = 1.25f
-                        desiredZ = 7.6f - ease * (7.6f - (4.9f + dist * 0.72f).coerceIn(5.0f, 8.6f))
-                        desiredCamY = 2.65f - ease * 0.55f
-                        desiredAzimuth = -28f * (1f - ease)
-                        desiredFov = 46f - ease * 2f
+                        desiredTargetY = 1.20f
+                        desiredZ = 4.25f
+                        desiredCamY = 1.66f
+                        desiredAzimuth = sin(totalTimeSec * 2.1f) * 26f
+                        desiredFov = 38.5f
                     }
                     snap.cameraCue == CameraCueType.ULTIMATE_CUTIN || snap.ultimateCutInFrames > 0 -> {
                         val caster = if (snap.ultimateCasterIsP1) p1 else p2
@@ -954,20 +1004,25 @@ private class AetherRenderer(
                             desiredFov = 37f
                         } else {
                             desiredTargetX = midX
-                            desiredTargetY = 1.15f
-                            desiredZ = (4.4f + dist * 0.48f).coerceIn(4.1f, 7.0f)
-                            desiredCamY = 1.85f
-                            desiredAzimuth = sin(totalTimeSec * 0.9f) * 24f
-                            desiredFov = 40f
+                            desiredTargetY = 1.12f
+                            val isKoSlowMo = snap.koSlowMoFrames > 0 || snap.lastHitSlowMoActive
+                            desiredZ = if (isKoSlowMo) {
+                                (3.25f + dist * 0.34f).coerceIn(3.15f, 5.6f)
+                            } else {
+                                (4.35f + dist * 0.48f).coerceIn(4.05f, 6.9f)
+                            }
+                            desiredCamY = if (isKoSlowMo) 1.44f else 1.82f
+                            desiredAzimuth = sin(totalTimeSec * (if (isKoSlowMo) 1.65f else 0.9f)) * (if (isKoSlowMo) 38f else 24f)
+                            desiredFov = if (isKoSlowMo) 33f else 40f
                         }
                     }
                     else -> {
                         desiredTargetX = midX
                         desiredTargetY = midY
-                        desiredZ = (4.9f + dist * 0.72f).coerceIn(5.0f, 8.6f)
-                        desiredCamY = 2.05f + (desiredZ - 5.0f) * 0.14f
+                        desiredZ = (4.65f + dist * 0.72f).coerceIn(4.75f, 8.4f)
+                        desiredCamY = 1.98f + (desiredZ - 4.75f) * 0.14f
                         desiredAzimuth = 0f
-                        desiredFov = 44f - (snap.postFxPulse * 3.2f).coerceAtMost(3.4f)
+                        desiredFov = 43.5f - (snap.postFxPulse * 4.2f).coerceAtMost(4.6f)
                     }
                 }
 
@@ -1002,13 +1057,40 @@ private class AetherRenderer(
                 activeCamX = camTargetX + sin(azRad).toFloat() * camDistZ + shakeX
                 activeCamZ = cos(azRad).toFloat() * camDistZ
                 activeCamY = camPosY + shakeY
+                val rollRad = when {
+                    snap.cameraCue == CameraCueType.ULTIMATE_CUTIN || snap.ultimateCutInFrames > 0 ->
+                        if (snap.ultimateCasterIsP1) -0.046f else 0.046f
+                    snap.cameraCue == CameraCueType.GUARD_BREAK && snap.cameraCueFrames > 0 -> 0.036f
+                    snap.koSlowMoFrames > 0 -> -0.034f
+                    else -> 0f
+                } + (if (snap.cameraShake > 0.04f) sin(totalTimeSec * 72f) * snap.cameraShake * 0.08f else 0f)
+                val upX = sin(rollRad)
+                val upY = cos(rollRad)
 
-                Matrix.setLookAtM(
-                    viewMat, 0,
-                    activeCamX, activeCamY, activeCamZ,
-                    camTargetX + shakeX * 0.4f, camTargetY + shakeY * 0.4f, 0f,
-                    0f, 1f, 0f
-                )
+                val activePhoto = photoMode
+                if (activePhoto.enabled) {
+                    val yawRad = Math.toRadians(activePhoto.yawDeg.toDouble())
+                    val pitchRad = Math.toRadians(activePhoto.pitchDeg.toDouble())
+                    val orbitDist = ((4.8f + dist * 0.45f) * activePhoto.zoom).coerceIn(2.6f, 10.5f)
+                    val targetY = 1.15f
+                    activeCamX = midX + (kotlin.math.sin(yawRad) * kotlin.math.cos(pitchRad) * orbitDist).toFloat()
+                    activeCamZ = (kotlin.math.cos(yawRad) * kotlin.math.cos(pitchRad) * orbitDist).toFloat()
+                    activeCamY = (targetY + (kotlin.math.sin(pitchRad) * orbitDist).toFloat()).coerceIn(0.65f, 6.2f)
+                    Matrix.perspectiveM(projMat, 0, 39f, aspectRatio, 0.25f, 90f)
+                    Matrix.setLookAtM(
+                        viewMat, 0,
+                        activeCamX, activeCamY, activeCamZ,
+                        midX, targetY, 0f,
+                        0f, 1f, 0f
+                    )
+                } else {
+                    Matrix.setLookAtM(
+                        viewMat, 0,
+                        activeCamX, activeCamY, activeCamZ,
+                        camTargetX + shakeX * 0.4f, camTargetY + shakeY * 0.4f, 0f,
+                        upX, upY, 0f
+                    )
+                }
                 Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
                 updateDynamicPointLights(snap)
@@ -1030,19 +1112,33 @@ private class AetherRenderer(
                     GLES30.glCullFace(GLES30.GL_BACK)
                 }
 
+                val destructionHeat = snap.stageDestructionLevel * 0.12f
+                val weatherPulse = if (snap.lightningFlashFrames > 0) 0.65f else snap.weatherIntensity * 0.14f
+                val overdriveBoost = if (snap.p1.overdriveActive || snap.p2.overdriveActive) 0.18f else 0f
+                val tensionPulse = when {
+                    snap.armorClashFlashFrames > 0 -> 1.64f
+                    snap.cornerBreakFlashFrames > 0 -> 1.52f
+                    snap.driveCancelFlashFrames > 0 -> 1.38f
+                    snap.lastHitSlowMoActive -> 1.42f
+                    snap.clutchZoneActive -> 1.18f + kotlin.math.sin(totalTimeSec * 7.5f) * 0.14f
+                    snap.isFinalRound -> 1.14f + kotlin.math.sin(totalTimeSec * 3.2f) * 0.06f
+                    else -> 1.0f
+                } + destructionHeat + weatherPulse + overdriveBoost
+                val liveRimBoost = policy.rimBoostScale * tensionPulse
                 arena.bindStageLighting(
                     snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
                     lightSpaceMat, shadowFbo.depthTexId, shadowEnabled = true,
                     pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
                     shadowFilterMode = policy.shadowFilterMode,
                     groundAoStrength = policy.groundAoStrength,
-                    rimBoostScale = policy.rimBoostScale
+                    rimBoostScale = liveRimBoost
                 )
                 arena.drawStageFloorAndProps(
                     snap.stage, vpMat, totalTimeSec,
                     floorAlpha = GraphicsQualityPolicy.computeFloorAlpha(snap.stage.floorReflectivity, policy)
                 )
-                arena.drawTransientVfx(vpMat, updatePhysics = !snap.isPaused, isBloomPass = false)
+                arena.drawBreakablePillarsAndDebris(snap.stage, snap.pillars, snap.debrisParticles, vpMat, totalTimeSec)
+                arena.drawTransientVfx(vpMat, updatePhysics = !snap.isPaused && !photoMode.enabled, isBloomPass = false)
                 fighters.drawGroundContactShadow(p1, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
                 fighters.drawGroundContactShadow(p2, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
                 fighters.drawFighterTrails(p1, vpMat, totalTimeSec)

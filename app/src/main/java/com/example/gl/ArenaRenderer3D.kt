@@ -282,7 +282,7 @@ class ArenaRenderer3D(
         crZ[idx] = z
         crRot[idx] = Random.nextFloat() * 360f
         crScale[idx] = scale
-        crLife[idx] = 340f
+        crLife[idx] = 1800f
         crColor[idx][0] = rgb[0]
         crColor[idx][1] = rgb[1]
         crColor[idx][2] = rgb[2]
@@ -527,6 +527,61 @@ class ArenaRenderer3D(
         }
     }
 
+    fun drawBreakablePillarsAndDebris(
+        stage: StageSpec,
+        pillars: List<com.example.model.StagePillarState>,
+        debris: List<com.example.model.DebrisParticle>,
+        vp: FloatArray,
+        timeSec: Float
+    ) {
+        val baseRgb = stage.floorColorRgb
+        val trimRgb = stage.floorGridRgb
+        for (p in pillars) {
+            val isFlashing = p.flashFrames > 0 && (p.flashFrames % 2 == 0)
+            val flashTint = if (isFlashing) floatArrayOf(1f, 0.85f, 0.35f) else baseRgb
+            when (p.integrity) {
+                com.example.model.PillarIntegrity.INTACT -> {
+                    // Base plinth
+                    drawMesh(meshes.box, p.worldX, 0.22f, p.worldZ, 0f, 0f, 0f, 0.68f, 0.44f, 0.68f, vp, flashTint, trimRgb, trimRgb, 0.14f, 0.42f, 0.52f, 1, alpha = 1f)
+                    // Main shaft
+                    drawMesh(meshes.cylinder, p.worldX, 1.55f, p.worldZ, 0f, timeSec * 0.05f, 0f, 0.42f, 2.35f, 0.42f, vp, flashTint, trimRgb, trimRgb, 0.20f, 0.35f, 0.56f, 0, alpha = 1f)
+                    // Neon crown band
+                    drawMesh(meshes.box, p.worldX, 2.82f, p.worldZ, 0f, 0f, 0f, 0.72f, 0.22f, 0.72f, vp, flashTint, trimRgb, trimRgb, 0.85f, 0.6f, 0.32f, 1, alpha = 1f)
+                }
+                com.example.model.PillarIntegrity.CRACKED -> {
+                    val pulse = 0.65f + 0.35f * kotlin.math.sin(timeSec * 14f)
+                    val crackGlow = floatArrayOf(1f, 0.46f, 0.12f)
+                    drawMesh(meshes.box, p.worldX, 0.22f, p.worldZ, 0f, 0f, 0f, 0.68f, 0.44f, 0.68f, vp, flashTint, crackGlow, crackGlow, 0.35f * pulse, 0.35f, 0.68f, 1, alpha = 1f)
+                    drawMesh(meshes.cylinder, p.worldX, 1.02f, p.worldZ, 0.06f, 0.2f, -0.09f, 0.40f, 1.38f, 0.40f, vp, flashTint, crackGlow, crackGlow, 0.72f * pulse, 0.28f, 0.72f, 0, alpha = 1f)
+                }
+                com.example.model.PillarIntegrity.SHATTERED -> {
+                    // Jagged shattered rubble base only
+                    drawMesh(meshes.box, p.worldX, 0.16f, p.worldZ, 0.08f, 0.35f, -0.06f, 0.66f, 0.30f, 0.66f, vp, baseRgb, trimRgb, trimRgb, 0.05f, 0.22f, 0.85f, 0, alpha = 1f)
+                    drawMesh(meshes.box, p.worldX + 0.18f, 0.14f, p.worldZ + 0.14f, 0.4f, 0.8f, 0.2f, 0.24f, 0.20f, 0.22f, vp, baseRgb, trimRgb, trimRgb, 0.0f, 0.2f, 0.9f, 0, alpha = 1f)
+                }
+            }
+        }
+
+        for (d in debris) {
+            val fade = (d.framesLeft / 24f).coerceIn(0f, 1f)
+            drawMesh(
+                mesh = meshes.box,
+                tx = d.x, ty = d.y, tz = d.z,
+                rx = d.spin * 0.01745f, ry = d.spin * 0.013f, rz = d.spin * 0.011f,
+                sx = d.scale, sy = d.scale * 0.78f, sz = d.scale * 0.9f,
+                vp = vp,
+                baseColor = baseRgb,
+                secondaryColor = d.rgb,
+                emissiveColor = d.rgb,
+                emissiveStrength = 0.45f * fade,
+                metalness = 0.25f,
+                roughness = 0.75f,
+                patternType = 0,
+                alpha = fade
+            )
+        }
+    }
+
     fun drawTransientVfx(vp: FloatArray, updatePhysics: Boolean, isBloomPass: Boolean) {
         GLES30.glDepthMask(false)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -592,6 +647,24 @@ class ArenaRenderer3D(
                     emissiveColor = scratchInnerCol,
                     emissiveStrength = if (isBloomPass) 2.95f else 2.15f,
                     metalness = 0.15f, roughness = 0.12f, patternType = 4, alpha = innerAlpha
+                )
+            }
+            // Rising horizontal ground pressure wave for heavy impacts, parries, EX & KO blasts
+            if (swScale[i] >= 0.85f && t < 0.65f) {
+                val pT = (t / 0.65f).coerceIn(0f, 1f)
+                val pR = swScale[i] * (0.65f + pT * 1.85f)
+                val pAlpha = (1f - pT) * (if (isBloomPass) 0.56f else 0.42f)
+                drawMesh(
+                    mesh = meshes.ring,
+                    tx = swX[i], ty = 0.08f + pT * 0.95f, tz = swZ[i],
+                    rx = 0f, ry = t * 140f, rz = 0f,
+                    sx = pR, sy = 0.18f, sz = pR,
+                    vp = vp,
+                    baseColor = swColor[i],
+                    secondaryColor = scratchInnerCol,
+                    emissiveColor = swColor[i],
+                    emissiveStrength = if (isBloomPass) 2.2f else 1.5f,
+                    metalness = 0.1f, roughness = 0.18f, patternType = 4, alpha = pAlpha
                 )
             }
         }
@@ -1138,16 +1211,25 @@ class ArenaRenderer3D(
         }
 
         var instCount = 0
+        val hasOrganicSway = stage.particleType == AmbientParticleType.SNOW ||
+            stage.particleType == AmbientParticleType.CHERRY_BLOSSOM ||
+            stage.particleType == AmbientParticleType.EMBERS ||
+            stage.particleType == AmbientParticleType.STEAM_SPARKS ||
+            isShatter
         for (i in 0 until activeCount) {
             if (updatePhysics) {
-                px[i] += pvx[i] * dtSec
+                val swayX = if (hasOrganicSway) sin(py[i] * 1.6f + i * 0.73f) * 0.36f else 0f
+                val swayZ = if (hasOrganicSway) cos(px[i] * 0.9f + i * 0.41f) * 0.18f else 0f
+                px[i] += (pvx[i] + swayX) * dtSec
                 py[i] += pvy[i] * dtSec
-                pz[i] += pvz[i] * dtSec
+                pz[i] += (pvz[i] + swayZ) * dtSec
 
                 if (py[i] < 0f) py[i] = 6.5f
                 if (py[i] > 6.6f) py[i] = 0.05f
                 if (px[i] < -9.5f) px[i] = 9.5f
                 if (px[i] > 9.5f) px[i] = -9.5f
+                if (pz[i] < -6.5f) pz[i] = 3.0f
+                if (pz[i] > 3.2f) pz[i] = -6.2f
             }
 
             val base = instCount * instanceStrideFloats

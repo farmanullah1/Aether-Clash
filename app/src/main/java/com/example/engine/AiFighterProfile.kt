@@ -131,6 +131,21 @@ data class AiFighterProfile(
                 exBias = 0.26f
             )
         }
+
+        fun fromGhostDna(
+            dna: com.example.model.ShadowGhostDna,
+            tier: com.example.model.GhostRivalTier = com.example.model.GhostRivalTier.ECHO
+        ): AiFighterProfile = AiFighterProfile(
+            archetypeLabel = dna.styleTag,
+            preferredCloseRange = if (dna.prefersCloseRange) 1.42f else 1.72f,
+            preferredZoneRange = if (dna.prefersCloseRange) 2.55f else 3.25f,
+            blockPatienceDelta = (((dna.guardRate - 0.28f) * 0.35f) + tier.guardBonus).coerceIn(-0.10f, 0.32f),
+            grabBias = dna.grabRate.coerceIn(0.18f, 0.85f),
+            specialPokeBias = dna.specialRate.coerceIn(0.12f, 0.68f),
+            rushLightBias = (dna.aggression + tier.rushBonus).coerceIn(0.24f, 0.92f),
+            antiAirBias = (dna.jumpRate * 0.45f).coerceIn(0.04f, 0.45f),
+            exBias = (dna.specialRate * 0.55f + tier.exBonus).coerceIn(0.15f, 0.72f)
+        )
     }
 }
 

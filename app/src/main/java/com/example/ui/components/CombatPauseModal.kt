@@ -37,7 +37,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,9 +79,12 @@ fun PauseModalOverlay(
     onVisualStyleChange: (VisualStyle) -> Unit,
     onSwapFighter: () -> Unit = {},
     onSwapStage: () -> Unit = {},
+    onToggleAutoCombo: (Boolean) -> Unit = {},
+    onOpenPhotoMode: () -> Unit = {},
     onRestart: () -> Unit,
     onExitToMenu: () -> Unit
 ) {
+    var showMoveList by remember { mutableStateOf(false) }
     val matchupTip = remember(snapshot.p1.fighter.id, snapshot.p2.fighter.id) {
         FighterMatchupTipsCatalog.tipFor(snapshot.p1.fighter, snapshot.p2.fighter)
     }
@@ -144,6 +150,81 @@ fun PauseModalOverlay(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showMoveList = !showMoveList },
+                        border = BorderStroke(0.5.dp, if (showMoveList) AetherCyan else AetherCyan.copy(alpha = 0.55f)),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("pause_move_list_button")
+                    ) {
+                        Text(
+                            text = if (showMoveList) "HIDE MOVES" else "MOVE LIST",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = AetherCyan,
+                            maxLines = 1
+                        )
+                    }
+                    Surface(
+                        color = if (settings.autoComboEnabled) SolarGold.copy(alpha = 0.22f) else ObsidianVoid.copy(alpha = 0.5f),
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (settings.autoComboEnabled) SolarGold else ObsidianOutline.copy(alpha = 0.55f)
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clickable { onToggleAutoCombo(!settings.autoComboEnabled) }
+                            .testTag("pause_auto_combo_toggle")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Text(
+                                text = if (settings.autoComboEnabled) "AUTO: ON" else "AUTO: OFF",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (settings.autoComboEnabled) SolarGold else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                if (showMoveList) {
+                    val p1Spec = snapshot.p1.fighter
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.68f),
+                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.50f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_move_list_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "${p1Spec.name.uppercase()} • MOVES & CONTROLS",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = AetherCyan,
+                                maxLines = 1
+                            )
+                            PauseMoveRow("L / AUTO", "Light Chain → Heavy → Special", Color.White)
+                            PauseMoveRow("H", "Heavy Strike / Launcher (W+H)", Color.White)
+                            PauseMoveRow("S", p1Spec.signatureSpecialName, AetherCyan)
+                            PauseMoveRow("EX", "EX ${p1Spec.signatureSpecialName} (35 MTR)", VioletPlasma)
+                            PauseMoveRow("ULT", "${p1Spec.ultimateName} (100 MTR)", SolarGold)
+                            PauseMoveRow("DC", "Drive-Cancel Dash (25 MTR)", AetherCyan)
+                            PauseMoveRow("AST", "Tag-Assist Striker (12s CD)", EmeraldGuard)
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Button(
                     onClick = onTogglePause,
@@ -156,6 +237,20 @@ fun PauseModalOverlay(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("RESUME", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = onOpenPhotoMode,
+                    border = BorderStroke(0.75.dp, AetherCyan.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_photo_mode_button")
+                ) {
+                    Text(
+                        text = "PHOTO MODE • FREE ORBIT",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = AetherCyan
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -286,3 +381,27 @@ fun PauseModalOverlay(
         }
     }
 }
+
+@Composable
+private fun PauseMoveRow(keyLabel: String, desc: String, accent: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = keyLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
+            color = accent,
+            maxLines = 1
+        )
+        Text(
+            text = desc,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+

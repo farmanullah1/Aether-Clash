@@ -295,9 +295,12 @@ class MainPbrShader {
                     float edgeDist = abs(abs(vWorldPos.x) - 6.35);
                     float cornerLine = (1.0 - smoothstep(0.02, 0.075, edgeDist)) * (1.0 - smoothstep(1.9, 2.5, abs(vWorldPos.z)));
                     float mask = clamp(line * 0.36 + centerRing * 0.84 + innerRing, 0.0, 1.0);
+                    float floorScuff = 0.5 + 0.5 * sin(vWorldPos.x * 3.7 + vWorldPos.z * 2.9) * cos(vWorldPos.z * 4.3 - vWorldPos.x * 1.9);
+                    float ripple = pow(max(0.0, sin(radialDist * 2.4 - uTime * 2.2)), 10.0) * (1.0 - smoothstep(2.8, 6.2, radialDist)) * 0.14;
+                    rough = clamp(rough + (floorScuff - 0.5) * 0.18 - centerRing * 0.08, 0.06, 0.96);
                     albedo = mix(albedo, secLin, mask * 0.52);
                     albedo = mix(albedo, rimLightLin, cornerLine * 0.48);
-                    emissive += secLin * mask * 0.38 + rimLightLin * cornerLine * 0.44;
+                    emissive += secLin * mask * 0.38 + rimLightLin * (cornerLine * 0.44 + ripple);
                 } else if (uPatternType == 3) {
                     float panel = smoothstep(0.455, 0.492, abs(fract(vWorldPos.y * 3.2) - 0.5));
                     float rivet = smoothstep(0.46, 0.495, abs(fract(vWorldPos.x * 4.5 + vWorldPos.z * 4.5) - 0.5));
@@ -307,7 +310,8 @@ class MainPbrShader {
                     N = normalize(N + vec3(sin(vWorldPos.x * 44.0) * 0.025, sin(vWorldPos.y * 44.0) * 0.048, 0.0));
                 } else if (uPatternType == 4) {
                     float wave = 0.5 + 0.5 * sin(vWorldPos.x * 2.5 + uTime * 2.4) * cos(vWorldPos.z * 2.5 - uTime * 1.8);
-                    emissive += emisBaseLin * (0.35 + 0.75 * wave);
+                    float wave2 = 0.5 + 0.5 * sin(vWorldPos.y * 5.2 - uTime * 4.6);
+                    emissive += emisBaseLin * (0.32 + 0.62 * wave + 0.26 * wave2);
                 } else if (uPatternType == 5) {
                     float edge = sin(vTexCoord.x * 3.14159) * (1.0 - abs(vTexCoord.y - 0.5) * 1.7);
                     float arcAlpha = clamp(edge * uAlpha, 0.0, 1.0);
@@ -375,6 +379,9 @@ class MainPbrShader {
                 // Subtle height-based ground AO anchors fighters and props onto the arena floor
                 float groundAo = mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), clamp(uGroundAoStrength, 0.0, 1.0));
                 float rimPop = uRimBoostScale;
+                // Crisp silhouette rim band with upward sky bias so fighters separate cleanly from dark stages
+                float silhouetteContour = smoothstep(0.30, 0.88, rim) * mix(0.35, 1.0, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+                vec3 silhouetteLift = mix(rimLightLin, skyTopLin, 0.30) * silhouetteContour * 0.28 * rimPop;
 
                 vec3 color;
                 if (uVisualStyle == 1) {
@@ -386,8 +393,8 @@ class MainPbrShader {
                     vec3 toonDiffuse = diffuseColor * (keyLightLin * 1.18 + ambientLin * 0.35) * toonTerm;
                     float toonSpec = smoothstep(0.54, 0.61, pow(NdotH, shininess * 0.45)) * shadow;
                     vec3 specular = F * keyLightLin * toonSpec * (0.48 + 0.55 * specPower) + clearcoatSpec * 0.5;
-                    float toonRim = smoothstep(0.48, 0.58, rim);
-                    vec3 rimLight = rimLightLin * toonRim * 0.74 * rimPop;
+                    float toonRim = smoothstep(0.46, 0.56, rim);
+                    vec3 rimLight = rimLightLin * toonRim * 0.82 * rimPop + silhouetteLift * 0.65;
                     vec3 ambient = albedo * mix(ambientLin * 0.22, ambientLin * 0.54, hemi) * groundAo;
                     color = ambient + toonDiffuse + specular + iblSpec * 0.48 + rimLight + pointContrib * 0.85 + emissive;
                 } else if (uVisualStyle == 2) {
@@ -395,7 +402,7 @@ class MainPbrShader {
                     float lit = pow(NdotL, 1.12) * shadow;
                     vec3 directDiffuse = diffuseColor * keyLightLin * lit * 1.28;
                     vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.58 + 0.78 * specPower) * shadow + anisoSpec + clearcoatSpec;
-                    vec3 rimLight = (rimLightLin * 1.48 + secLin * 0.34) * rim * (0.58 + 0.45 * specPower) * rimPop;
+                    vec3 rimLight = (rimLightLin * 1.56 + secLin * 0.38) * rim * (0.60 + 0.45 * specPower) * rimPop + silhouetteLift * 1.15;
                     vec3 ambient = albedo * mix(ambientLin * 0.16, ambientLin * 0.45, hemi) * groundAo;
                     color = ambient + directDiffuse + specular + iblSpec * 1.38 + rimLight + pointContrib * 1.25 + emissive * 1.28;
                 } else {
@@ -407,7 +414,7 @@ class MainPbrShader {
                         directDiffuse += albedo * sssTint * (0.35 + 0.65 * shadow);
                     }
                     vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.50 + 0.80 * specPower) * shadow + anisoSpec + clearcoatSpec;
-                    vec3 rimLight = (rimLightLin * 0.52 + skyTopLin * 0.22) * rim * (0.40 + 0.44 * specPower) * rimPop;
+                    vec3 rimLight = (rimLightLin * 0.58 + skyTopLin * 0.24) * rim * (0.42 + 0.44 * specPower) * rimPop + silhouetteLift;
                     vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.36, hemi);
                     vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.36) * groundAo;
                     color = ambient + directDiffuse + specular + iblSpec * 1.12 + rimLight + pointContrib + emissive;
@@ -625,6 +632,10 @@ class SkyboxShader {
                     float hazeBand = exp(-abs(vUv.y - 0.44) * 14.0) * (0.75 + 0.25 * sin(vUv.x * 6.0 + uTime * 0.06));
                     sky += rimLin * hazeBand * 0.10;
                 } else if (uThemeMode == 1) {
+                    vec2 starGrid = floor(vUv * vec2(120.0, 68.0));
+                    float polarStar = step(0.995, hash(starGrid)) * smoothstep(0.45, 0.92, vUv.y);
+                    float polarTwinkle = 0.55 + 0.45 * sin(uTime * 2.4 + hash(starGrid) * 18.0);
+                    sky += vec3(0.82, 0.94, 1.0) * polarStar * polarTwinkle * 0.55;
                     float wave = sin(vUv.x * 8.0 + uTime * 0.7) * 0.07 + cos(vUv.x * 13.0 - uTime * 0.4) * 0.04;
                     float band = exp(-abs(vUv.y - (0.68 + wave)) * 18.0);
                     float band2 = exp(-abs(vUv.y - (0.58 - wave * 0.8)) * 22.0);
@@ -644,7 +655,8 @@ class SkyboxShader {
                     float d = length((vUv - sunPos) * vec2(1.77, 1.0));
                     float disc = 1.0 - smoothstep(0.08, 0.11, d);
                     float halo = exp(-d * 4.8) * 0.42;
-                    sky += srgbToLinear(vec3(1.0, 0.76, 0.42)) * (disc * 1.45 + halo);
+                    float corona = exp(-abs(d - 0.17) * 28.0) * (0.14 + 0.06 * sin(uTime * 1.4));
+                    sky += srgbToLinear(vec3(1.0, 0.76, 0.42)) * (disc * 1.45 + halo + corona);
                 }
 
                 // Atmospheric diagonal volumetric light shafts descending behind fighters
@@ -969,10 +981,12 @@ class BloomCompositeShader {
                     mapped += vec3(0.030, 0.010, 0.022) * highlightMask * 0.50;
                 }
 
-                // Subtle cinematic radial vignette (keeps arena borders grounded without crushing shadows)
+                // Subtle cinematic radial vignette that tightens on high-impact counters, EX bursts, and KO blows
                 float radialDist = length(vUv - vec2(0.5));
                 float vignette = smoothstep(1.18, 0.42, radialDist);
-                mapped *= (0.89 + 0.11 * vignette);
+                float impactTighten = clamp(uPostFxPulse * 0.16, 0.0, 0.16);
+                float edgeDark = 0.89 - impactTighten;
+                mapped *= (edgeDark + (1.0 - edgeDark) * vignette);
 
                 // Subtle anti-banding dither removes 8-bit sky/fog gradient steps on dark obsidian stages
                 float dither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;

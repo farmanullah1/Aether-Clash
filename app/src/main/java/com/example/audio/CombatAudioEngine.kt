@@ -47,7 +47,20 @@ enum class SfxType {
     ULTIMATE,
     KO_BOOM,
     VICTORY_STING,
-    DEFEAT_STING
+    DEFEAT_STING,
+    WALL_BOUNCE,
+    CORNER_BREAK,
+    GHOST_CHIME,
+    DRIVE_CANCEL,
+    ASSIST_STRIKE,
+    STAGE_DESTRUCT,
+    OVERDRIVE_SURGE,
+    ARMOR_CLASH,
+    HAZARD_BLAST,
+    PILLAR_BREAK,
+    WALL_SPLAT,
+    GROUND_BOUNCE,
+    CROWD_CHEER
 }
 
 class CombatAudioEngine(context: Context) {
@@ -234,45 +247,102 @@ class CombatAudioEngine(context: Context) {
         loadCachedSfx(pool, cacheDir, tag, SfxType.WHOOSH_HEAVY, 0.18f) {
             synthTone(0.18f, 240f * pm, 95f * pm, 0.40f, noise = (0.45f * nm).coerceIn(0.1f, 0.9f))
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_LIGHT, 0.12f * dm) {
-            synthTone(0.12f * dm, 210f * pm, 65f * pm, 0.65f, noise = (0.45f * nm).coerceIn(0.1f, 0.9f))
+        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_LIGHT, 0.13f * dm) {
+            synthImpactLayer(0.13f * dm, 195f * pm, 58f * pm, 620f * pm, 0.72f, (0.42f * nm).coerceIn(0.1f, 0.85f))
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_HEAVY, 0.24f * dm) {
-            synthTone(0.24f * dm, 160f * pm, 38f * pm, 0.88f, noise = (0.65f * nm).coerceIn(0.1f, 0.9f))
+        loadCachedSfx(pool, cacheDir, tag, SfxType.HIT_HEAVY, 0.27f * dm) {
+            synthImpactLayer(0.27f * dm, 148f * pm, 34f * pm, 480f * pm, 0.94f, (0.62f * nm).coerceIn(0.15f, 0.92f))
         }
         loadCachedSfx(pool, cacheDir, tag, SfxType.BLOCK, 0.13f) {
-            synthTone(0.13f, 520f * pm, 340f * pm, 0.55f, noise = (0.2f * nm).coerceIn(0.05f, 0.8f))
+            synthImpactLayer(0.13f, 440f * pm, 240f * pm, 980f * pm, 0.58f, (0.20f * nm).coerceIn(0.05f, 0.75f))
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.PERFECT_BLOCK, 0.26f) {
-            synthChord(0.26f, floatArrayOf(880f * pm, 1320f * pm, 1760f * pm), 0.72f)
+        loadCachedSfx(pool, cacheDir, tag, SfxType.PERFECT_BLOCK, 0.30f) {
+            synthBellChord(0.30f, floatArrayOf(880f * pm, 1320f * pm, 1760f * pm, 2640f * pm), 0.78f)
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.SPECIAL, 0.32f) {
-            synthTone(0.32f, 320f * pm, 980f * pm, 0.72f, noise = (0.22f * nm).coerceIn(0.05f, 0.8f))
+        loadCachedSfx(pool, cacheDir, tag, SfxType.SPECIAL, 0.34f) {
+            synthImpactLayer(0.34f, 340f * pm, 980f * pm, 720f * pm, 0.78f, (0.24f * nm).coerceIn(0.05f, 0.8f))
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.EX_BURST, 0.34f) {
-            synthChord(0.34f, floatArrayOf(440f * pm, 660f * pm, 990f * pm, 1320f * pm), 0.78f)
+        loadCachedSfx(pool, cacheDir, tag, SfxType.EX_BURST, 0.36f) {
+            synthBellChord(0.36f, floatArrayOf(440f * pm, 660f * pm, 990f * pm, 1320f * pm), 0.84f)
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.COUNTER_HIT, 0.28f) {
-            synthChord(0.28f, floatArrayOf(220f * pm, 587f * pm, 1174f * pm), 0.82f)
+        loadCachedSfx(pool, cacheDir, tag, SfxType.COUNTER_HIT, 0.30f) {
+            synthImpactLayer(0.30f, 180f * pm, 42f * pm, 1180f * pm, 0.92f, (0.48f * nm).coerceIn(0.12f, 0.85f))
         }
         loadCachedSfx(pool, cacheDir, tag, SfxType.SIDESTEP, 0.14f) {
-            synthNoiseSweep(0.14f, 0.32f)
+            synthNoiseSweep(0.14f, 0.34f)
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.CLASH, 0.30f) {
-            synthChord(0.30f, floatArrayOf(660f * pm, 990f * pm, 1480f * pm, 2093f * pm), 0.80f)
+        loadCachedSfx(pool, cacheDir, tag, SfxType.CLASH, 0.32f) {
+            synthBellChord(0.32f, floatArrayOf(660f * pm, 990f * pm, 1480f * pm, 2220f * pm), 0.86f)
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.ULTIMATE, 0.55f) {
-            synthChord(0.55f, floatArrayOf(110f * pm, 220f * pm, 440f * pm, 660f * pm), 0.85f)
+        loadCachedSfx(pool, cacheDir, tag, SfxType.ULTIMATE, 0.58f) {
+            synthBellChord(0.58f, floatArrayOf(110f * pm, 220f * pm, 440f * pm, 660f * pm, 1100f * pm), 0.90f)
         }
-        loadCachedSfx(pool, cacheDir, tag, SfxType.KO_BOOM, 0.65f * dm) {
-            synthTone(0.65f * dm, 120f * pm, 28f * pm, 0.95f, noise = (0.50f * nm).coerceIn(0.1f, 0.9f))
+        loadCachedSfx(pool, cacheDir, tag, SfxType.KO_BOOM, 0.72f * dm) {
+            synthImpactLayer(0.72f * dm, 128f * pm, 26f * pm, 310f * pm, 0.98f, (0.52f * nm).coerceIn(0.15f, 0.92f))
         }
         loadCachedSfx(pool, cacheDir, tag, SfxType.VICTORY_STING, 0.75f) {
-            synthChord(0.75f, floatArrayOf(261.63f, 329.63f, 392.0f, 523.25f), 0.82f)
+            synthBellChord(0.75f, floatArrayOf(261.63f, 329.63f, 392.0f, 523.25f), 0.84f)
         }
         loadCachedSfx(pool, cacheDir, tag, SfxType.DEFEAT_STING, 0.75f) {
-            synthChord(0.75f, floatArrayOf(196.0f, 233.08f, 293.66f), 0.76f)
+            synthChord(0.75f, floatArrayOf(196.0f, 233.08f, 293.66f), 0.78f)
         }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.WALL_BOUNCE, 0.28f) {
+            synthImpactLayer(0.28f, 165f * pm, 48f * pm, 560f * pm, 0.90f, (0.58f * nm).coerceIn(0.15f, 0.92f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.CORNER_BREAK, 0.48f) {
+            synthImpactLayer(0.48f, 118f * pm, 24f * pm, 820f * pm, 0.98f, (0.72f * nm).coerceIn(0.20f, 0.95f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.GHOST_CHIME, 0.44f) {
+            synthBellChord(0.44f, floatArrayOf(523.25f * pm, 659.25f * pm, 987.77f * pm, 1318.5f * pm), 0.76f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.DRIVE_CANCEL, 0.24f) {
+            synthBellChord(0.24f, floatArrayOf(440f * pm, 880f * pm, 1320f * pm), 0.88f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.ASSIST_STRIKE, 0.30f) {
+            synthNoiseSweep(0.30f, 0.62f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.STAGE_DESTRUCT, 0.62f) {
+            synthImpactLayer(0.62f, 92f * pm, 20f * pm, 480f * pm, 0.99f, (0.85f * nm).coerceIn(0.30f, 0.98f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.OVERDRIVE_SURGE, 0.44f) {
+            synthBellChord(0.44f, floatArrayOf(220f * pm, 330f * pm, 440f * pm, 659f * pm), 5.5f)
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.ARMOR_CLASH, 0.36f) {
+            synthImpactLayer(0.36f, 240f * pm, 62f * pm, 1250f * pm, 0.95f, (0.76f * nm).coerceIn(0.28f, 0.96f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.HAZARD_BLAST, 0.48f) {
+            synthImpactLayer(0.48f, 118f * pm, 28f * pm, 680f * pm, 0.92f, (0.82f * nm).coerceIn(0.30f, 0.98f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.PILLAR_BREAK, 0.54f) {
+            synthImpactLayer(0.54f, 84f * pm, 22f * pm, 740f * pm, 0.98f, (0.90f * nm).coerceIn(0.35f, 0.99f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.WALL_SPLAT, 0.34f) {
+            synthImpactLayer(0.34f, 145f * pm, 36f * pm, 920f * pm, 0.90f, (0.78f * nm).coerceIn(0.30f, 0.96f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.GROUND_BOUNCE, 0.28f) {
+            synthImpactLayer(0.28f, 108f * pm, 34f * pm, 420f * pm, 0.85f, (0.64f * nm).coerceIn(0.25f, 0.92f))
+        }
+        loadCachedSfx(pool, cacheDir, tag, SfxType.CROWD_CHEER, 0.85f) {
+            synthCrowdCheer(0.85f)
+        }
+    }
+
+    private fun synthCrowdCheer(durationSec: Float): ShortArray {
+        val count = (sampleRate * durationSec).toInt().coerceAtLeast(128)
+        val out = ShortArray(count)
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until count) {
+            val t = i.toFloat() / count.toFloat()
+            val env = kotlin.math.sin(t * PI).toFloat().let { it * it }
+            val n = Random.nextFloat() * 2f - 1f
+            lp1 += 0.14f * (n - lp1)
+            lp2 += 0.04f * (n - lp2)
+            val shimmer = 0.65f + 0.35f * sin(2.0 * PI * 6.5 * i / sampleRate).toFloat()
+            val s = ((lp1 - lp2) * 1.9f * shimmer) * env
+            out[i] = (s.coerceIn(-1f, 1f) * Short.MAX_VALUE * 0.52f).toInt().toShort()
+        }
+        return out
     }
 
     private fun loadCachedSfx(
@@ -284,7 +354,7 @@ class CombatAudioEngine(context: Context) {
         synthesize: () -> ShortArray
     ) {
         if (released) return
-        val wavFile = File(cacheDir, "v2_${packTag}_${type.name.lowercase()}.wav")
+        val wavFile = File(cacheDir, "v3_${packTag}_${type.name.lowercase()}.wav")
         val expectedBytes = 44L + (sampleRate * durSec).toInt().coerceAtLeast(64) * 2L
         if (wavFile.length() != expectedBytes) {
             writeWavFile(wavFile, synthesize())
@@ -331,7 +401,7 @@ class CombatAudioEngine(context: Context) {
         val soundId = synchronized(loadedSoundIds) { loadedSoundIds[type] } ?: return
         if (soundId !in readySoundIds) return
         val comboBoost = if (type == SfxType.HIT_LIGHT || type == SfxType.HIT_HEAVY || type == SfxType.COUNTER_HIT) {
-            (comboCount.coerceIn(0, 10) * 0.032f)
+            (comboCount.coerceIn(0, 12) * 0.036f)
         } else {
             0f
         }
@@ -341,11 +411,53 @@ class CombatAudioEngine(context: Context) {
             SfxType.BLOCK, SfxType.SIDESTEP -> 0.94f + Random.nextFloat() * 0.12f
             else -> 1.0f
         }
-        val rate = (baseRate + comboBoost).coerceIn(0.80f, 1.42f)
+        val rate = (baseRate + comboBoost).coerceIn(0.80f, 1.48f)
+        // Subtle stereo spread on combat exchanges so hits feel wide instead of flat mono
+        val pan = if (type == SfxType.HIT_LIGHT || type == SfxType.HIT_HEAVY || type == SfxType.WHOOSH_LIGHT || type == SfxType.SIDESTEP) {
+            (Random.nextFloat() - 0.5f) * 0.22f
+        } else {
+            0f
+        }
+        val leftVol = (vol * (1f - pan.coerceAtLeast(0f))).coerceIn(0f, 1f)
+        val rightVol = (vol * (1f + pan.coerceAtMost(0f))).coerceIn(0f, 1f)
+        try {
+            pool.play(soundId, leftVol, rightVol, 1, 0, rate)
+        } catch (_: Exception) {
+            // Ignore transient pool errors
+        }
+    }
+
+    /**
+     * Plays a hit impact pitched and shaped subtly to match the attacker's weapon/fighting archetype.
+     */
+    fun playArchetypeHit(
+        silhouette: com.example.model.FighterSilhouette,
+        heavy: Boolean,
+        comboCount: Int = 0
+    ) {
+        if (released) return
+        val vol = sfxVolume.coerceIn(0f, 1f)
+        if (vol <= 0.02f) return
+        val pool = soundPool ?: return
+        val type = if (heavy) SfxType.HIT_HEAVY else SfxType.HIT_LIGHT
+        val soundId = synchronized(loadedSoundIds) { loadedSoundIds[type] } ?: return
+        if (soundId !in readySoundIds) return
+        val archetypeRate = when (silhouette) {
+            com.example.model.FighterSilhouette.BLADE_ANDROID,
+            com.example.model.FighterSilhouette.CYBER_NINJA -> 1.18f
+            com.example.model.FighterSilhouette.TAEKWONDO_DOBOK,
+            com.example.model.FighterSilhouette.MUAY_THAI -> 1.08f
+            com.example.model.FighterSilhouette.KARATE_GI,
+            com.example.model.FighterSilhouette.BARE_BOXER -> 1.0f
+            com.example.model.FighterSilhouette.TRIBAL_MMA,
+            com.example.model.FighterSilhouette.MECH_BRAWLER -> 0.90f
+            com.example.model.FighterSilhouette.ARMORED_WRESTLER,
+            com.example.model.FighterSilhouette.WAR_MACHINE -> 0.80f
+        }
+        val rate = (archetypeRate + comboCount.coerceIn(0, 10) * 0.03f + (Random.nextFloat() - 0.5f) * 0.06f).coerceIn(0.72f, 1.52f)
         try {
             pool.play(soundId, vol, vol, 1, 0, rate)
         } catch (_: Exception) {
-            // Ignore transient pool errors
         }
     }
 
@@ -353,6 +465,23 @@ class CombatAudioEngine(context: Context) {
         if (released || !announcerEnabled || !ttsReady) return
         try {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aether_${System.currentTimeMillis()}")
+        } catch (_: Exception) {
+        }
+    }
+
+    @Volatile
+    private var lastCrowdCheerMs: Long = 0L
+
+    fun playCrowdCheer(excitement: Float) {
+        val now = System.currentTimeMillis()
+        if (released || excitement < 0.58f || now - lastCrowdCheerMs < 2400L) return
+        val pool = soundPool ?: return
+        val soundId = synchronized(loadedSoundIds) { loadedSoundIds[SfxType.CROWD_CHEER] } ?: return
+        if (soundId !in readySoundIds) return
+        lastCrowdCheerMs = now
+        val vol = (sfxVolume * ((excitement - 0.35f) * 0.95f)).coerceIn(0.08f, 0.72f)
+        try {
+            pool.play(soundId, vol, vol, 0, 0, 0.94f + excitement * 0.14f)
         } catch (_: Exception) {
         }
     }
@@ -458,9 +587,14 @@ class CombatAudioEngine(context: Context) {
                         val leadHarm = sin(leadPhase * 2.0).toFloat() * (0.18f * smoothIntensity * mood.leadBrightness)
                         val lead = (sin(leadPhase).toFloat() + leadHarm) * arpEnv * (0.22f + 0.12f * smoothIntensity) * mood.leadBrightness
 
-                        val kickEnv = if (step % 2 == 0) exp(-localT * 14f) else 0f
+                        val ghostKick = if (smoothIntensity > 0.62f && step == 7 && localT > 0.5f) {
+                            exp(-((localT - 0.5f) * 2f) * 18f) * 0.52f
+                        } else {
+                            0f
+                        }
+                        val kickEnv = (if (step % 2 == 0) exp(-localT * 14f) else 0f) + ghostKick
                         if (kickEnv > 0.002f) {
-                            kickPhase += (48f + 90f * kickEnv) * invSr
+                            kickPhase += (48f + 92f * kickEnv) * invSr
                             if (kickPhase > twoPi) kickPhase -= twoPi
                         } else {
                             kickPhase = 0.0
@@ -471,16 +605,21 @@ class CombatAudioEngine(context: Context) {
                         val white = ((noiseState ushr 16) and 0x7FFF) / 16383.5f - 1f
                         val hatT = (localT * 2f) % 1f
                         val hatEnv = exp(-hatT * 28f)
-                        val hatGain = ((smoothIntensity - 0.32f) / 0.68f).coerceIn(0f, 1f) * 0.18f * mood.drumEnergy
+                        val hatAccent = if (step % 2 == 1) 1.28f else 0.78f
+                        val hatGain = ((smoothIntensity - 0.30f) / 0.70f).coerceIn(0f, 1f) * 0.19f * mood.drumEnergy * hatAccent
                         val hat = white * hatEnv * hatGain
 
                         val snareEnv = if (step % 4 == 2) exp(-localT * 18f) else 0f
                         snarePhase += 195.0 * invSr
                         if (snarePhase > twoPi) snarePhase -= twoPi
-                        val snareGain = ((smoothIntensity - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.24f * mood.drumEnergy
+                        val snareGain = ((smoothIntensity - 0.44f) / 0.56f).coerceIn(0f, 1f) * 0.25f * mood.drumEnergy
                         val snare = (white * 0.7f + sin(snarePhase).toFloat() * 0.3f) * snareEnv * snareGain
 
-                        val mixed = ((bass + lead + kick + hat + snare) * vol * fadeIn).coerceIn(-0.95f, 0.95f)
+                        // Subtle octave pad breath on downbeats for harmonic depth
+                        val padEnv = if (bar % 2 == 0) 0.08f else 0.05f
+                        val pad = sin(bassPhase * 4.0).toFloat() * padEnv * (0.35f + 0.65f * smoothIntensity)
+
+                        val mixed = ((bass + lead + kick + hat + snare + pad) * vol * fadeIn).coerceIn(-0.95f, 0.95f)
                         chunk[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
                         sampleIndex++
                     }
@@ -580,6 +719,60 @@ class CombatAudioEngine(context: Context) {
                 sum += sin(2.0 * PI * f * t).toFloat()
             }
             val s = (sum / freqs.size) * env * amp
+            out[i] = (s.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    /** Multi-layer impact combining sub-bass body drop, mid transient crack, and decaying noise snap. */
+    private fun synthImpactLayer(
+        durSec: Float,
+        subStart: Float,
+        subEnd: Float,
+        snapFreq: Float,
+        amp: Float,
+        noise: Float
+    ): ShortArray {
+        val count = (sampleRate * durSec).toInt().coerceAtLeast(64)
+        val out = ShortArray(count)
+        var subPhase = 0.0
+        var snapPhase = 0.0
+        for (i in 0 until count) {
+            val u = i.toFloat() / count
+            val freq = subStart + (subEnd - subStart) * (u * (2f - u))
+            subPhase += 2.0 * PI * freq / sampleRate
+            snapPhase += 2.0 * PI * snapFreq * (1f - u * 0.45f) / sampleRate
+            val bodyEnv = exp(-u * 4.4f)
+            val snapEnv = exp(-u * 22.0f)
+            val noiseEnv = exp(-u * 13.5f)
+            val body = sin(subPhase).toFloat() * bodyEnv * 0.72f
+            val crack = sin(snapPhase).toFloat() * snapEnv * 0.46f
+            val grit = (Random.nextFloat() * 2f - 1f) * noise * noiseEnv
+            val raw = (body + crack + grit) * amp
+            // Gentle cubic soft-clip keeps layered punches loud without harsh digital clipping
+            val clamped = raw.coerceIn(-1.2f, 1.2f)
+            val soft = clamped - (clamped * clamped * clamped) * 0.22f
+            out[i] = (soft.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    /** Harmonic shimmer chord for parries, clashes, EX bursts, and ultimates. */
+    private fun synthBellChord(durSec: Float, freqs: FloatArray, amp: Float): ShortArray {
+        val count = (sampleRate * durSec).toInt().coerceAtLeast(64)
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val u = i.toFloat() / count
+            val t = i.toFloat() / sampleRate
+            val env = exp(-u * 3.1f)
+            val shimmerEnv = exp(-u * 7.8f)
+            var sum = 0f
+            for (k in freqs.indices) {
+                val f = freqs[k]
+                val wt = if (k >= freqs.size - 1) shimmerEnv * 0.65f else env
+                sum += sin(2.0 * PI * f * t).toFloat() * wt
+            }
+            val s = (sum / freqs.size) * 1.18f * amp
             out[i] = (s.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
         }
         return out

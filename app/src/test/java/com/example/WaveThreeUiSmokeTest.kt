@@ -141,11 +141,12 @@ class WaveThreeUiSmokeTest {
             try {
                 dismissSplash()
 
-                composeRule.onNodeWithTag("menu_versus_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_versus_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
+                composeRule.scrollTagIntoView("versus_mode_cpu_button", fallbackXFraction = 0.72f, pump = ::pumpFrames)
                 composeRule.onNodeWithTag("versus_mode_cpu_button").assertExists()
-                composeRule.onNodeWithTag("versus_mode_p2_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("versus_mode_p2_button", fallbackXFraction = 0.72f, pump = ::pumpFrames)
                 pumpFrames(200L)
                 composeRule.onNodeWithTag("versus_p2_hint_chip").assertExists()
 
@@ -167,27 +168,30 @@ class WaveThreeUiSmokeTest {
             try {
                 dismissSplash()
 
-                composeRule.onNodeWithTag("menu_settings_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_settings_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(350L)
 
-                scrollToTag("settings_survival_ramp_switch")
+                composeRule.scrollTagIntoViewAndClick("settings_tab_controls", fallbackXFraction = 0.14f, pump = ::pumpFrames)
+                pumpFrames(300L)
+
+                composeRule.scrollTagIntoView("settings_survival_ramp_switch", fallbackXFraction = 0.65f, pump = ::pumpFrames)
                 composeRule.onNodeWithTag("settings_survival_ramp_switch").assertExists()
 
-                scrollToTag("settings_reset_progress_button")
-                composeRule.onNodeWithTag("settings_reset_progress_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("settings_touch_preset_compact_inner", fallbackXFraction = 0.65f, pump = ::pumpFrames)
+                pumpFrames(200L)
+
+                composeRule.scrollTagIntoViewAndClick("settings_bind_tab_gamepad", fallbackXFraction = 0.65f, pump = ::pumpFrames)
+                pumpFrames(200L)
+
+                composeRule.scrollTagIntoViewAndClick("settings_tab_profiles", fallbackXFraction = 0.14f, pump = ::pumpFrames)
+                pumpFrames(300L)
+
+                composeRule.scrollTagIntoViewAndClick("settings_reset_progress_button", fallbackXFraction = 0.65f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
                 composeRule.onNodeWithTag("reset_option_records", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithTag("reset_progress_cancel_button", useUnmergedTree = true).performClick()
                 pumpFrames(250L)
-
-                scrollToTag("settings_touch_preset_compact_inner")
-                composeRule.onNodeWithTag("settings_touch_preset_compact_inner").assertExists().performClick()
-                pumpFrames(200L)
-
-                scrollToTag("settings_bind_tab_gamepad")
-                composeRule.onNodeWithTag("settings_bind_tab_gamepad").assertExists().performClick()
-                pumpFrames(200L)
             } finally {
                 releaseActivity(scenario)
             }
@@ -202,10 +206,10 @@ class WaveThreeUiSmokeTest {
             try {
                 dismissSplash()
 
-                composeRule.onNodeWithTag("menu_training_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_training_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
-                composeRule.onNodeWithTag("char_select_confirm_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("char_select_confirm_button", fallbackXFraction = 0.72f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
                 composeRule.onNodeWithTag("stage_select_fight_button").assertExists().performClick()
@@ -269,7 +273,7 @@ class WaveThreeUiSmokeTest {
                 assertTrue("Expected seeded poster to load into ArtStudioViewModel", loaded)
                 pumpFrames(300L)
 
-                composeRule.onNodeWithTag("menu_art_studio_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_art_studio_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
                 composeRule.onNodeWithTag("art_mode_victory_poster").assertExists().performClick()

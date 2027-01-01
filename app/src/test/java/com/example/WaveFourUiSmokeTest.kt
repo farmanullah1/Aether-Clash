@@ -131,8 +131,10 @@ class WaveFourUiSmokeTest {
                 }
                 pumpFrames(300L)
 
-                scrollToTag("settings_open_touch_editor_button", maxDrags = 12)
-                composeRule.onNodeWithTag("settings_open_touch_editor_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("settings_tab_controls", fallbackXFraction = 0.14f, pump = ::pumpFrames)
+                pumpFrames(300L)
+
+                composeRule.scrollTagIntoViewAndClick("settings_open_touch_editor_button", fallbackXFraction = 0.65f, pump = ::pumpFrames)
                 pumpFrames(250L)
                 composeRule.onNodeWithTag("touch_layout_editor_overlay").assertExists()
                 composeRule.onNodeWithTag("touch_editor_snap_switch").performClick()

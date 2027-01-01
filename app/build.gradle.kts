@@ -1,7 +1,16 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.BuiltArtifactsLoader
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 import java.util.Base64
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
@@ -194,4 +203,52 @@ tasks.matching {
   )
 }.configureEach {
   dependsOn(decodeDebugKeystore)
+}
+
+@DisableCachingByDefault(because = "Copies built APK into root 'use this app' folder")
+abstract class CopyApkToUseThisAppTask : DefaultTask() {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val apkFolder: DirectoryProperty
+
+  @get:Internal
+  abstract val builtArtifactsLoader: Property<BuiltArtifactsLoader>
+
+  @get:Input
+  abstract val variantName: Property<String>
+
+  @get:OutputFile
+  abstract val outputApk: RegularFileProperty
+
+  @TaskAction
+  fun copyApk() {
+    val builtArtifacts = builtArtifactsLoader.get().load(apkFolder.get())
+      ?: throw GradleException("No APK metadata found in ${apkFolder.get().asFile.absolutePath}")
+    val artifacts = builtArtifacts.elements
+    if (artifacts.isEmpty()) {
+      throw GradleException("No APK artifacts found for variant '${variantName.get()}'")
+    }
+    val targetFile = outputApk.get().asFile
+    targetFile.parentFile?.mkdirs()
+    val sourceFile = File(artifacts.first().outputFile)
+    sourceFile.copyTo(targetFile, overwrite = true)
+    logger.lifecycle("Copied ${variantName.get()} APK to ${targetFile.absolutePath} (${targetFile.length()} bytes)")
+  }
+}
+
+androidComponents {
+  onVariants { variant ->
+    val capName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val copyTask = tasks.register<CopyApkToUseThisAppTask>("copy${capName}ApkToUseThisApp") {
+      group = "build"
+      description = "Copies the generated ${variant.name} APK into the root 'use this app' directory."
+      apkFolder.set(variant.artifacts.get(SingleArtifact.APK))
+      builtArtifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
+      variantName.set(variant.name)
+      outputApk.set(rootProject.layout.projectDirectory.file("use this app/Aether-Clash-${variant.name}.apk"))
+    }
+    tasks.matching { it.name == "assemble$capName" }.configureEach {
+      finalizedBy(copyTask)
+    }
+  }
 }

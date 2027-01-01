@@ -1,12 +1,9 @@
 package com.example
 
 import android.os.Looper
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.example.model.ScreenRoute
@@ -59,50 +56,19 @@ class UiFlowsSmokeTest {
                     initialHazards = vm.settings.value.stageHazardsEnabled
                 }
 
-                composeRule.onNodeWithTag("menu_settings_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_settings_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(350L)
-                if (runCatching {
-                        composeRule.onNodeWithTag("settings_hazards_switch").assertExists()
-                    }.isFailure
-                ) {
-                    composeRule.onRoot().performTouchInput {
-                        val start = Offset(centerX, bottom * 0.78f)
-                        down(start)
-                        moveBy(Offset(0f, -height * 0.35f))
-                        advanceEventTime(250L)
-                        up()
-                    }
-                    pumpFrames(350L)
-                    composeRule.onNodeWithTag("menu_settings_button").assertExists().performClick()
-                    pumpFrames(350L)
-                }
 
-                composeRule.onNodeWithTag("settings_hazards_switch").assertExists()
-                composeRule.onRoot().performTouchInput {
-                    val start = Offset(centerX, bottom * 0.75f)
-                    down(start)
-                    moveBy(Offset(0f, -height * 0.40f))
-                    advanceEventTime(250L)
-                    up()
-                }
-                pumpFrames(400L)
+                composeRule.scrollTagIntoViewAndClick("settings_tab_controls", fallbackXFraction = 0.14f, pump = ::pumpFrames)
+                pumpFrames(300L)
 
-                composeRule.onNodeWithTag("settings_hazards_switch").performClick()
+                composeRule.scrollTagIntoViewAndClick("settings_hazards_switch", fallbackXFraction = 0.65f, pump = ::pumpFrames)
                 pumpFrames(200L)
 
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[GameViewModel::class.java]
                     assertEquals(!initialHazards, vm.settings.value.stageHazardsEnabled)
                 }
-
-                composeRule.onRoot().performTouchInput {
-                    val start = Offset(centerX, bottom * 0.30f)
-                    down(start)
-                    moveBy(Offset(0f, height * 0.55f))
-                    advanceEventTime(250L)
-                    up()
-                }
-                pumpFrames(400L)
 
                 composeRule.onNodeWithTag("settings_back_button").assertExists().performClick()
                 pumpFrames(350L)
@@ -127,31 +93,15 @@ class UiFlowsSmokeTest {
                 composeRule.onNodeWithTag("launch_splash_overlay").assertExists().performClick()
                 pumpFrames(500L)
 
-                composeRule.onNodeWithTag("menu_controls_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_controls_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
-                if (runCatching {
-                        composeRule.onNodeWithTag("controls_guide_modal").assertExists()
-                    }.isFailure
-                ) {
-                    // On compact/shorter viewports, swipe the menu column down and retry tap
-                    composeRule.onRoot().performTouchInput {
-                        val start = Offset(centerX, bottom * 0.78f)
-                        down(start)
-                        moveBy(Offset(0f, -height * 0.35f))
-                        advanceEventTime(250L)
-                        up()
-                    }
-                    pumpFrames(350L)
-                    composeRule.onNodeWithTag("menu_controls_button").assertExists().performClick()
-                    pumpFrames(300L)
-                }
                 composeRule.onNodeWithTag("controls_guide_modal").assertExists()
 
                 composeRule.onNodeWithTag("controls_guide_close_button").assertExists().performClick()
                 pumpFrames(300L)
                 composeRule.onNodeWithTag("controls_guide_modal").assertDoesNotExist()
 
-                composeRule.onNodeWithTag("menu_art_studio_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_art_studio_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
                 composeRule.onNodeWithTag("art_studio_modal", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithTag("art_target_next_button").assertDoesNotExist()

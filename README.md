@@ -11,7 +11,12 @@
 [![UI](https://img.shields.io/badge/UI-Jetpack_Compose_M3-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Graphics](https://img.shields.io/badge/Renderer-OpenGL_ES_3.0_PBR-FF2A55?style=flat-square)](https://www.khronos.org/opengles/)
 [![Backend](https://img.shields.io/badge/AI_%26_Cloud-Firebase_AI_Logic_%7C_Firestore-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Tests](https://img.shields.io/badge/Tests-32_JVM_%26_Robolectric_Suites-10B981?style=flat-square)](#testing-suite-matrix)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions_(Android_CI)-2088FF?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/android-ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-35_JVM_%26_Robolectric_Suites-10B981?style=flat-square)](#testing-suite-matrix)
+
+<br />
+
+[Overview](#overview) · [Screenshots](#app-screenshots--ui-previews) · [Fighter Roster](#fighter-roster-10-unique-fighters) · [3D Arenas](#3d-arenas--stage-mechanics-13-stages) · [Build & CI](#build-ci--capture-live-device-screenshots) · [Contributing](#contributing)
 
 <br />
 
@@ -27,7 +32,6 @@
 2. [App Screenshots & UI Previews](#app-screenshots--ui-previews)
    - [Full-Screen UI Previews](#full-screen-ui-previews)
    - [Mode Banners & Hero Key Art](#mode-banners--hero-key-art)
-   - [VS Screen Backdrop](#vs-screen-backdrop)
    - [App Icon & Adaptive Launcher Identity](#app-icon--adaptive-launcher-identity)
 3. [Fighter Roster (10 Unique Fighters)](#fighter-roster-10-unique-fighters)
 4. [3D Arenas & Stage Mechanics (13 Stages)](#3d-arenas--stage-mechanics-13-stages)
@@ -45,8 +49,11 @@
 12. [Project Structure](#project-structure)
 13. [Tech Stack & Key Dependencies](#tech-stack--key-dependencies)
 14. [Testing Suite Matrix](#testing-suite-matrix)
-15. [Build, Run & Capture Live Device Screenshots](#build-run--capture-live-device-screenshots)
-16. [Security & Firebase Notes](#security--firebase-notes)
+15. [Build, CI & Capture Live Device Screenshots](#build-ci--capture-live-device-screenshots)
+16. [Recent Engineering Highlights](#recent-engineering-highlights)
+17. [Security & Firebase Notes](#security--firebase-notes)
+18. [Contributing](#contributing)
+19. [License](#license)
 
 ---
 
@@ -60,7 +67,7 @@ It pairs deterministic 60 Hz arcade combat (startup/active/recovery frame data, 
 
 ## App Screenshots & UI Previews
 
-> **Honesty note:** The cloud build environment does not have an attached Android Emulator or ADB for raw `screencap` captures. The **16 full-screen landscape UI previews** in `docs/screenshots/` are **illustrated UI concept previews** generated to depict the app's actual Material 3 dark esports layout (minor sample or placeholder labels inside the generated artwork may differ from live runtime strings such as fighter names, stats, stage names, headers, and AI Coach output). The **36 bundled raster images** below them are the **exact high-resolution in-app drawables** shipped inside `app/src/main/res/drawable/` (plus 3 adaptive launcher XML vectors). See [Build, Run & Capture Live Device Screenshots](#build-run--capture-live-device-screenshots) to swap in raw device captures anytime.
+> **Screenshot Transparency Note:** This cloud build environment does not have an attached Android Emulator or ADB for capturing raw `screencap` output directly from a device. The **16 full-screen landscape UI previews** in `docs/screenshots/` are illustrated UI previews depicting the app's Material 3 layouts, and the **36 bundled raster images** below them are the exact high-resolution drawables shipped in `app/src/main/res/drawable/` (plus 3 adaptive launcher XML vectors). When running locally on a device or emulator, follow [Build, CI & Capture Live Device Screenshots](#build-ci--capture-live-device-screenshots) to capture and swap in raw runtime screenshots.
 
 ### Full-Screen UI Previews
 
@@ -498,7 +505,7 @@ Built directly on **OpenGL ES 3.0** (`app/src/main/java/com/example/gl/`):
 
 ```mermaid
 flowchart LR
-    UI["Jetpack Compose M3\n(14 Screens • MinimalSurfaceTokens)"]
+    UI["Jetpack Compose M3\n(12 Routes • 21 Modular Files\nAetherThemeTokens)"]
     VM["ViewModels & Input\n(GameViewModel • CloudSyncViewModel\nKeyboard • Gamepad • LiveInputLatch)"]
     ENG["Deterministic CombatEngine\n(60 Hz • Input Buffer • AI Brain\nAdaptive Tracker • Replay/Training)"]
     GL["OpenGL ES 3.0 Pipeline\n(CombatGLSurfaceView • PBR Shaders\nFighterRenderer3D • ArenaRenderer3D)"]
@@ -535,8 +542,8 @@ All 12 navigation routes (`ScreenRoute`) plus supporting studio & modal overlays
 
 | Screen / File | Purpose |
 | :--- | :--- |
-| `MainMenuScreen.kt` | Grouped 3-zone `NavigationRail`, hero backdrop, compact **Quick-Play bar** (`QUICK`, `CONTINUE`, `GHOST`), one-tap Quick Match hero card, live 3D showcase turntable card with `PWR/SPD/RCH` bars, mode tiles |
-| `CharacterSelectScreen.kt` | Roster grid, archetype tag, win/loss/combo record, trial mastery badge, special + `ULTIMATE` badge, **Matchup Edge chip**, move preview, frame data, cached AI Scout |
+| `MainMenuScreen.kt` *(+ 3 modules)* | Live-themed hero backdrop, grouped 3-zone `NavigationRail`, compact **Quick-Play bar** (`QUICK`, `CONTINUE`, `GHOST`), Quick Match card, 3D showcase turntable card with `PWR/SPD/RCH` bars, and categorized mode tiles (`MainMenuModeGrid.kt`, `MainMenuSections.kt`, `MainMenuShowcase.kt`) |
+| `CharacterSelectScreen.kt` *(+ 3 modules)* | Live-themed roster grid, archetype filter, win/loss/combo record, trial mastery badge, special + `ULTIMATE` badge, move preview, frame data, AI Scout, and shareable matchup codes (`CharacterSelectTurntableCard.kt`, `CharacterSelectRosterPanel.kt`, `CharacterSelectRosterGrid.kt`) |
 | `StageSelectScreen.kt` | Filterable 13-stage gallery with live full-bleed stage backdrop preview, `LOW-G`, `EDGE HEAT`, and `WET / REFLECT` tags, hazard toggle, matchup chip |
 | `CombatHudOverlay.kt` | Edge-to-edge 3D fight HUD with Clutch Zone radial vignette, Final Round/Ghost timer highlights, Corner Durability pips, Focus Mode toggle, specular-sheen health bars, floating text, pause & frame-data drawer |
 | `PostMatchScreen.kt` | Victory/Defeat header, grade + playstyle badge, compact 3×2 combat stat matrix, **Match-over-Match Delta strip**, instant offline tip, **one-tap Prescribed Training Drill button**, Mastery XP bar, delta-aware AI Fight Coach, Share & Save Replay |
@@ -544,8 +551,8 @@ All 12 navigation routes (`ScreenRoute`) plus supporting studio & modal overlays
 | `TournamentBracketScreen.kt` | 8-fighter elimination bracket, `QF • SF • FINAL` progress pips, active **Tale of the Tape** comparison bar, seed code, share recap, champion streak |
 | `CareerHubScreen.kt` | Spire & Ghost Lab backdrops, top snapshot strip (`Win Rate`, `Peak Lv`, `Tower ★`, `Crowns`), `CLOUD →` switcher pill, Analytics, Matchups, **Ghost Lab**, Codex, Trophies, Weekly Quests |
 | `ReplayTheaterScreen.kt` | Holographic archive backdrop, filter/search/sort replays, favorites, keyframe bookmarks, matchup scouting snapshot, **one-tap `GHOST` duel button**, share highlights |
-| `CustomizeStudioScreen.kt` | Armory hangar backdrop, one-tap **SHUFFLE** look button, fighter skins, VFX hues, stage moods, themes, callsign/profile, audio mixing, combat rulesets |
-| `SettingsScreen.kt` | Orbital sanctuary backdrop, Quick-Jump strip (`GAMEPLAY`, `CONTROLS`, `HUBS`), graphics quality, visual styles, haptics, accessibility, key remapping, Freeform Touch Layout Editor, onboarding replay |
+| `CustomizeStudioScreen.kt` *(+ 2 modules)* | Armory hangar backdrop, one-tap **SHUFFLE** look button, fighter skins, VFX hues, stage moods, themes, callsign/profile, audio mixing, combat rulesets (`CustomizeVisualThemeTabs.kt`, `CustomizeProfileAudioRulesTabs.kt`) |
+| `SettingsScreen.kt` *(+ 1 module)* | Tabbed Settings Studio (`LOOK`, `LAYOUT`, `HUD`, `CONTROLS`, `AUDIO`, `PROFILES`) with live search, graphics quality, visual styles, haptics, accessibility, key remapping, Freeform Touch Layout Editor, and JSON backup (`SettingsStudioPanels.kt`) |
 | `CloudHubScreen.kt` | Orbital sanctuary backdrop, `CAREER →` switcher pill, Google Sign-In status, cloud sync state, error reporting, sign-out controls |
 
 ---
@@ -553,7 +560,9 @@ All 12 navigation routes (`ScreenRoute`) plus supporting studio & modal overlays
 ## Project Structure
 
 ```text
-docs/screenshots/                    # 16 full-screen landscape UI concept previews (kept out of APK)
+.github/workflows/android-ci.yml     # GitHub Actions CI: build, test, lint & debug APK artifact upload
+docs/screenshots/                    # 16 full-screen landscape UI previews (kept out of APK)
+use this app/                        # Post-build APK drop folder (APKs are git-ignored; see use this app/README.md)
 app/src/main/res/drawable/           # 36 raster drawables + 3 XMLs: icon, hero art, 10 mode banners, 10 portraits, 13 stages, VS bg
 app/src/main/java/com/example/
 ├── MainActivity.kt                  # Edge-to-edge entry point & Compose host
@@ -566,9 +575,10 @@ app/src/main/java/com/example/
 ├── model/                           # FighterCatalog, StageCatalog, Tower, Tournament, Mastery, FrameData, Models
 ├── ui/
 │   ├── components/                  # Controls cluster, meter bars, MinimalSurfaceTokens, modals, portraits, analytics
-│   ├── screens/                     # 14 full screens (MainMenu, Select, HUD, PostMatch, Tower, Career, Replay, etc.)
-│   └── theme/                       # Material 3 Theme, Typography, Shapes, Color tokens
+│   ├── screens/                     # 21 modular Kotlin files across 12 routes (MainMenu, Select, HUD, Settings, Studio, etc.)
+│   └── theme/                       # Material 3 Theme, AetherThemeTokens, Typography, Shapes, Color tokens
 └── viewmodel/                       # GameViewModel, CloudSyncViewModel, Keyboard/Gamepad controllers, LiveInputLatch
+app/src/test/java/com/example/       # 35 JVM & Robolectric test suites + UiTestScrollHelpers.kt
 ```
 
 ---
@@ -588,27 +598,52 @@ app/src/main/java/com/example/
 
 ## Testing Suite Matrix
 
-**32 JVM & Robolectric test files** live under `app/src/test/java/com/example/`:
+**35 JVM & Robolectric test suites** (plus shared helper `UiTestScrollHelpers.kt`) live under `app/src/test/java/com/example/`:
 
 | Category | Test Files |
 | :--- | :--- |
 | **Combat Core & Boundaries** | `CombatEngineTest.kt`, `CombatArchitectureBoundaryTest.kt`, `CombatWaveOneTest.kt`, `CombatWaveThreeTest.kt`, `AuditFixesTest.kt` |
-| **Graphics, AI & Persistence** | `WaveSixGraphicsPolicyTest.kt`, `ArtStudioPromptTest.kt`, `SettingsPersistenceTest.kt`, `ShadowGhostAndDeltaTest.kt`, `NextGenEvolutionTest.kt`, `ApexDynamicsTest.kt`, `SovereignImpactTest.kt` |
-| **UI Smoke Flows** | `LaunchToFightSmokeTest.kt`, `UiFlowsSmokeTest.kt`, `WaveThreeUiSmokeTest.kt`, `WaveFourUiSmokeTest.kt`, `WaveFiveUiSmokeTest.kt`, `ExampleRobolectricTest.kt` |
+| **Graphics, AI, Theming & Persistence** | `WaveSixGraphicsPolicyTest.kt`, `CinematicRendererMathTest.kt`, `ArtStudioPromptTest.kt`, `SettingsPersistenceTest.kt`, `UiCustomizationTest.kt`, `AscensionForgeTest.kt`, `ShadowGhostAndDeltaTest.kt`, `NextGenEvolutionTest.kt`, `ApexDynamicsTest.kt`, `SovereignImpactTest.kt` |
+| **UI Smoke Flows** | `LaunchToFightSmokeTest.kt`, `UiFlowsSmokeTest.kt`, `WaveThreeUiSmokeTest.kt`, `WaveFourUiSmokeTest.kt`, `WaveFiveUiSmokeTest.kt`, `ExampleRobolectricTest.kt` *(helper: `UiTestScrollHelpers.kt`)* |
 | **Pure JVM & Feature Waves** | `WaveOneUpgradesTest.kt`, `WaveThreeUpgradesTest.kt`, `WaveFourPureJvmTest.kt`, `WaveFivePureJvmTest.kt`, `WaveSevenFeaturesTest.kt`, `WaveEightFeaturesTest.kt`, `WaveNineFeaturesTest.kt`, `WaveTenFeaturesTest.kt`, `WaveElevenFeaturesTest.kt`, `WaveTwelveFeaturesTest.kt`, `WaveThirteenFeaturesTest.kt`, `WaveFourteenFeaturesTest.kt`, `WaveFifteenFeaturesTest.kt`, `WaveSeventeenFeaturesTest.kt` |
 
 ---
 
-## Build, Run & Capture Live Device Screenshots
+## Build, CI & Capture Live Device Screenshots
+
+### Prerequisites
+
+- **JDK 21** (used in CI; Java 11 bytecode target)
+- **Android SDK 36** (`minSdk = 24`, `targetSdk = 36`, `compileSdk = 36`)
+- **Android Studio** (or command-line Gradle wrapper `./gradlew`)
+
+### Local Build & Automatic APK Copy Hook
 
 ```bash
-# Build debug APK
+# Build debug APK (automatically copies Aether-Clash-debug.apk into "use this app/")
 ./gradlew :app:assembleDebug
 
-# Run all unit & Robolectric tests
+# Run all JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
 
-# Capture raw runtime screenshots from a connected device or emulator
+# Run Android Lint on the debug variant
+./gradlew :app:lintDebug
+```
+
+> `app/build.gradle.kts` registers a configuration-cache-safe `CopyApkToUseThisAppTask` (`copyDebugApkToUseThisApp` / `copyReleaseApkToUseThisApp`) finalized on `assembleDebug` and `assembleRelease`. Binaries matching `*.apk` and `*.aab` are excluded by `.gitignore` so GitHub pushes and exports remain lightweight.
+
+### GitHub Actions CI & Downloadable APKs
+
+Every push and pull request to `main`/`master` runs `.github/workflows/android-ci.yml`:
+1. Decodes `debug.keystore` from `debug.keystore.base64` if absent.
+2. Runs `./gradlew --stacktrace :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`.
+3. Uploads the compiled APK as the **`aether-clash-debug-apk`** workflow artifact (and uploads test/lint reports on failure).
+
+### Capture Raw Device Screenshots
+
+To replace the illustrated previews in `docs/screenshots/` with live captures from your Android device or emulator:
+
+```bash
 mkdir -p docs/screenshots
 adb exec-out screencap -p > docs/screenshots/live_main_menu.png
 adb exec-out screencap -p > docs/screenshots/live_character_select.png
@@ -622,11 +657,13 @@ adb exec-out screencap -p > docs/screenshots/live_tournament.png
 
 ## Recent Engineering Highlights
 
+- **Light & Custom Theme Parity + Modular UI Split:** Refactored `MainMenuScreen` and `CharacterSelectScreen` into 8 focused modules (< 500 lines each) with live `AetherThemeTokens` styling across Main Menu, Character Select, Combat HUD, and all 11 `BackdropScreenId` screens—removing hardcoded dark-theme surface references from both primary entry screens.
+- **Post-Build APK Hook & CI Artifact Delivery:** Added `CopyApkToUseThisAppTask` in `app/build.gradle.kts` to copy assembled debug/release APKs into `use this app/`, updated `.gitignore` to keep large binaries out of Git, and added `aether-clash-debug-apk` artifact upload to `.github/workflows/android-ci.yml`.
 - **Combat Depth & Arena Drama:** Once-per-combo **Wall-Bounce** mechanics with 3-hit **Corner Durability & Corner Break** (`-36 HP`, `+18 MTR`, `FLOOR_CRACK` VFX, hitstop, inward spacing reset), **Final Round** gold tension lighting, and **Clutch Zone** crimson rim pulses + HUD radial vignette.
 - **Shadow Ghost AI Lab:** Distills saved `MatchReplayTape` inputs into pure-JVM `ShadowGhostDna` profiles (`RUSHDOWN`, `TURTLE`, `ZONER`, `GRAPPLER`, `AERIAL`, `BALANCED`) feeding directly into `CombatAiBrain`. Challenge ghosts from the **Main Menu Quick-Play bar**, **Replay Theater**, or the unified **Career Hub → Ghost Lab** tab.
 - **3D Visuals, Zero-GC Trails & Audio:** Unique articulated 3D **Victory poses** for all 10 fighter silhouettes, zero-allocation afterimage trail rendering in `FighterRenderer3D`, live Final Round/Clutch/Corner Break Fresnel rim pulses, plus `WALL_BOUNCE`, `CORNER_BREAK`, and `GHOST_CHIME` procedural `v3_` SFX.
 - **Smarter AI Coach & Drill Linking:** Match-over-match telemetry deltas (`MatchDeltaSummary`) injected directly into the **Firebase AI Logic** prompt and rendered post-match alongside a one-tap **Prescribed Training Lab Drill** launcher (`TrainingDrillPrescription`). Pre-match scouting reports are now LRU-cached per matchup/difficulty/record key.
-- **Visual Polish & Navigation:** Full-bleed Coil `AsyncImage` backdrops across Challenge Tower, Career Hub, **Ghost Lab**, Replay Theater, Cloud Hub, Settings, Stage Select (live selected stage), and Customize Studio (armory hangar); grouped Quick-Jump Settings strip, Quick-Play launch bar (`QUICK` / `CONTINUE` / `GHOST`), Career ↔ Cloud switcher pills, one-tap **SHUFFLE** look randomizer, and an **in-pause expandable Move List Card** with instant **Auto-Combo** toggle.
+- **Visual Polish & Navigation:** Full-bleed Coil `AsyncImage` backdrops across Challenge Tower, Career Hub, **Ghost Lab**, Replay Theater, Cloud Hub, Settings, Stage Select (live selected stage), and Customize Studio (armory hangar); tabbed **Settings Studio** with live search, Quick-Play launch bar (`QUICK` / `CONTINUE` / `GHOST`), Career ↔ Cloud switcher pills, one-tap **SHUFFLE** look randomizer, and an **in-pause expandable Move List Card** with instant **Auto-Combo** toggle.
 - **Next-Gen Combat & Progression Evolution:** **Drive-Cancel Dash** (`25` meter mid-attack cancel with shockwave & `DRIVE_CANCEL` SFX), **Dynamic Stage Destruction** (escalating `DMG L1/L2` heat & fissures on Corner Break), **Tag-Assist Striker Call-Ins** (`12s` cooldown partner attack, selectable in Character Select), **Cinematic Round 1 Fly-In & Corner Break Cameras**, **One-Button Auto-Combo** casual mode (`L → L → H → Special/EX`), **Shareable Checksummed Ghost DNA Codes** (`AETHER-GHOST:...` CRC-16) with **Evolving Rival Tiers** (`ECHO` → `VETERAN` → `APEX` → `NEMESIS`), round-persistent floor crack decals (`1800f`) & continuous elemental fighter aura rings, and archetype-tuned weapon/element hit SFX across all 10 fighters.
 - **Apex Dynamics Update:** **Interactive 3D Arena Hazards** (`THERMAL VENT`, `SHOCK CONDUIT`, `CRYO PULSE`, `VOID RIFT` with 90-frame telegraphs & stage transitions), **Dynamic Mid-Match Weather & Lightning Pulses** escalating across rounds/destruction, **Overdrive Comeback State** (auto-triggered below 30% HP with golden-crimson aura & `+15%` meter surge) & **Super-Armor Clashes** (`ARMOR_CLASH` SFX, shockwave freeze), extended orbiting **Last-Hit Slow-Mo Finish Camera**, **Survival & Challenge Tower Passive Perk Draft** (8 stackable perks across 3-card drafts), **Pre-Fight Rivalry Banter Cards** (pairwise iconic exchanges + mirror matches), offline **Ghost League Seasonal Ladder** (`BRONZE` → `APEX` with LP, streaks & promotion bonuses), and **Post-Match Gemini AI Play-by-Play Highlight Recap Cards** (structured JSON via Firebase AI Logic `gemini-4-hydrogen` + `gemini-3.5-flash-lite` failover).
 
@@ -638,6 +675,21 @@ adb exec-out screencap -p > docs/screenshots/live_tournament.png
 - **Firestore Security Rules:** Defined in `firestore.rules`, schema documented in `firebase-blueprint.json`, rules validated in `firestore.test.js`.
 - **Google Sign-In Only:** Cloud sync uses Jetpack `CredentialManager` (`GetSignInWithGoogleOption`).
 - **Least-Privilege Permissions:** Zero broad storage permissions; sharing uses standard `Intent.ACTION_SEND` helpers.
+
+---
+
+## Contributing
+
+Contributions, bug reports, balance tuning ideas, and real device screenshots are welcome!
+
+1. Fork the repository and create a feature branch (`git checkout -b feat/my-improvement`).
+2. Keep UI screens modular, use `LocalThemeTokens` / `MaterialTheme.colorScheme` for colors, preserve `48.dp` touch targets, `contentDescription`, and existing `testTag(...)` identifiers.
+3. Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` locally before opening a pull request.
+4. For visual changes, attach real device or emulator screenshots captured with `adb exec-out screencap -p` in your PR description.
+
+## License
+
+No license file has been added to this repository yet. Add a `LICENSE` file (for example, MIT or Apache-2.0) to clarify terms for external use and contributions.
 
 ---
 

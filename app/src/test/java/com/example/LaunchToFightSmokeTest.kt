@@ -43,10 +43,10 @@ class LaunchToFightSmokeTest {
                 composeRule.onNodeWithTag("launch_splash_overlay").assertExists().performClick()
                 pumpFrames(500L)
 
-                composeRule.onNodeWithTag("menu_versus_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("menu_versus_button", fallbackXFraction = 0.28f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
-                composeRule.onNodeWithTag("char_select_confirm_button").assertExists().performClick()
+                composeRule.scrollTagIntoViewAndClick("char_select_confirm_button", fallbackXFraction = 0.72f, pump = ::pumpFrames)
                 pumpFrames(300L)
 
                 composeRule.onNodeWithTag("stage_select_fight_button").assertExists().performClick()

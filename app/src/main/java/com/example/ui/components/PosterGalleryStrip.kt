@@ -49,11 +49,8 @@ import com.example.ai.PosterFilter
 import com.example.ai.PosterGalleryItem
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun PosterGalleryStrip(
@@ -67,6 +64,7 @@ fun PosterGalleryStrip(
     onSelectFilter: (PosterFilter) -> Unit = {},
     totalPosterCount: Int = posters.size
 ) {
+    val tokens = LocalThemeTokens.current
     val selectedItem = posters.firstOrNull { it.id == selectedPosterId }
     Column(
         modifier = modifier
@@ -82,7 +80,7 @@ fun PosterGalleryStrip(
             Text(
                 text = stringResource(R.string.poster_gallery_title, totalPosterCount, MAX_SAVED_POSTERS),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -95,7 +93,7 @@ fun PosterGalleryStrip(
                     Icon(
                         imageVector = Icons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.poster_delete_cd),
-                        tint = if (enabled) CrimsonStrike else TextSecondary,
+                        tint = if (enabled) CrimsonStrike else tokens.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -118,13 +116,13 @@ fun PosterGalleryStrip(
                     PosterFilter.VERSUS -> stringResource(R.string.poster_filter_versus)
                 }
                 Surface(
-                    color = if (selected) AetherCyan.copy(alpha = 0.24f) else ObsidianElevated.copy(alpha = 0.8f),
-                    border = BorderStroke(1.dp, if (selected) AetherCyan else ObsidianOutline),
+                    color = if (selected) tokens.accentPrimary.copy(alpha = 0.24f) else tokens.elevated.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, if (selected) tokens.accentPrimary else tokens.outline),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(6.dp))
+                        .menuFocusableCard(accent = tokens.accentPrimary, shape = RoundedCornerShape(6.dp))
                         .testTag("poster_filter_${filter.name.lowercase()}")
                         .clickable(enabled = enabled) { onSelectFilter(filter) }
                 ) {
@@ -138,7 +136,7 @@ fun PosterGalleryStrip(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (selected) AetherCyan else TextSecondary,
+                            color = if (selected) tokens.accentPrimary else tokens.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -147,8 +145,8 @@ fun PosterGalleryStrip(
         }
         if (posters.isEmpty()) {
             Surface(
-                color = ObsidianElevated.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, ObsidianOutline),
+                color = tokens.elevated.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, tokens.outline),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -160,7 +158,7 @@ fun PosterGalleryStrip(
                 Text(
                     text = emptyText,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                 )
             }
@@ -175,10 +173,10 @@ fun PosterGalleryStrip(
                     val displayLabel = meta?.matchupLabel ?: item.label
                     val cd = stringResource(R.string.poster_gallery_item_cd, displayLabel)
                     Surface(
-                        color = ObsidianVoid,
+                        color = Color(0xFF0A0E17),
                         border = BorderStroke(
                             width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) SolarGold else ObsidianOutline
+                            color = if (isSelected) SolarGold else tokens.outline
                         ),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -199,7 +197,7 @@ fun PosterGalleryStrip(
                             )
                             if (meta != null) {
                                 Surface(
-                                    color = ObsidianVoid.copy(alpha = 0.80f),
+                                    color = Color(0xFF0A0E17).copy(alpha = 0.82f),
                                     border = BorderStroke(
                                         1.dp,
                                         if (meta.grade.equals("S", ignoreCase = true)) SolarGold else AetherCyan.copy(alpha = 0.65f)
@@ -224,7 +222,7 @@ fun PosterGalleryStrip(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .background(ObsidianVoid.copy(alpha = 0.78f))
+                                    .background(Color(0xFF0A0E17).copy(alpha = 0.78f))
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text(

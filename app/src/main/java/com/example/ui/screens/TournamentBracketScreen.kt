@@ -78,6 +78,12 @@ import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BackdropGradientStyle
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.TextSecondary
 
 @Composable
@@ -110,7 +116,20 @@ fun TournamentBracketScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
+    val tokens = LocalThemeTokens.current
+    val globalBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.TOURNAMENT_BRACKET)
+    val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        Modifier.fillMaxSize().blur(globalBackdrop.blurDp.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    val veilAlpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        (globalBackdrop.dimAlpha + (globalBackdrop.blurDp / 20f) * 0.14f).coerceIn(0.20f, 0.98f)
+    } else {
+        globalBackdrop.dimAlpha
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(tokens.background)) {
         val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
         AsyncImage(
             model = bannerRes,
@@ -118,18 +137,42 @@ fun TournamentBracketScreen(
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = bgModifier
         )
+        val veilBrush = when (globalBackdrop.gradientStyle) {
+            BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+                0.0f to tokens.background.copy(alpha = (veilAlpha * 0.80f).coerceIn(0.18f, 0.98f)),
+                0.5f to tokens.background.copy(alpha = (veilAlpha * 0.72f).coerceIn(0.16f, 0.96f)),
+                1.0f to tokens.background.copy(alpha = (veilAlpha + 0.10f).coerceIn(0.32f, 0.99f))
+            )
+            BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.18f else 0.15f),
+                    tokens.background.copy(alpha = veilAlpha),
+                    tokens.background.copy(alpha = (veilAlpha + 0.10f).coerceIn(0.32f, 0.99f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(1400f, 1200f)
+            )
+            BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (veilAlpha * 0.84f).coerceIn(0.20f, 0.98f)),
+                    tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.42f, 0.99f))
+                ),
+                radius = 1100f
+            )
+            BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+                listOf(
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f)),
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.68f),
-                        0.5f to ObsidianVoid.copy(alpha = 0.52f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.82f)
-                    )
-                )
+                .background(veilBrush)
         )
 
         Column(
@@ -158,7 +201,7 @@ fun TournamentBracketScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to main menu",
-                            tint = Color.White
+                            tint = tokens.textPrimary
                         )
                     }
                     Column {
@@ -168,7 +211,7 @@ fun TournamentBracketScreen(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp
                             ),
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -179,7 +222,7 @@ fun TournamentBracketScreen(
                                 else -> "8-Fighter Bracket • ${bracket.currentRound.label}"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (bracket.championWon) SolarGold else if (bracket.eliminated) CrimsonStrike else AetherCyan,
+                            color = if (bracket.championWon) SolarGold else if (bracket.eliminated) CrimsonStrike else tokens.accentPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -195,7 +238,7 @@ fun TournamentBracketScreen(
                                 val dotColor = when {
                                     cleared -> EmeraldGuard
                                     current -> SolarGold
-                                    else -> ObsidianOutline.copy(alpha = 0.65f)
+                                    else -> tokens.outline.copy(alpha = 0.65f)
                                 }
                                 Text(
                                     text = if (cleared) "● $tag" else if (current) "◉ $tag" else "○ $tag",
@@ -252,9 +295,9 @@ fun TournamentBracketScreen(
             var seedCopied by remember(seedCode) { mutableStateOf(false) }
             val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
             Surface(
-                color = if (seedCopied) EmeraldGuard.copy(alpha = 0.18f) else ObsidianSurface.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, if (seedCopied) EmeraldGuard else AetherCyan.copy(alpha = 0.45f)),
-                shape = RoundedCornerShape(8.dp),
+                color = if (seedCopied) EmeraldGuard.copy(alpha = 0.18f) else tokens.surface.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, if (seedCopied) EmeraldGuard else tokens.accentPrimary.copy(alpha = 0.45f)),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("tournament_seed_badge")
@@ -267,7 +310,7 @@ fun TournamentBracketScreen(
                     Text(
                         text = if (seedCopied) "COPIED $seedCode ✓" else "SEED: $seedCode • TAP TO COPY",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (seedCopied) EmeraldGuard else AetherCyan,
+                        color = if (seedCopied) EmeraldGuard else tokens.accentPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -311,7 +354,7 @@ fun TournamentBracketScreen(
                                     "Start a fresh 8-fighter draw to chase the crown."
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White
+                                color = tokens.textPrimary
                             )
                         }
                     }
@@ -403,24 +446,24 @@ fun TournamentBracketScreen(
             ) {
                 OutlinedButton(
                     onClick = shareBracket,
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.72f)),
-                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.72f)),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("tournament_share_bracket_button")
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share bracket recap", modifier = Modifier.size(16.dp), tint = AetherCyan)
+                    Icon(Icons.Filled.Share, contentDescription = "Share bracket recap", modifier = Modifier.size(16.dp), tint = tokens.accentPrimary)
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("SHARE", style = MaterialTheme.typography.labelLarge, color = AetherCyan, maxLines = 1)
+                    Text("SHARE", style = MaterialTheme.typography.labelLarge, color = tokens.accentPrimary, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = { onToggleBestOfFinal(!bracket.bestOfFinal) },
                     border = BorderStroke(
                         1.dp,
-                        if (bracket.bestOfFinal) SolarGold.copy(alpha = 0.9f) else ObsidianOutline
+                        if (bracket.bestOfFinal) SolarGold.copy(alpha = 0.9f) else tokens.outline
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .height(48.dp)
@@ -429,28 +472,28 @@ fun TournamentBracketScreen(
                     Text(
                         text = if (bracket.bestOfFinal) "FINAL: BO5" else "FINAL: BO3",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (bracket.bestOfFinal) SolarGold else Color.White,
+                        color = if (bracket.bestOfFinal) SolarGold else tokens.textPrimary,
                         maxLines = 1
                     )
                 }
                 OutlinedButton(
                     onClick = onNewBracket,
-                    border = BorderStroke(1.dp, ObsidianOutline),
-                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, tokens.outline),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("tournament_new_bracket_button")
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = tokens.textPrimary)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("NEW", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text("NEW", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
                 }
                 if (activeMatch != null) {
                     Button(
                         onClick = onFightNext,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (bracket.currentRound == TournamentRound.FINAL) SolarGold else AetherCyan,
+                            containerColor = if (bracket.currentRound == TournamentRound.FINAL) SolarGold else tokens.accentPrimary,
                             contentColor = ObsidianVoid
                         ),
                         shape = RoundedCornerShape(10.dp),
@@ -487,6 +530,7 @@ private fun BracketRoundColumn(
     placeholderCount: Int = 0,
     isFinalColumn: Boolean = false
 ) {
+    val tokens = LocalThemeTokens.current
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -497,7 +541,7 @@ private fun BracketRoundColumn(
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.4.sp
             ),
-            color = if (isFinalColumn) SolarGold else AetherCyan
+            color = if (isFinalColumn) SolarGold else tokens.accentPrimary
         )
         if (matches.isNotEmpty()) {
             matches.forEach { match ->
@@ -514,16 +558,16 @@ private fun BracketRoundColumn(
         } else {
             repeat(placeholderCount) {
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.56f),
-                    border = BorderStroke(1.dp, ObsidianOutline.copy(alpha = 0.6f)),
-                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.surface.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, tokens.outline.copy(alpha = 0.6f)),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth().height(72.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = "TBD",
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 }
@@ -540,21 +584,22 @@ private fun BracketMatchCard(
     isFinal: Boolean,
     customPortraits: Map<String, Bitmap>
 ) {
+    val tokens = LocalThemeTokens.current
     val a = remember(match.fighterAId) { FighterCatalog.byId(match.fighterAId) }
     val b = remember(match.fighterBId) { FighterCatalog.byId(match.fighterBId) }
     val stage = remember(match.stageId) { StageCatalog.byId(match.stageId) }
     val hasPlayer = match.contains(playerFighterId)
     val borderColor = when {
         isActive && isFinal -> SolarGold
-        isActive -> AetherCyan
+        isActive -> tokens.accentPrimary
         hasPlayer && match.winnerId == playerFighterId -> EmeraldGuard
         hasPlayer && match.isComplete -> CrimsonStrike
-        else -> ObsidianOutline
+        else -> tokens.outline
     }
     Surface(
-        color = if (isActive) ObsidianElevated.copy(alpha = 0.96f) else ObsidianSurface.copy(alpha = 0.86f),
+        color = if (isActive) tokens.elevated.copy(alpha = 0.96f) else tokens.surface.copy(alpha = 0.90f),
         border = BorderStroke(if (isActive) 2.dp else 1.dp, borderColor),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -562,7 +607,7 @@ private fun BracketMatchCard(
                 Text(
                     text = if (isActive) "UP NEXT • ${stage.name.uppercase()}" else stage.name.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = if (isActive) borderColor else TextSecondary,
+                    color = if (isActive) borderColor else tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -574,7 +619,7 @@ private fun BracketMatchCard(
                 isEliminated = match.isComplete && match.winnerId != a.id,
                 customPortraits = customPortraits
             )
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ObsidianOutline.copy(alpha = 0.5f)))
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(tokens.outline.copy(alpha = 0.5f)))
             BracketSeedRow(
                 fighter = b,
                 isPlayer = b.id == playerFighterId,
@@ -590,7 +635,7 @@ private fun BracketMatchCard(
                 val spdDiff = player.statSpeed - opp.statSpeed
                 val fmt = { v: Int -> if (v >= 0) "+$v" else "$v" }
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.62f),
+                    color = tokens.background.copy(alpha = 0.72f),
                     border = BorderStroke(0.5.dp, borderColor.copy(alpha = 0.45f)),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
@@ -619,6 +664,7 @@ private fun BracketSeedRow(
     isEliminated: Boolean,
     customPortraits: Map<String, Bitmap>
 ) {
+    val tokens = LocalThemeTokens.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -635,8 +681,8 @@ private fun BracketSeedRow(
                 size = 24.dp,
                 borderColor = when {
                     isWinner -> SolarGold
-                    isPlayer -> AetherCyan
-                    else -> ObsidianOutline
+                    isPlayer -> tokens.accentPrimary
+                    else -> tokens.outline
                 },
                 borderWidth = 1.dp
             )
@@ -647,10 +693,10 @@ private fun BracketSeedRow(
                     fontSize = 12.sp
                 ),
                 color = when {
-                    isEliminated -> TextSecondary.copy(alpha = 0.55f)
+                    isEliminated -> tokens.textSecondary.copy(alpha = 0.55f)
                     isWinner -> SolarGold
-                    isPlayer -> AetherCyan
-                    else -> Color.White
+                    isPlayer -> tokens.accentPrimary
+                    else -> tokens.textPrimary
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -663,14 +709,14 @@ private fun BracketSeedRow(
             if (!isPlayer) {
                 val aiStyle = rivalStyleForFighterId(fighter.id)
                 Surface(
-                    color = ObsidianElevated,
-                    border = BorderStroke(0.8.dp, AetherCyan.copy(alpha = 0.45f)),
+                    color = tokens.elevated,
+                    border = BorderStroke(0.8.dp, tokens.accentPrimary.copy(alpha = 0.45f)),
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Text(
                         text = aiStyle.shortLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                        color = AetherCyan,
+                        color = tokens.accentPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }

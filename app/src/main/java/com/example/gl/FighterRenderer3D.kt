@@ -703,6 +703,31 @@ class FighterRenderer3D(
                         patternType = 4,
                         alpha = 0.56f
                     )
+                    // Rising elemental aura energy spires orbiting fighter during Overdrive/EX/Ultimate
+                    for (idx in 0..2) {
+                        val orbitRad = timeSec * 4.2f + idx * 2.094395f
+                        val ox = kotlin.math.cos(orbitRad) * 0.62f
+                        val oz = kotlin.math.sin(orbitRad) * 0.52f
+                        val oy = 0.65f * sy + sin(timeSec * 7.5f + idx * 1.9f) * 0.28f
+                        drawPart(
+                            pass = pass,
+                            parent = rootMat,
+                            mesh = meshes.cone,
+                            tx = ox, ty = oy, tz = oz,
+                            rx = 0f, ry = timeSec * 180f, rz = sin(orbitRad) * 18f,
+                            sx = 0.085f, sy = 0.52f, sz = 0.085f,
+                            vp = vpMatrix,
+                            baseColor = ringCol,
+                            secondaryColor = scratchHotCyanCore,
+                            emissiveColor = ringCol,
+                            emissiveStrength = 2.45f,
+                            metalness = 0.1f,
+                            roughness = 0.15f,
+                            subsurface = 0.65f,
+                            patternType = 4,
+                            alpha = 0.54f
+                        )
+                    }
                 }
             }
         }
@@ -733,6 +758,16 @@ class FighterRenderer3D(
                     cBase, cBase, spec.energyRgb, glow * 0.2f,
                     0.15f, 0.6f, 0f, 1, fabricAlpha
                 )
+                // Layered crossed martial-arts chest lapel trim
+                for (side in scratchPairSides) {
+                    drawPart(
+                        pass, torsoMat, meshes.box,
+                        side * 0.08f * sx, 0.36f * sy, 0.165f * sz, 0f, 0f, side * -26f,
+                        0.055f, 0.42f * sy, 0.03f, vp,
+                        cBase, spec.energyRgb, spec.energyRgb, glow * 0.22f,
+                        0.12f, 0.58f, 0f, 1, fabricAlpha
+                    )
+                }
                 // Flowing belt tails via capeStrip
                 GLES30.glDisable(GLES30.GL_CULL_FACE)
                 drawPart(
@@ -812,6 +847,16 @@ class FighterRenderer3D(
                     cBase, spec.energyRgb, spec.energyRgb, 0.8f + glow,
                     0.1f, 0.4f, 0f, 4, alpha
                 )
+                // Crossed tribal totem sash & twin back dagger hilts
+                for (side in scratchPairSides) {
+                    drawPart(
+                        pass, torsoMat, meshes.box,
+                        side * 0.14f, 0.42f * sy, -0.175f * sz, 0f, 0f, side * -32f,
+                        0.042f, 0.44f, 0.042f, vp,
+                        scratchGoldTrim, spec.energyRgb, spec.energyRgb, 0.35f + glow * 0.25f,
+                        0.76f, 0.28f, 0f, 3, alpha
+                    )
+                }
             }
             FighterSilhouette.MECH_BRAWLER -> {
                 for (side in scratchPairSides) {
@@ -857,6 +902,14 @@ class FighterRenderer3D(
                     0.45f * sx, 0.09f, 0.30f * sz, vp,
                     scratchGoldTrim, spec.primaryOutfitRgb, spec.energyRgb, 0.2f,
                     0.85f, 0.25f, 0f, 3, alpha
+                )
+                // Championship belt center crest medallion
+                drawPart(
+                    pass, torsoMat, meshes.sphere,
+                    0f, 0.10f * sy, 0.165f * sz, 0f, 0f, 0f,
+                    0.12f, 0.09f, 0.05f, vp,
+                    scratchGoldTrim, spec.energyRgb, spec.energyRgb, 0.65f + glow * 0.4f,
+                    0.96f, 0.16f, 0f, 3, alpha
                 )
             }
             FighterSilhouette.BLADE_ANDROID -> {
@@ -982,6 +1035,23 @@ class FighterRenderer3D(
                     spec.secondaryTrimRgb, spec.energyRgb, spec.energyRgb, 0.3f + glow * 0.3f,
                     0.1f, 0.6f, 0f, 1, alpha
                 )
+                // Sculpted athletic hair spikes / swept crown above headband
+                drawPart(
+                    pass, headMat, meshes.sphere,
+                    0f, 0.09f, -0.02f, 0f, 0f, 0f,
+                    0.24f, 0.17f, 0.25f, vp,
+                    scratchDarkHair, spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                    0.08f, 0.68f, 0f, 0, alpha
+                )
+                for (side in scratchPairSides) {
+                    drawPart(
+                        pass, headMat, meshes.cone,
+                        side * 0.095f, 0.16f, -0.04f, -24f, 0f, side * -18f,
+                        0.085f, 0.15f, 0.09f, vp,
+                        scratchDarkHair, spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                        0.08f, 0.68f, 0f, 0, alpha
+                    )
+                }
                 // Brow shadow ridge for sharper facial silhouette
                 drawPart(
                     pass, headMat, meshes.box,
@@ -1028,6 +1098,16 @@ class FighterRenderer3D(
                     spec.secondaryTrimRgb, spec.primaryOutfitRgb, spec.energyRgb, 0.5f,
                     0.8f, 0.25f, 0f, 3, alpha
                 )
+                // Twin armored helmet side horns
+                for (side in scratchPairSides) {
+                    drawPart(
+                        pass, headMat, meshes.cone,
+                        side * 0.15f, 0.12f, 0.0f, 12f, 0f, side * -38f,
+                        0.055f, 0.16f, 0.055f, vp,
+                        scratchGoldTrim, spec.secondaryTrimRgb, spec.energyRgb, 0.35f,
+                        0.92f, 0.20f, 0f, 3, alpha
+                    )
+                }
                 drawPart(
                     pass, headMat, meshes.box,
                     0f, 0.02f, 0.115f, 6f, 0f, 0f,
@@ -1106,6 +1186,14 @@ class FighterRenderer3D(
                     0.255f, 0.20f, 0.26f, vp,
                     scratchDarkHair, spec.secondaryTrimRgb, spec.energyRgb, 0f,
                     0.05f, 0.72f, 0f, 0, alpha
+                )
+                // Swept crest tuft for distinct fighter silhouette
+                drawPart(
+                    pass, headMat, meshes.cone,
+                    0f, 0.16f, 0.02f, 22f, 0f, 0f,
+                    0.10f, 0.14f, 0.18f, vp,
+                    scratchDarkHair, spec.secondaryTrimRgb, spec.energyRgb, 0f,
+                    0.08f, 0.68f, 0f, 0, alpha
                 )
                 drawPart(
                     pass, headMat, meshes.box,

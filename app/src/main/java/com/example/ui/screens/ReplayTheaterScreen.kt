@@ -86,6 +86,12 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BackdropGradientStyle
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.TextSecondary
 
 private enum class ReplayFilterChip(val label: String) {
@@ -181,11 +187,23 @@ fun ReplayTheaterScreen(
 
     val archiveBannerRes = remember { BundledArtCatalog.replayArchiveBannerRes() }
     val previewPainter = if (LocalInspectionMode.current) painterResource(id = archiveBannerRes) else null
+    val tokens = LocalThemeTokens.current
+    val globalBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.REPLAY_THEATER)
+    val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        Modifier.fillMaxSize().blur(globalBackdrop.blurDp.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    val veilAlpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        (globalBackdrop.dimAlpha + (globalBackdrop.blurDp / 20f) * 0.14f).coerceIn(0.20f, 0.98f)
+    } else {
+        globalBackdrop.dimAlpha
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(tokens.background)
             .testTag("replay_theater_screen")
     ) {
         AsyncImage(
@@ -194,18 +212,42 @@ fun ReplayTheaterScreen(
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = bgModifier
         )
+        val veilBrush = when (globalBackdrop.gradientStyle) {
+            BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+                0.0f to tokens.background.copy(alpha = (veilAlpha * 0.80f).coerceIn(0.18f, 0.98f)),
+                0.32f to tokens.background.copy(alpha = veilAlpha.coerceIn(0.24f, 0.98f)),
+                1.0f to tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.36f, 0.99f))
+            )
+            BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.18f else 0.15f),
+                    tokens.background.copy(alpha = veilAlpha),
+                    tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.36f, 0.99f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(1400f, 1200f)
+            )
+            BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (veilAlpha * 0.86f).coerceIn(0.22f, 0.98f)),
+                    tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.45f, 0.99f))
+                ),
+                radius = 1100f
+            )
+            BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+                listOf(
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f)),
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
-                        0.32f to ObsidianVoid.copy(alpha = 0.85f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
-                    )
-                )
+                .background(veilBrush)
         )
         Column(
             modifier = Modifier
@@ -226,14 +268,14 @@ fun ReplayTheaterScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.common_back_cd),
-                        tint = AetherCyan
+                        tint = tokens.accentPrimary
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.replay_theater_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = tokens.textPrimary
                     )
                     val totalKeyframes = remember(replayBookmarks) { replayBookmarks.values.sumOf { it.size } }
                     val bestGrade = remember(replays) {
@@ -253,7 +295,7 @@ fun ReplayTheaterScreen(
                             "${filteredReplays.size}/${replays.size} • $favCount FAV$gradeSuffix$durSuffix$markSuffix"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -292,19 +334,19 @@ fun ReplayTheaterScreen(
             if (showClearConfirm) {
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showClearConfirm = false },
-                    containerColor = ObsidianSurface,
+                    containerColor = tokens.surface,
                     title = {
                         Text(
                             text = "CLEAR NON-FAVORITE REPLAYS?",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                            color = TextPrimary
+                            color = tokens.textPrimary
                         )
                     },
                     text = {
                         Text(
                             text = "This removes $nonFavCount unstarred replay(s). Your favorited replays will be kept safe.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     },
                     confirmButton = {
@@ -315,7 +357,7 @@ fun ReplayTheaterScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = CrimsonStrike,
-                                contentColor = TextPrimary
+                                contentColor = androidx.compose.ui.graphics.Color.White
                             ),
                             modifier = Modifier.testTag("replay_confirm_clear_button")
                         ) {
@@ -327,7 +369,7 @@ fun ReplayTheaterScreen(
                             onClick = { showClearConfirm = false },
                             modifier = Modifier.testTag("replay_cancel_clear_button")
                         ) {
-                            Text("CANCEL", color = AetherCyan)
+                            Text("CANCEL", color = tokens.accentPrimary)
                         }
                     }
                 )
@@ -343,10 +385,10 @@ fun ReplayTheaterScreen(
                 ) {
                     ReplayFilterChip.entries.forEach { chip ->
                         val active = chip == activeFilter
-                        val accent = if (chip == ReplayFilterChip.FAVORITES) SolarGold else AetherCyan
+                        val accent = if (chip == ReplayFilterChip.FAVORITES) SolarGold else tokens.accentPrimary
                         Surface(
-                            color = if (active) accent.copy(alpha = 0.22f) else ObsidianElevated,
-                            border = BorderStroke(AetherDimens.StrokeThin, if (active) accent else ObsidianOutline),
+                            color = if (active) accent.copy(alpha = 0.22f) else tokens.elevated,
+                            border = BorderStroke(AetherDimens.StrokeThin, if (active) accent else tokens.outline),
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -357,7 +399,7 @@ fun ReplayTheaterScreen(
                                 Text(
                                     text = chip.label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) accent else TextSecondary,
+                                    color = if (active) accent else tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -375,8 +417,8 @@ fun ReplayTheaterScreen(
                     ReplaySortMode.entries.forEach { sm ->
                         val active = sm == sortMode
                         Surface(
-                            color = if (active) SolarGold.copy(alpha = 0.22f) else ObsidianElevated,
-                            border = BorderStroke(AetherDimens.StrokeThin, if (active) SolarGold else ObsidianOutline),
+                            color = if (active) SolarGold.copy(alpha = 0.22f) else tokens.elevated,
+                            border = BorderStroke(AetherDimens.StrokeThin, if (active) SolarGold else tokens.outline),
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -387,7 +429,7 @@ fun ReplayTheaterScreen(
                                 Text(
                                     text = sm.label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) SolarGold else TextSecondary,
+                                    color = if (active) SolarGold else tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -396,8 +438,8 @@ fun ReplayTheaterScreen(
                     ReplayGradeFilter.entries.forEach { gf ->
                         val active = gf == gradeFilter
                         Surface(
-                            color = if (active) EmeraldGuard.copy(alpha = 0.22f) else ObsidianElevated,
-                            border = BorderStroke(AetherDimens.StrokeThin, if (active) EmeraldGuard else ObsidianOutline),
+                            color = if (active) EmeraldGuard.copy(alpha = 0.22f) else tokens.elevated,
+                            border = BorderStroke(AetherDimens.StrokeThin, if (active) EmeraldGuard else tokens.outline),
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -408,7 +450,7 @@ fun ReplayTheaterScreen(
                                 Text(
                                     text = gf.label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) EmeraldGuard else TextSecondary,
+                                    color = if (active) EmeraldGuard else tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -421,25 +463,25 @@ fun ReplayTheaterScreen(
                     onValueChange = { searchQuery = it },
                     singleLine = true,
                     placeholder = {
-                        Text("Search fighter, stage, or grade…", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        Text("Search fighter, stage, or grade…", style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary.copy(alpha = 0.72f))
                     },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = AetherCyan, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(18.dp))
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = tokens.textSecondary)
                             }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AetherCyan,
-                        unfocusedBorderColor = ObsidianOutline,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedContainerColor = ObsidianSurface,
-                        unfocusedContainerColor = ObsidianSurface
+                        focusedBorderColor = tokens.accentPrimary,
+                        unfocusedBorderColor = tokens.outline,
+                        focusedTextColor = tokens.textPrimary,
+                        unfocusedTextColor = tokens.textPrimary,
+                        focusedContainerColor = tokens.surface,
+                        unfocusedContainerColor = tokens.surface
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -455,8 +497,8 @@ fun ReplayTheaterScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        color = ObsidianSurface,
-                        border = BorderStroke(AetherDimens.StrokeThin, ObsidianOutline),
+                        color = tokens.surface,
+                        border = BorderStroke(AetherDimens.StrokeThin, tokens.outline),
                         shape = MaterialTheme.shapes.large,
                         modifier = Modifier
                             .widthIn(max = AetherDimens.MaxFormWidth)
@@ -470,7 +512,7 @@ fun ReplayTheaterScreen(
                             Icon(
                                 imageVector = Icons.Filled.VideoLibrary,
                                 contentDescription = null,
-                                tint = AetherCyan,
+                                tint = tokens.accentPrimary,
                                 modifier = Modifier.size(40.dp)
                             )
                             Text(
@@ -480,7 +522,7 @@ fun ReplayTheaterScreen(
                                     "No matching replays"
                                 },
                                 style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = if (replays.isEmpty()) {
@@ -489,7 +531,7 @@ fun ReplayTheaterScreen(
                                     "Try clearing your filter or search query to see saved matches."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                             if (replays.isNotEmpty()) {
                                 Button(
@@ -498,7 +540,7 @@ fun ReplayTheaterScreen(
                                         searchQuery = ""
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = AetherCyan,
+                                        containerColor = tokens.accentPrimary,
                                         contentColor = ObsidianVoid
                                     ),
                                     modifier = Modifier
@@ -592,24 +634,25 @@ private fun ReplayRowCard(
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     val p1 = remember(metadata.p1FighterId) { FighterCatalog.byId(metadata.p1FighterId) }
     val p2 = remember(metadata.p2FighterId) { FighterCatalog.byId(metadata.p2FighterId) }
     val accent = if (metadata.p1Won) EmeraldGuard else CrimsonStrike
 
     Surface(
-        color = if (selected) ObsidianElevated else ObsidianSurface,
+        color = if (selected) tokens.elevated else tokens.surface,
         border = BorderStroke(
             if (selected) AetherDimens.StrokeMedium else AetherDimens.StrokeThin,
             when {
-                selected -> AetherCyan
+                selected -> tokens.accentPrimary
                 metadata.isFavorite -> SolarGold.copy(alpha = 0.7f)
-                else -> ObsidianOutline
+                else -> tokens.outline
             }
         ),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
-            .menuFocusableCard(accent = AetherCyan, shape = MaterialTheme.shapes.medium)
+            .menuFocusableCard(accent = tokens.accentPrimary, shape = MaterialTheme.shapes.medium)
             .testTag("replay_item_${metadata.id}")
             .clickable(onClick = onSelect)
     ) {
@@ -632,7 +675,7 @@ private fun ReplayRowCard(
                         metadata.grade
                     ),
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -644,7 +687,7 @@ private fun ReplayRowCard(
                     Icon(
                         imageVector = if (metadata.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                         contentDescription = if (metadata.isFavorite) "Remove bookmark" else "Bookmark replay",
-                        tint = if (metadata.isFavorite) SolarGold else TextSecondary
+                        tint = if (metadata.isFavorite) SolarGold else tokens.textSecondary
                     )
                 }
                 Text(
@@ -659,7 +702,7 @@ private fun ReplayRowCard(
                     if (bookmarkCount > 0) append(" • ★ $bookmarkCount BM")
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = TextMuted,
+                color = tokens.textSecondary.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -670,7 +713,7 @@ private fun ReplayRowCard(
                 ) {
                     Button(
                         onClick = onWatch,
-                        colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = ObsidianVoid),
                         modifier = Modifier
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                             .testTag("replay_watch_inline_${metadata.id}")
@@ -705,13 +748,14 @@ private fun ReplayDetailPane(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val p1 = remember(metadata.p1FighterId) { FighterCatalog.byId(metadata.p1FighterId) }
     val p2 = remember(metadata.p2FighterId) { FighterCatalog.byId(metadata.p2FighterId) }
     val stage = remember(metadata.stageId) { StageCatalog.byId(metadata.stageId) }
 
     Surface(
-        color = ObsidianSurface,
-        border = BorderStroke(0.75.dp, if (metadata.isFavorite) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.45f)),
+        color = tokens.surface,
+        border = BorderStroke(0.75.dp, if (metadata.isFavorite) SolarGold.copy(alpha = 0.72f) else tokens.accentPrimary.copy(alpha = 0.45f)),
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
@@ -722,16 +766,16 @@ private fun ReplayDetailPane(
             Text(
                 text = "${p1.name.uppercase()} VS ${p2.name.uppercase()}",
                 style = MaterialTheme.typography.headlineSmall,
-                color = AetherCyan
+                color = tokens.accentPrimary
             )
             Text(
                 text = "${stage.name} • ${metadata.mode.label} • ${metadata.difficulty.label}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = tokens.textSecondary
             )
             Surface(
-                color = ObsidianElevated.copy(alpha = 0.72f),
-                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                color = tokens.elevated.copy(alpha = 0.80f),
+                border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.50f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -745,14 +789,14 @@ private fun ReplayDetailPane(
                     Text(
                         text = "${p1.style}  •  PWR ${p1.statPower} / SPD ${p1.statSpeed}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = AetherCyan,
+                        color = tokens.accentPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "VS ${p2.style}  •  PWR ${p2.statPower} / SPD ${p2.statSpeed}  •  ${secs}s",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -769,13 +813,13 @@ private fun ReplayDetailPane(
                     if (bookmarkCount > 0) append(" • ★ $bookmarkCount BOOKMARKS")
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = TextMuted
+                color = tokens.textSecondary.copy(alpha = 0.72f)
             )
             Spacer(modifier = Modifier.height(AetherDimens.Space8))
             Row(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space10), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = onWatch,
-                    colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.accentPrimary, contentColor = ObsidianVoid),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -819,7 +863,7 @@ private fun ReplayDetailPane(
                     Icon(
                         imageVector = if (metadata.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                         contentDescription = if (metadata.isFavorite) "Remove bookmark" else "Bookmark replay",
-                        tint = if (metadata.isFavorite) SolarGold else TextSecondary
+                        tint = if (metadata.isFavorite) SolarGold else tokens.textSecondary
                     )
                 }
                 IconButton(

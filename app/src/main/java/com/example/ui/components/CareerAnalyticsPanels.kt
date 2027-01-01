@@ -40,12 +40,9 @@ import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 
 @Composable
@@ -55,16 +52,17 @@ fun TowerSpeedrunTotalsCard(
     bestChampionStreak: Int,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val summary = remember(towerBestTimes) { computeTowerSpeedrunSummary(towerBestTimes) }
     val rankColor = when (summary.rankLabel) {
         "S" -> SolarGold
-        "A" -> AetherCyan
+        "A" -> tokens.accentPrimary
         "B" -> EmeraldGuard
         "C" -> VioletPlasma
-        else -> TextSecondary
+        else -> tokens.textSecondary
     }
     Surface(
-        color = ObsidianSurface,
+        color = tokens.surface,
         border = BorderStroke(0.5.dp, rankColor.copy(alpha = 0.48f)),
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
@@ -97,7 +95,7 @@ fun TowerSpeedrunTotalsCard(
                 Text(
                     text = totalTimeText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -145,13 +143,14 @@ fun TowerAndDrillPbsCardRow(
     drillBestStreaks: Map<TrainingDummyPreset, Int>,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+            color = tokens.surface,
+            border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.42f)),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .weight(1f)
@@ -164,7 +163,7 @@ fun TowerAndDrillPbsCardRow(
                 Text(
                     text = "TOWER SPEEDRUN PBs",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AetherCyan
+                    color = tokens.accentPrimary
                 )
                 val sortedTimes = remember(towerBestTimes) {
                     towerBestTimes.entries.sortedBy { it.value }.take(4)
@@ -173,7 +172,7 @@ fun TowerAndDrillPbsCardRow(
                     Text(
                         text = "Clear Tower floors to log best clear times.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                 } else {
                     sortedTimes.forEach { (floor, sec) ->
@@ -184,7 +183,7 @@ fun TowerAndDrillPbsCardRow(
                             Text(
                                 text = "FLOOR $floor",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = TowerBestTimesCodec.formatSeconds(sec),
@@ -201,7 +200,7 @@ fun TowerAndDrillPbsCardRow(
         }
 
         Surface(
-            color = ObsidianSurface,
+            color = tokens.surface,
             border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.42f)),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
@@ -224,7 +223,7 @@ fun TowerAndDrillPbsCardRow(
                     Text(
                         text = "Complete drills in Training Lab to record streaks.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                 } else {
                     bestDrills.forEach { (preset, streak) ->
@@ -235,7 +234,7 @@ fun TowerAndDrillPbsCardRow(
                             Text(
                                 text = preset.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -262,6 +261,7 @@ fun WeeklyQuestsTabContent(
     onClaimQuest: (WeeklyQuestSpec) -> Unit,
     onClaimAll: () -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
     val weekKey = remember {
         WeeklyQuestCatalog.utcWeekKeyFromEpochMillis(System.currentTimeMillis())
     }
@@ -298,7 +298,7 @@ fun WeeklyQuestsTabContent(
                     Text(
                         text = "Earned this week: +$earnedXp Mastery XP",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                 }
                 if (claimableCount > 0) {
@@ -328,11 +328,11 @@ fun WeeklyQuestsTabContent(
             val accent = when {
                 claimed -> EmeraldGuard
                 completed -> SolarGold
-                else -> AetherCyan
+                else -> tokens.accentPrimary
             }
             val fraction = if (spec.targetCount <= 0) 1f else (progress.toFloat() / spec.targetCount.toFloat()).coerceIn(0f, 1f)
             Surface(
-                color = ObsidianSurface,
+                color = tokens.surface,
                 border = BorderStroke(0.5.dp, accent.copy(alpha = if (completed) 0.72f else 0.36f)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
@@ -352,12 +352,12 @@ fun WeeklyQuestsTabContent(
                             Text(
                                 text = spec.title.uppercase(),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (claimed) EmeraldGuard else TextPrimary
+                                color = if (claimed) EmeraldGuard else tokens.textPrimary
                             )
                             Text(
                                 text = "${spec.description} • +${spec.bonusMasteryXp} XP",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                         if (completed && !claimed) {
@@ -389,7 +389,7 @@ fun WeeklyQuestsTabContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                            .background(tokens.elevated, RoundedCornerShape(3.dp))
                     ) {
                         Box(
                             modifier = Modifier

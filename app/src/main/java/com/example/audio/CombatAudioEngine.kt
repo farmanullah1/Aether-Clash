@@ -87,6 +87,9 @@ class CombatAudioEngine(context: Context) {
     var musicIntensity: Float = 0.35f
 
     @Volatile
+    var weatherIntensity: Float = 0.25f
+
+    @Volatile
     var announcerEnabled: Boolean = true
 
     @Volatile
@@ -540,6 +543,9 @@ class CombatAudioEngine(context: Context) {
                 var snarePhase = 0.0
                 var sampleIndex = 0L
                 var smoothIntensity = musicIntensity.coerceIn(0.25f, 1.0f)
+                var smoothWeather = weatherIntensity.coerceIn(0f, 1f)
+                var windLp = 0f
+                var rainLp = 0f
                 var noiseState = 0x1234567
 
                 while (isActive && musicPlaying) {
@@ -619,7 +625,15 @@ class CombatAudioEngine(context: Context) {
                         val padEnv = if (bar % 2 == 0) 0.08f else 0.05f
                         val pad = sin(bassPhase * 4.0).toFloat() * padEnv * (0.35f + 0.65f * smoothIntensity)
 
-                        val mixed = ((bass + lead + kick + hat + snare + pad) * vol * fadeIn).coerceIn(-0.95f, 0.95f)
+                        // Unified procedural wind rush & rain patter synced to arena weatherIntensity
+                        smoothWeather += (weatherIntensity.coerceIn(0f, 1f) - smoothWeather) * 0.0005f
+                        windLp += 0.032f * (white - windLp)
+                        rainLp += 0.28f * (white - rainLp)
+                        val gustMod = 0.62f + 0.38f * sin(sampleIndex * (invSr * 0.35)).toFloat()
+                        val windBed = windLp * smoothWeather * 0.24f * gustMod
+                        val rainPatter = (rainLp - windLp) * ((smoothWeather - 0.25f).coerceAtLeast(0f)) * 0.20f
+
+                        val mixed = ((bass + lead + kick + hat + snare + pad + windBed + rainPatter) * vol * fadeIn).coerceIn(-0.95f, 0.95f)
                         chunk[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
                         sampleIndex++
                     }

@@ -138,6 +138,8 @@ fun CharacterSelectScreen(
     altPalettes: Map<String, String> = emptyMap(),
     enforceMasteryLocks: Boolean = true,
     onSelectAltPalette: (String, String) -> Unit = { _, _ -> },
+    selectedGearModId: String = com.example.model.FighterGearCatalog.DEFAULT_ID,
+    onSelectGearMod: (String) -> Unit = {},
     onProceed: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -174,20 +176,42 @@ fun CharacterSelectScreen(
     val fighterTrials = ComboTrialsCatalog.trialsFor(activeFighter)
     val clearedForFighter = fighterTrials.count { it.id in clearedTrials }
 
+    val themeTokens = com.example.ui.theme.LocalThemeTokens.current
+    val csBackdrop = com.example.ui.theme.LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.CHARACTER_SELECT)
+    val csVeilAlpha = csBackdrop.dimAlpha.coerceIn(0.25f, 0.98f)
+    val csBrush = when (csBackdrop.gradientStyle) {
+        com.example.model.BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+            listOf(
+                themeTokens.accentPrimary.copy(alpha = if (themeTokens.isLight) 0.14f else 0.12f),
+                themeTokens.background.copy(alpha = (csVeilAlpha * 0.60f).coerceIn(0.15f, 0.94f)),
+                themeTokens.background.copy(alpha = csVeilAlpha)
+            )
+        )
+        com.example.model.BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+            listOf(
+                Color.Transparent,
+                themeTokens.background.copy(alpha = (csVeilAlpha * 0.72f).coerceIn(0.20f, 0.96f)),
+                themeTokens.background.copy(alpha = csVeilAlpha)
+            )
+        )
+        com.example.model.BackdropGradientStyle.SOLID_MINIMAL -> Brush.horizontalGradient(
+            listOf(themeTokens.background.copy(alpha = csVeilAlpha * 0.85f), themeTokens.background.copy(alpha = csVeilAlpha))
+        )
+        com.example.model.BackdropGradientStyle.VERTICAL_FADE -> Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                themeTokens.background.copy(alpha = (csVeilAlpha * 0.62f).coerceIn(0.18f, 0.90f)),
+                themeTokens.background.copy(alpha = csVeilAlpha)
+            )
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        ObsidianVoid.copy(alpha = 0.55f),
-                        ObsidianVoid.copy(alpha = 0.94f)
-                    )
-                )
-            )
+            .background(csBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = (20f * themeTokens.paddingScale).dp, vertical = 12.dp)
     ) {
         // Top Left Back + Mode Header
         Row(
@@ -203,7 +227,7 @@ fun CharacterSelectScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to main menu",
-                    tint = Color.White
+                    tint = themeTokens.textPrimary
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
@@ -211,21 +235,24 @@ fun CharacterSelectScreen(
                 Text(
                     text = "${gameMode.label} • SELECT FIGHTER",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = themeTokens.textPrimary
                 )
                 Text(
                     text = if (isSelectingP2) "Choosing Opponent ($p2RoleLabel)" else "Choosing Player 1",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelectingP2) CrimsonStrike else AetherCyan
+                    color = if (isSelectingP2) CrimsonStrike else themeTokens.accentPrimary
                 )
             }
         }
 
         // Bottom Left 3D Turntable Nameplate + Record + AI Scout button
         Surface(
-            color = ObsidianVoid.copy(alpha = 0.66f),
-            border = BorderStroke(0.5.dp, activeFighter.accentColor.copy(alpha = 0.45f)),
-            shape = RoundedCornerShape(12.dp),
+            color = themeTokens.surface.copy(alpha = if (themeTokens.isLight) 0.94f else 0.78f),
+            border = BorderStroke(
+                if (themeTokens.borderGlowEnabled) 0.75.dp else 0.5.dp,
+                activeFighter.accentColor.copy(alpha = 0.52f)
+            ),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.41f)
@@ -531,14 +558,21 @@ fun CharacterSelectScreen(
                         .fillMaxWidth()
                         .padding(top = 6.dp)
                 )
+                com.example.ui.components.FighterGearPickerRow(
+                    selectedModId = selectedGearModId,
+                    onSelectMod = { mod -> onSelectGearMod(mod.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                )
             }
         }
 
         // Right Roster & Stats Panel
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.84f),
-            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
-            shape = RoundedCornerShape(14.dp),
+            color = themeTokens.surface.copy(alpha = if (themeTokens.isLight) 0.95f else 0.86f),
+            border = BorderStroke(0.5.dp, themeTokens.outline.copy(alpha = 0.55f)),
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()

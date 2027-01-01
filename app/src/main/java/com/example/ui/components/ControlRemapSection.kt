@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -39,10 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -56,13 +58,9 @@ import com.example.model.BindableAction
 import com.example.model.BindingProfile
 import com.example.model.ControlBindings
 import com.example.model.TouchLayoutPreset
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 @Composable
@@ -79,6 +77,8 @@ fun ControlRemapSection(
     onOpenTouchEditor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
+    val haptic = LocalHapticFeedback.current
     var activeProfile by remember { mutableStateOf(BindingProfile.P1_KEYBOARD) }
     var capturingAction by remember { mutableStateOf<BindableAction?>(null) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
@@ -95,8 +95,8 @@ fun ControlRemapSection(
 
         // Touch layout preset selector
         Surface(
-            color = ObsidianElevated.copy(alpha = 0.88f),
-            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.6f)),
+            color = tokens.elevated.copy(alpha = 0.92f),
+            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.6f)),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -107,7 +107,7 @@ fun ControlRemapSection(
                 Text(
                     text = stringResource(R.string.settings_touch_preset_title),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White
+                    color = tokens.textPrimary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -121,19 +121,22 @@ fun ControlRemapSection(
                             TouchLayoutPreset.WIDE_TABLET -> stringResource(R.string.settings_touch_preset_wide)
                         }
                         Surface(
-                            color = if (selected) AetherCyan.copy(alpha = 0.20f) else ObsidianSurface.copy(alpha = 0.84f),
+                            color = if (selected) tokens.accentPrimary.copy(alpha = 0.20f) else tokens.surface.copy(alpha = 0.88f),
                             border = BorderStroke(
                                 if (selected) 0.75.dp else 0.5.dp,
-                                if (selected) AetherCyan.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                                if (selected) tokens.accentPrimary.copy(alpha = 0.78f) else tokens.outline.copy(alpha = 0.55f)
                             ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
-                                .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(8.dp))
+                                .menuFocusableCard(accent = tokens.accentPrimary, shape = RoundedCornerShape(8.dp))
                                 .testTag("settings_touch_preset_${preset.name.lowercase()}")
-                                .clickable { onSelectTouchPreset(preset) }
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTouchPreset(preset)
+                                }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -146,7 +149,7 @@ fun ControlRemapSection(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = if (selected) AetherCyan else TextSecondary,
+                                    color = if (selected) tokens.accentPrimary else tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -161,12 +164,12 @@ fun ControlRemapSection(
                     Text(
                         text = stringResource(R.string.settings_touch_inset_label),
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
+                        color = tokens.textPrimary
                     )
                     Text(
                         text = stringResource(R.string.settings_touch_inset_value, touchEdgeInsetDp.roundToInt()),
                         style = MaterialTheme.typography.labelLarge,
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
                 Slider(
@@ -175,25 +178,28 @@ fun ControlRemapSection(
                     onValueChangeFinished = onPersistSettings,
                     valueRange = 0f..56f,
                     colors = SliderDefaults.colors(
-                        thumbColor = AetherCyan,
-                        activeTrackColor = AetherCyan,
-                        inactiveTrackColor = ObsidianOutline
+                        thumbColor = tokens.accentPrimary,
+                        activeTrackColor = tokens.accentPrimary,
+                        inactiveTrackColor = tokens.outline
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_touch_inset_slider")
                 )
                 Surface(
-                    color = AetherCyan.copy(alpha = 0.12f),
-                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.5f)),
+                    color = tokens.accentPrimary.copy(alpha = 0.12f),
+                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(8.dp))
+                        .menuFocusableCard(accent = tokens.accentPrimary, shape = RoundedCornerShape(8.dp))
                         .testTag("settings_open_touch_editor_button")
-                        .clickable(onClick = onOpenTouchEditor)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenTouchEditor()
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -203,14 +209,14 @@ fun ControlRemapSection(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = null,
-                            tint = AetherCyan,
+                            tint = tokens.accentPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.size(6.dp))
                         Text(
                             text = stringResource(R.string.touch_editor_open),
                             style = MaterialTheme.typography.labelLarge,
-                            color = AetherCyan,
+                            color = tokens.accentPrimary,
                             maxLines = 1
                         )
                         if (isCustomTouchLayout) {
@@ -246,10 +252,10 @@ fun ControlRemapSection(
                     BindingProfile.GAMEPAD -> stringResource(R.string.settings_controls_tab_pad)
                 }
                 Surface(
-                    color = if (selected) SolarGold.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.84f),
+                    color = if (selected) SolarGold.copy(alpha = 0.20f) else tokens.elevated.copy(alpha = 0.88f),
                     border = BorderStroke(
                         if (selected) 0.75.dp else 0.5.dp,
-                        if (selected) SolarGold.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                        if (selected) SolarGold.copy(alpha = 0.78f) else tokens.outline.copy(alpha = 0.55f)
                     ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
@@ -259,6 +265,7 @@ fun ControlRemapSection(
                         .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(8.dp))
                         .testTag("settings_bind_tab_${profile.name.lowercase()}")
                         .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             activeProfile = profile
                             statusFeedback = null
                         }
@@ -271,7 +278,7 @@ fun ControlRemapSection(
                         Icon(
                             imageVector = if (profile == BindingProfile.GAMEPAD) Icons.Filled.Gamepad else Icons.Filled.Keyboard,
                             contentDescription = null,
-                            tint = if (selected) SolarGold else TextSecondary,
+                            tint = if (selected) SolarGold else tokens.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -280,7 +287,7 @@ fun ControlRemapSection(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (selected) SolarGold else TextSecondary,
+                            color = if (selected) SolarGold else tokens.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -308,54 +315,96 @@ fun ControlRemapSection(
 
         val effectiveMap = bindings.effectiveMap(activeProfile)
         val defaults = ControlBindings.defaultCodes(activeProfile)
+        val assignedTemplate = stringResource(R.string.settings_controls_assigned)
+        val swappedTemplate = stringResource(R.string.settings_controls_swapped)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BindableAction.entries.forEach { action ->
-                val code = effectiveMap[action] ?: defaults.getValue(action)
-                val isOverridden = code != defaults[action]
+                val defaultCode = defaults.getValue(action)
+                val code = effectiveMap[action] ?: defaultCode
+                val isOverridden = code != defaultCode
                 val actionLabel = bindableActionLabel(action)
                 val keyLabel = formatKeyCodeLabel(code)
                 val rowCd = stringResource(R.string.settings_controls_row_cd, actionLabel, keyLabel)
                 Surface(
-                    color = ObsidianElevated.copy(alpha = 0.86f),
-                    border = BorderStroke(0.5.dp, if (isOverridden) AetherCyan.copy(alpha = 0.52f) else ObsidianOutline.copy(alpha = 0.52f)),
+                    color = tokens.elevated.copy(alpha = 0.90f),
+                    border = BorderStroke(0.5.dp, if (isOverridden) tokens.accentPrimary.copy(alpha = 0.56f) else tokens.outline.copy(alpha = 0.52f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(8.dp))
+                        .menuFocusableCard(accent = tokens.accentPrimary, shape = RoundedCornerShape(8.dp))
                         .semantics { contentDescription = rowCd }
                         .testTag("settings_bind_row_${activeProfile.name.lowercase()}_${action.name.lowercase()}")
-                        .clickable { capturingAction = action }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            capturingAction = action
+                        }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(start = 12.dp, end = if (isOverridden) 2.dp else 12.dp, top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            color = if (isOverridden) AetherCyan.copy(alpha = 0.16f) else ObsidianSurface.copy(alpha = 0.86f),
-                            border = BorderStroke(0.5.dp, if (isOverridden) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.55f)),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = keyLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = if (isOverridden) AetherCyan else SolarGold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = tokens.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (isOverridden) {
+                                Text(
+                                    text = "Default: ${formatKeyCodeLabel(defaultCode)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = tokens.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                color = if (isOverridden) tokens.accentPrimary.copy(alpha = 0.16f) else tokens.surface.copy(alpha = 0.90f),
+                                border = BorderStroke(0.5.dp, if (isOverridden) tokens.accentPrimary.copy(alpha = 0.72f) else tokens.outline.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = keyLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (isOverridden) tokens.accentPrimary else SolarGold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            if (isOverridden) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val displaced = onRebindAction(activeProfile, action, defaultCode)
+                                        val restoredName = formatKeyCodeLabel(defaultCode)
+                                        statusFeedback = if (displaced != null) {
+                                            String.format(swappedTemplate, actionLabel, restoredName, displaced.label)
+                                        } else {
+                                            String.format(assignedTemplate, actionLabel, restoredName)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("settings_bind_reset_row_${activeProfile.name.lowercase()}_${action.name.lowercase()}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "Restore $actionLabel to default",
+                                        tint = SolarGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -368,8 +417,8 @@ fun ControlRemapSection(
         val resetDoneMsg = stringResource(R.string.settings_controls_reset_done, activeProfile.label)
         val hasOverrides = customBindingCount > 0
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.86f),
-            border = BorderStroke(0.5.dp, if (hasOverrides) SolarGold.copy(alpha = 0.52f) else ObsidianOutline.copy(alpha = 0.55f)),
+            color = tokens.surface.copy(alpha = 0.90f),
+            border = BorderStroke(0.5.dp, if (hasOverrides) SolarGold.copy(alpha = 0.56f) else tokens.outline.copy(alpha = 0.55f)),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,6 +427,7 @@ fun ControlRemapSection(
                 .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(8.dp))
                 .testTag("settings_bind_reset_button")
                 .clickable(enabled = hasOverrides) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onResetProfile(activeProfile)
                     statusFeedback = resetDoneMsg
                 }
@@ -390,7 +440,7 @@ fun ControlRemapSection(
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = null,
-                    tint = if (hasOverrides) SolarGold else TextSecondary,
+                    tint = if (hasOverrides) SolarGold else tokens.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -400,7 +450,7 @@ fun ControlRemapSection(
                         "${activeProfile.label} — Default Layout"
                     },
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (hasOverrides) SolarGold else TextSecondary
+                    color = if (hasOverrides) SolarGold else tokens.textSecondary
                 )
             }
         }
@@ -412,6 +462,9 @@ fun ControlRemapSection(
         val assignedTemplate = stringResource(R.string.settings_controls_assigned)
         val swappedTemplate = stringResource(R.string.settings_controls_swapped)
         val currentMap = remember(bindings, activeProfile) { bindings.effectiveMap(activeProfile) }
+        val defaultCode = remember(activeProfile, targetAction) {
+            ControlBindings.defaultCodes(activeProfile).getValue(targetAction)
+        }
 
         LaunchedEffect(targetAction) {
             runCatching { focusRequester.requestFocus() }
@@ -419,7 +472,7 @@ fun ControlRemapSection(
 
         AlertDialog(
             onDismissRequest = { capturingAction = null },
-            containerColor = ObsidianSurface,
+            containerColor = tokens.surface,
             title = {
                 Text(
                     text = stringResource(R.string.settings_controls_capture_title, actionLabel.uppercase()),
@@ -445,6 +498,7 @@ fun ControlRemapSection(
                             if (keyCode == AndroidKeyEvent.KEYCODE_UNKNOWN) {
                                 return@onPreviewKeyEvent true
                             }
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             val displaced = onRebindAction(activeProfile, targetAction, keyCode)
                             val keyName = formatKeyCodeLabel(keyCode)
                             statusFeedback = if (displaced != null) {
@@ -464,29 +518,60 @@ fun ControlRemapSection(
                             activeProfile.label
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White
+                        color = tokens.textPrimary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.88f),
-                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.52f)),
+                        color = tokens.elevated.copy(alpha = 0.92f),
+                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.56f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "${stringResource(R.string.settings_controls_capture_waiting)}  (${formatKeyCodeLabel(currentMap[targetAction] ?: 0)})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AetherCyan,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.settings_controls_capture_waiting)}  (${formatKeyCodeLabel(currentMap[targetAction] ?: 0)})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = tokens.accentPrimary
+                            )
+                            Text(
+                                text = "Default: ${formatKeyCodeLabel(defaultCode)} • Bound keys swap automatically",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textSecondary
+                            )
+                        }
                     }
                 }
             },
-            confirmButton = {},
+            confirmButton = {
+                if ((currentMap[targetAction] ?: defaultCode) != defaultCode) {
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val displaced = onRebindAction(activeProfile, targetAction, defaultCode)
+                            val keyName = formatKeyCodeLabel(defaultCode)
+                            statusFeedback = if (displaced != null) {
+                                String.format(swappedTemplate, actionLabel, keyName, displaced.label)
+                            } else {
+                                String.format(assignedTemplate, actionLabel, keyName)
+                            }
+                            capturingAction = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = SolarGold),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_bind_capture_restore")
+                    ) {
+                        Text("Restore Default")
+                    }
+                }
+            },
             dismissButton = {
                 TextButton(
                     onClick = { capturingAction = null },
-                    colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary),
+                    colors = ButtonDefaults.textButtonColors(contentColor = tokens.textSecondary),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("settings_bind_capture_cancel")

@@ -78,12 +78,8 @@ import com.example.model.StageSpec
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.accentColor
 import com.example.ui.theme.badgeColor
 import kotlinx.coroutines.delay
@@ -175,10 +171,11 @@ fun LaunchSplashOverlay(
         finish()
     }
 
+    val cinemaDark = Color(0xFF070A12)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(cinemaDark)
             .testTag("launch_splash_overlay")
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -203,16 +200,16 @@ fun LaunchSplashOverlay(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.86f),
-                        0.46f to ObsidianVoid.copy(alpha = 0.44f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.24f)
+                        0.0f to cinemaDark.copy(alpha = 0.86f),
+                        0.46f to cinemaDark.copy(alpha = 0.44f),
+                        1.0f to cinemaDark.copy(alpha = 0.24f)
                     )
                 )
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.42f),
+                        0.0f to cinemaDark.copy(alpha = 0.42f),
                         0.55f to Color.Transparent,
-                        1.0f to ObsidianVoid.copy(alpha = 0.88f)
+                        1.0f to cinemaDark.copy(alpha = 0.88f)
                     )
                 )
         )
@@ -294,7 +291,7 @@ fun LaunchSplashOverlay(
                     .fillMaxWidth(0.42f)
                     .height(3.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(ObsidianElevated)
+                    .background(Color.White.copy(alpha = 0.18f))
             ) {
                 Box(
                     modifier = Modifier
@@ -372,10 +369,12 @@ fun VsClashBannerOverlay(
         finish()
     }
 
+    val tokens = LocalThemeTokens.current
+    val cinemaDark = Color(0xFF070A12)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(cinemaDark)
             .testTag("vs_clash_banner_overlay")
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -419,12 +418,12 @@ fun VsClashBannerOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianVoid.copy(alpha = 0.56f))
+                .background(cinemaDark.copy(alpha = 0.56f))
                 .background(
                     Brush.horizontalGradient(
                         0.0f to AetherCyan.copy(alpha = 0.30f),
-                        0.45f to ObsidianVoid.copy(alpha = 0.22f),
-                        0.55f to ObsidianVoid.copy(alpha = 0.22f),
+                        0.45f to cinemaDark.copy(alpha = 0.22f),
+                        0.55f to cinemaDark.copy(alpha = 0.22f),
                         1.0f to CrimsonStrike.copy(alpha = 0.32f)
                     )
                 )
@@ -511,13 +510,13 @@ fun VsClashBannerOverlay(
                 val isSurvival = gameMode == GameMode.SURVIVAL
                 val isTournament = gameMode == GameMode.TOURNAMENT
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.80f),
+                    color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.82f),
                     border = BorderStroke(
                         0.5.dp,
                         when {
                             isTournament -> SolarGold.copy(alpha = 0.72f)
                             isSurvival -> EmeraldGuard.copy(alpha = 0.72f)
-                            else -> ObsidianOutline.copy(alpha = 0.62f)
+                            else -> tokens.outline.copy(alpha = 0.62f)
                         }
                     ),
                     shape = MaterialTheme.shapes.small
@@ -531,15 +530,15 @@ fun VsClashBannerOverlay(
                         color = when {
                             isTournament -> SolarGold
                             isSurvival -> EmeraldGuard
-                            else -> Color.White
+                            else -> tokens.textPrimary
                         },
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
                 if (headToHead != null && (headToHead.wins > 0 || headToHead.losses > 0)) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.80f),
-                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.52f)),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.82f),
+                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.52f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("vs_banner_h2h_badge")
                     ) {
@@ -612,7 +611,7 @@ fun VsClashBannerOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.84f),
+                        color = cinemaDark.copy(alpha = 0.86f),
                         border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.85f)),
                         shape = CircleShape,
                         modifier = Modifier.size(84.dp)
@@ -623,7 +622,7 @@ fun VsClashBannerOverlay(
                                 .fillMaxSize()
                                 .background(
                                     Brush.radialGradient(
-                                        listOf(SolarGold.copy(alpha = 0.28f), ObsidianVoid)
+                                        listOf(SolarGold.copy(alpha = 0.28f), cinemaDark)
                                     )
                                 )
                         ) {
@@ -667,7 +666,7 @@ fun VsClashBannerOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.80f),
+                    color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.82f),
                     border = BorderStroke(0.5.dp, stage.badgeColor.copy(alpha = 0.55f)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -685,13 +684,13 @@ fun VsClashBannerOverlay(
                         Text(
                             text = stage.name.uppercase(),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1
                         )
                         Text(
                             text = "• ${stage.subtitle}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = tokens.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -703,14 +702,14 @@ fun VsClashBannerOverlay(
                         fontSize = 10.sp,
                         letterSpacing = 1.6.sp
                     ),
-                    color = TextSecondary
+                    color = Color.White.copy(alpha = 0.78f)
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.56f)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(ObsidianElevated)
+                        .background(Color.White.copy(alpha = 0.18f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -733,8 +732,9 @@ private fun VsFighterBannerCard(
     customPortraits: Map<String, Bitmap>,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.82f),
+        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.82f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.58f)),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
@@ -784,7 +784,7 @@ private fun VsFighterBannerCard(
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Black
                     ),
-                    color = Color.White,
+                    color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -800,7 +800,7 @@ private fun VsFighterBannerCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Surface(
-                    color = ObsidianElevated.copy(alpha = 0.84f),
+                    color = tokens.elevated.copy(alpha = if (tokens.isLight) 0.94f else 0.84f),
                     border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.42f)),
                     shape = RoundedCornerShape(6.dp)
                 ) {

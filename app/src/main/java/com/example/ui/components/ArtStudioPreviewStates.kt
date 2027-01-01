@@ -46,9 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ai.ArtMode
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.VioletPlasma
 
 @Composable
@@ -56,9 +54,10 @@ internal fun ArtStudioIdlePlaceholder(
     mode: ArtMode,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianElevated.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, ObsidianOutline),
+        color = tokens.elevated.copy(alpha = 0.68f),
+        border = BorderStroke(1.dp, tokens.outline),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
     ) {
@@ -84,14 +83,14 @@ internal fun ArtStudioIdlePlaceholder(
                     ArtMode.VICTORY_POSTER -> "Generate a 16:9 championship poster stamped with your exact match stats."
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Tap Generate • Typically takes 30–60s",
                 style = MaterialTheme.typography.labelSmall,
-                color = AetherCyan,
+                color = tokens.accentPrimary,
                 textAlign = TextAlign.Center
             )
         }
@@ -104,6 +103,7 @@ internal fun ArtStudioLoadingShimmer(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val transition = rememberInfiniteTransition(label = "art_shimmer")
     val shift by transition.animateFloat(
         initialValue = -300f,
@@ -120,10 +120,10 @@ internal fun ArtStudioLoadingShimmer(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        ObsidianElevated,
+                        tokens.elevated,
                         VioletPlasma.copy(alpha = 0.24f),
                         AetherCyan.copy(alpha = 0.16f),
-                        ObsidianElevated
+                        tokens.elevated
                     ),
                     start = Offset(shift, 0f),
                     end = Offset(shift + 320f, 320f)
@@ -144,7 +144,7 @@ internal fun ArtStudioLoadingShimmer(
             Text(
                 text = statusLabel,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = tokens.textPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -152,18 +152,18 @@ internal fun ArtStudioLoadingShimmer(
             Text(
                 text = "Synthesizing with Nano Banana 3 (may take 30–60s)...",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 textAlign = TextAlign.Center
             )
             OutlinedButton(
                 onClick = onCancel,
-                border = BorderStroke(1.dp, ObsidianOutline),
+                border = BorderStroke(1.dp, tokens.outline),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .height(48.dp)
                     .testTag("art_studio_cancel_button")
             ) {
-                Text("CANCEL", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text("CANCEL", style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
             }
         }
     }
@@ -175,6 +175,7 @@ internal fun ArtStudioErrorCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
         color = CrimsonStrike.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, CrimsonStrike),
@@ -205,7 +206,7 @@ internal fun ArtStudioErrorCard(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = tokens.textPrimary,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(10.dp))

@@ -53,12 +53,8 @@ import com.example.model.FighterSpec
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun ComboTrialBrowserModal(
@@ -69,6 +65,7 @@ fun ComboTrialBrowserModal(
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
+    val tokens = LocalThemeTokens.current
     var selectedTier by remember { mutableStateOf(ComboTrialTier.ALL) }
     val allTrials = remember(fighter.id) { ComboTrialsCatalog.trialsFor(fighter) }
     val filtered = remember(allTrials, selectedTier) {
@@ -84,7 +81,7 @@ fun ComboTrialBrowserModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.78f))
+            .background(tokens.background.copy(alpha = if (tokens.isLight) 0.62f else 0.78f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
             .clickable(onClick = onClose)
@@ -92,7 +89,7 @@ fun ComboTrialBrowserModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.96f),
+            color = tokens.surface.copy(alpha = 0.96f),
             border = BorderStroke(0.75.dp, SolarGold.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -120,7 +117,7 @@ fun ComboTrialBrowserModal(
                         Text(
                             text = "$masteredCount/${allTrials.size} MASTERED • TAP ANY TRIAL TO LOAD",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                     IconButton(
@@ -129,7 +126,7 @@ fun ComboTrialBrowserModal(
                             .size(48.dp)
                             .testTag("combo_trial_browser_close")
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close combo trial browser", tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = "Close combo trial browser", tint = tokens.textPrimary)
                     }
                 }
 
@@ -149,10 +146,10 @@ fun ComboTrialBrowserModal(
                             ComboTrialTier.ADVANCED -> CrimsonStrike
                         }
                         Surface(
-                            color = if (active) chipColor.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.82f),
+                            color = if (active) chipColor.copy(alpha = 0.20f) else tokens.elevated.copy(alpha = 0.88f),
                             border = BorderStroke(
                                 if (active) 0.75.dp else 0.5.dp,
-                                if (active) chipColor.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                                if (active) chipColor.copy(alpha = 0.78f) else tokens.outline.copy(alpha = 0.55f)
                             ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
@@ -165,7 +162,7 @@ fun ComboTrialBrowserModal(
                                 Text(
                                     text = tier.label,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) chipColor else TextSecondary,
+                                    color = if (active) chipColor else tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -183,7 +180,7 @@ fun ComboTrialBrowserModal(
                         Text(
                             text = "No ${selectedTier.label.lowercase()} trials for ${fighter.name}. Try another tier.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 } else {
@@ -198,16 +195,16 @@ fun ComboTrialBrowserModal(
                                 ComboTrialTier.FUNDAMENTALS -> EmeraldGuard
                                 ComboTrialTier.INTERMEDIATE -> SolarGold
                                 ComboTrialTier.ADVANCED -> CrimsonStrike
-                                ComboTrialTier.ALL -> AetherCyan
+                                ComboTrialTier.ALL -> tokens.accentPrimary
                             }
                             Surface(
-                                color = if (isActive) ObsidianElevated.copy(alpha = 0.92f) else ObsidianVoid.copy(alpha = 0.64f),
+                                color = if (isActive) tokens.elevated else tokens.elevated.copy(alpha = if (tokens.isLight) 0.72f else 0.56f),
                                 border = BorderStroke(
                                     if (isActive) 0.75.dp else 0.5.dp,
                                     when {
-                                        isActive -> AetherCyan.copy(alpha = 0.78f)
+                                        isActive -> tokens.accentPrimary.copy(alpha = 0.78f)
                                         isCleared -> EmeraldGuard.copy(alpha = 0.52f)
-                                        else -> ObsidianOutline.copy(alpha = 0.52f)
+                                        else -> tokens.outline.copy(alpha = 0.52f)
                                     }
                                 ),
                                 shape = RoundedCornerShape(10.dp),
@@ -227,7 +224,7 @@ fun ComboTrialBrowserModal(
                                     Icon(
                                         imageVector = if (isCleared) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
                                         contentDescription = if (isCleared) "Trial mastered" else "Load trial",
-                                        tint = if (isCleared) EmeraldGuard else if (isActive) AetherCyan else SolarGold,
+                                        tint = if (isCleared) EmeraldGuard else if (isActive) tokens.accentPrimary else SolarGold,
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -238,7 +235,7 @@ fun ComboTrialBrowserModal(
                                             Text(
                                                 text = "${origIdx + 1}. ${spec.title.uppercase()}",
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = Color.White,
+                                                color = tokens.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -258,7 +255,7 @@ fun ComboTrialBrowserModal(
                                         Text(
                                             text = spec.stepLabels.joinToString("  →  "),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AetherCyan,
+                                            color = tokens.accentPrimary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )

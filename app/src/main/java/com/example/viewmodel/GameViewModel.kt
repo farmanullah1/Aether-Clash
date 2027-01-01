@@ -131,6 +131,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _customization = MutableStateFlow(PlayerCustomization())
     val customization: StateFlow<PlayerCustomization> = _customization.asStateFlow()
 
+    private val _uiConfig = MutableStateFlow(com.example.model.UiCustomizationConfig())
+    val uiConfig: StateFlow<com.example.model.UiCustomizationConfig> = _uiConfig.asStateFlow()
+
+    private val _savedUiProfiles = MutableStateFlow<List<com.example.model.SavedUiProfile>>(emptyList())
+    val savedUiProfiles: StateFlow<List<com.example.model.SavedUiProfile>> = _savedUiProfiles.asStateFlow()
+
+    private var appliedStartupRoute = false
+
     val fighterRecords: StateFlow<Map<String, FighterRecord>> = prefsRepo.fighterRecordsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -178,6 +186,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _p1AiRivalStyle = MutableStateFlow(com.example.model.AiRivalStyle.BALANCED)
     val p1AiRivalStyle: StateFlow<com.example.model.AiRivalStyle> = _p1AiRivalStyle.asStateFlow()
+
+    private val _selectedGearModId = MutableStateFlow(com.example.model.FighterGearCatalog.DEFAULT_ID)
+    val selectedGearModId: StateFlow<String> = _selectedGearModId.asStateFlow()
 
     private val _spectatorSpeed = MutableStateFlow(1)
     val spectatorSpeed: StateFlow<Int> = _spectatorSpeed.asStateFlow()
@@ -427,6 +438,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val nextSkins = cur.fighterSkins.toMutableMap().apply { put(fighterId, preset.fighterSkin) }
             cur.copy(fighterSkins = nextSkins, vfxHue = preset.vfxHue)
         }
+    }
+
+    fun selectGearMod(modId: String) {
+        playUiClick()
+        _selectedGearModId.value = com.example.model.FighterGearCatalog.byId(modId).id
+    }
+
+    fun launchDojoLesson(lesson: com.example.model.DojoLessonSpec) {
+        playUiClick()
+        _gameMode.value = GameMode.TRAINING
+        _isP2Human.value = false
+        _isSpectatorMode.value = false
+        _trainingDummyPreset.value = lesson.dummyPreset
+        engine.setTrainingDummyPreset(lesson.dummyPreset)
+        startMatch()
     }
 
     fun generateMatchupChallengeCode(): String =
@@ -755,6 +781,40 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     pitch = loaded.announcerPitch,
                     speed = loaded.announcerSpeed
                 )
+            }
+        }
+        viewModelScope.launch {
+            prefsRepo.uiConfigFlow.collect { loaded ->
+                _uiConfig.value = loaded
+                if (!appliedStartupRoute) {
+                    appliedStartupRoute = true
+                    if (_route.value == ScreenRoute.MAIN_MENU) {
+                        when (loaded.startupRoute) {
+                            com.example.model.StartupRouteOption.MAIN_MENU -> Unit
+                            com.example.model.StartupRouteOption.CHARACTER_SELECT -> {
+                                _route.value = ScreenRoute.CHARACTER_SELECT
+                            }
+                            com.example.model.StartupRouteOption.CHALLENGE_TOWER -> {
+                                _route.value = ScreenRoute.CHALLENGE_TOWER
+                            }
+                            com.example.model.StartupRouteOption.CAREER_HUB -> {
+                                _route.value = ScreenRoute.CAREER_HUB
+                            }
+                            com.example.model.StartupRouteOption.TRAINING_LAB -> {
+                                _gameMode.value = GameMode.TRAINING
+                                _route.value = ScreenRoute.CHARACTER_SELECT
+                            }
+                            com.example.model.StartupRouteOption.CLOUD_HUB -> {
+                                _route.value = ScreenRoute.CLOUD_HUB
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            prefsRepo.savedUiProfilesFlow.collect { loaded ->
+                _savedUiProfiles.value = loaded
             }
         }
         viewModelScope.launch {
@@ -1198,6 +1258,92 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefsRepo.saveCustomization(updated)
         }
+    }
+
+    fun updateUiConfig(transform: (com.example.model.UiCustomizationConfig) -> com.example.model.UiCustomizationConfig) {
+        val updated = transform(_uiConfig.value).sanitized()
+        _uiConfig.value = updated
+        viewModelScope.launch {
+            prefsRepo.saveUiConfig(updated)
+        }
+    }
+
+    fun applyUiPresetPack(pack: com.example.model.UiPresetPack) {
+        playUiClick()
+        updateCustomization { cur ->
+            cur.copy(uiAccentTheme = pack.accentTheme, colorblindPalette = pack.colorblindPalette)
+        }
+        updateUiConfig { pack.config }
+    }
+
+    fun saveNamedUiProfile(rawName: String): Boolean {
+        val cleanName = rawName.trim().take(28)
+        if (cleanName.isEmpty()) return false
+        playUiClick()
+        val now = System.currentTimeMillis()
+        val profile = com.example.model.SavedUiProfile(
+            id = "prof_$now",
+            name = cleanName,
+            updatedAtMillis = now,
+            accentTheme = _customization.value.uiAccentTheme,
+            colorblindPalette = _customization.value.colorblindPalette,
+            config = _uiConfig.value.sanitized()
+        )
+        val updated = (listOf(profile) + _savedUiProfiles.value.filterNot {
+            it.name.equals(cleanName, ignoreCase = true)
+        }).take(12)
+        _savedUiProfiles.value = updated
+        viewModelScope.launch {
+            prefsRepo.saveUiProfiles(updated)
+        }
+        return true
+    }
+
+    fun applyNamedUiProfile(profile: com.example.model.SavedUiProfile) {
+        playUiClick()
+        updateCustomization { cur ->
+            cur.copy(
+                uiAccentTheme = profile.accentTheme,
+                colorblindPalette = profile.colorblindPalette
+            )
+        }
+        updateUiConfig { profile.config }
+    }
+
+    fun deleteNamedUiProfile(profileId: String) {
+        playUiClick()
+        val updated = _savedUiProfiles.value.filterNot { it.id == profileId }
+        _savedUiProfiles.value = updated
+        viewModelScope.launch {
+            prefsRepo.saveUiProfiles(updated)
+        }
+    }
+
+    fun exportUiBackupJson(): String = com.example.model.SavedUiProfilesCodec.exportBackupJson(
+        accentTheme = _customization.value.uiAccentTheme,
+        colorblindPalette = _customization.value.colorblindPalette,
+        config = _uiConfig.value
+    )
+
+    fun importUiBackupJson(raw: String): Boolean {
+        val parsed = com.example.model.SavedUiProfilesCodec.importBackupJson(raw) ?: return false
+        playUiClick()
+        updateCustomization { cur ->
+            cur.copy(uiAccentTheme = parsed.first, colorblindPalette = parsed.second)
+        }
+        updateUiConfig { parsed.third }
+        return true
+    }
+
+    fun resetUiConfigDefaults() {
+        playUiClick()
+        updateCustomization { cur ->
+            cur.copy(
+                uiAccentTheme = com.example.model.UiAccentThemeId.AETHER_CYAN,
+                colorblindPalette = com.example.model.ColorblindPaletteId.STANDARD
+            )
+        }
+        updateUiConfig { com.example.model.UiCustomizationConfig() }
     }
 
     fun previewAnnouncerVoice() {
@@ -2002,8 +2148,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             mode == GameMode.VERSUS || mode == GameMode.TRAINING -> _customization.value.matchRuleset
             else -> CustomMatchRuleset.STANDARD
         }
+        val gearMod = com.example.model.FighterGearCatalog.byId(_selectedGearModId.value)
+        val tunedP1 = if (!spectator && mode != GameMode.CHALLENGE_TOWER) {
+            val baseP1 = _selectedP1.value
+            baseP1.copy(
+                maxHealth = (baseP1.maxHealth * gearMod.defenseMult).coerceIn(80f, 180f),
+                moveSpeed = (baseP1.moveSpeed * gearMod.speedMult).coerceIn(2.5f, 8.5f),
+                lightDamage = baseP1.lightDamage * gearMod.damageMult,
+                heavyDamage = baseP1.heavyDamage * gearMod.damageMult,
+                specialDamage = baseP1.specialDamage * gearMod.damageMult,
+                ultimateDamage = baseP1.ultimateDamage * gearMod.damageMult
+            )
+        } else {
+            _selectedP1.value
+        }
         val initialSnap = engine.startMatch(
-            p1Fighter = _selectedP1.value,
+            p1Fighter = tunedP1,
             p2Fighter = _selectedP2.value,
             stageSpec = _selectedStage.value,
             gameMode = mode,
@@ -2501,6 +2661,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     if (criticalHp) tension += 0.14f
                     if (highCombo || snap.ultimateCutInFrames > 0 || snap.p1.isUltimateReady) tension += 0.16f
                     audioEngine.musicIntensity = tension.coerceIn(0.28f, 1.0f)
+                    audioEngine.weatherIntensity = snap.weatherIntensity.coerceIn(0f, 1f)
 
                     if (snap.phase == MatchPhase.MATCH_OVER) {
                         val firstOutcomeRecorded = lastRecordedTelemetry == null && snap.lastTelemetry != null

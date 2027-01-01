@@ -92,12 +92,9 @@ import com.example.model.StageSpec
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 
 @Composable
@@ -134,6 +131,7 @@ fun ArtStudioModal(
     onInspectPoster: (PosterGalleryItem) -> Unit = {},
     onDeletePoster: (String) -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
     val canOpenPosters = telemetry != null || totalPosterCount > 0 || savedPosters.isNotEmpty()
     val availableModes = remember(canOpenPosters) {
         if (canOpenPosters) {
@@ -230,7 +228,7 @@ fun ArtStudioModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.78f))
+            .background(tokens.background.copy(alpha = if (tokens.isLight) 0.62f else 0.78f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -241,7 +239,7 @@ fun ArtStudioModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.96f),
+            color = tokens.surface.copy(alpha = 0.96f),
             border = BorderStroke(0.75.dp, VioletPlasma.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -284,14 +282,14 @@ fun ArtStudioModal(
                             Text(
                                 text = "AI ART STUDIO",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Powered by Gemini Nano Banana 3 • Generate & conversationally edit custom art",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
+                                color = tokens.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -309,7 +307,7 @@ fun ArtStudioModal(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close AI Art Studio",
-                            tint = Color.White
+                            tint = tokens.textPrimary
                         )
                     }
                 }
@@ -334,14 +332,14 @@ fun ArtStudioModal(
                                         .fillMaxWidth()
                                         .heightIn(min = 180.dp, max = 250.dp)
                                         .clip(MaterialTheme.shapes.medium)
-                                        .background(ObsidianVoid)
+                                        .background(tokens.background)
                                         .padding(8.dp)
                                 } else {
                                     Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
                                         .clip(MaterialTheme.shapes.medium)
-                                        .background(ObsidianVoid)
+                                        .background(tokens.background)
                                         .padding(8.dp)
                                 },
                                 contentAlignment = Alignment.Center
@@ -460,8 +458,8 @@ fun ArtStudioModal(
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = EmeraldGuard,
                                     contentColor = ObsidianVoid,
-                                    disabledContainerColor = ObsidianElevated,
-                                    disabledContentColor = TextSecondary
+                                    disabledContainerColor = tokens.elevated,
+                                    disabledContentColor = tokens.textSecondary
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
@@ -490,13 +488,13 @@ fun ArtStudioModal(
                                     enabled = !isLoading,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .background(ObsidianElevated, RoundedCornerShape(8.dp))
+                                        .background(tokens.elevated, RoundedCornerShape(8.dp))
                                         .testTag("art_studio_share_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Share,
                                         contentDescription = "Share artwork",
-                                        tint = AetherCyan
+                                        tint = tokens.accentPrimary
                                     )
                                 }
                             }
@@ -506,7 +504,7 @@ fun ArtStudioModal(
                                     enabled = !isLoading,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .background(ObsidianElevated, RoundedCornerShape(8.dp))
+                                        .background(tokens.elevated, RoundedCornerShape(8.dp))
                                         .testTag("art_studio_undo_button")
                                 ) {
                                     Icon(
@@ -522,7 +520,7 @@ fun ArtStudioModal(
                                     enabled = !isLoading,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .background(ObsidianElevated, RoundedCornerShape(8.dp))
+                                        .background(tokens.elevated, RoundedCornerShape(8.dp))
                                         .testTag("art_studio_revert_button")
                                 ) {
                                     Icon(
@@ -561,10 +559,10 @@ fun ArtStudioModal(
                             availableModes.forEach { mode ->
                                 val selected = mode == selectedMode
                                 Surface(
-                                    color = if (selected) VioletPlasma.copy(alpha = 0.22f) else ObsidianElevated.copy(alpha = 0.82f),
+                                    color = if (selected) VioletPlasma.copy(alpha = 0.22f) else tokens.elevated.copy(alpha = 0.86f),
                                     border = BorderStroke(
                                         if (selected) 0.75.dp else 0.5.dp,
-                                        if (selected) VioletPlasma.copy(alpha = 0.82f) else ObsidianOutline.copy(alpha = 0.55f)
+                                        if (selected) VioletPlasma.copy(alpha = 0.82f) else tokens.outline.copy(alpha = 0.55f)
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
@@ -578,7 +576,7 @@ fun ArtStudioModal(
                                         Text(
                                             text = mode.label,
                                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
-                                            color = if (selected) Color.White else TextSecondary,
+                                            color = if (selected) tokens.textPrimary else tokens.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -590,8 +588,8 @@ fun ArtStudioModal(
                         // Target selector strip
                         val showTargetArrows = selectedMode == ArtMode.FIGHTER_PORTRAIT || selectedMode == ArtMode.ARENA_CONCEPT
                         Surface(
-                            color = ObsidianElevated.copy(alpha = 0.84f),
-                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.58f)),
+                            color = tokens.elevated.copy(alpha = 0.88f),
+                            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.58f)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -616,7 +614,7 @@ fun ArtStudioModal(
                                             .size(48.dp)
                                             .testTag("art_target_prev_button")
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous target", tint = AetherCyan)
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous target", tint = tokens.accentPrimary)
                                     }
                                 }
                                 Column(
@@ -628,7 +626,7 @@ fun ArtStudioModal(
                                     Text(
                                         text = targetCaption,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
+                                        color = tokens.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -643,7 +641,7 @@ fun ArtStudioModal(
                                             } ?: stringResource(R.string.poster_gallery_browse_hint)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
+                                        color = tokens.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -662,7 +660,7 @@ fun ArtStudioModal(
                                             .size(48.dp)
                                             .testTag("art_target_next_button")
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next target", tint = AetherCyan)
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next target", tint = tokens.accentPrimary)
                                     }
                                 }
                             }
@@ -677,7 +675,7 @@ fun ArtStudioModal(
                             Text(
                                 text = "ART STYLE",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                             Surface(
                                 color = SolarGold.copy(alpha = 0.14f),
@@ -725,10 +723,10 @@ fun ArtStudioModal(
                             ArtStylePreset.entries.forEach { preset ->
                                 val selected = preset == selectedStyle
                                 Surface(
-                                    color = if (selected) SolarGold.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.82f),
+                                    color = if (selected) SolarGold.copy(alpha = 0.20f) else tokens.elevated.copy(alpha = 0.86f),
                                     border = BorderStroke(
                                         if (selected) 0.75.dp else 0.5.dp,
-                                        if (selected) SolarGold.copy(alpha = 0.78f) else ObsidianOutline.copy(alpha = 0.55f)
+                                        if (selected) SolarGold.copy(alpha = 0.78f) else tokens.outline.copy(alpha = 0.55f)
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
@@ -741,7 +739,7 @@ fun ArtStudioModal(
                                         Text(
                                             text = preset.label,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (selected) SolarGold else TextSecondary,
+                                            color = if (selected) SolarGold else tokens.textSecondary,
                                             maxLines = 1
                                         )
                                     }
@@ -775,17 +773,17 @@ fun ArtStudioModal(
                                         else -> "e.g. Dramatic sunset rim light"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = tokens.textSecondary
                                 )
                             },
                             keyboardOptions = KeyboardOptions.Default,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = VioletPlasma,
-                                unfocusedBorderColor = ObsidianOutline,
+                                unfocusedBorderColor = tokens.outline,
                                 focusedLabelColor = VioletPlasma,
-                                unfocusedLabelColor = TextSecondary,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedLabelColor = tokens.textSecondary,
+                                focusedTextColor = tokens.textPrimary,
+                                unfocusedTextColor = tokens.textPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -825,7 +823,7 @@ fun ArtStudioModal(
                                 OutlinedButton(
                                     onClick = triggerEdit,
                                     enabled = !isLoading && promptInput.isNotBlank(),
-                                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = if (promptInput.isNotBlank()) 0.75f else 0.30f)),
+                                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = if (promptInput.isNotBlank()) 0.75f else 0.30f)),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     modifier = Modifier
@@ -833,12 +831,12 @@ fun ArtStudioModal(
                                         .height(48.dp)
                                         .testTag("art_studio_edit_button")
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit current artwork", tint = AetherCyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Edit, contentDescription = "Edit current artwork", tint = tokens.accentPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
                                         text = "EDIT IMAGE",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = AetherCyan,
+                                        color = tokens.accentPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -851,7 +849,7 @@ fun ArtStudioModal(
                             Text(
                                 text = "QUICK EDITS",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                             val chips = remember(selectedMode) {
                                 when (selectedMode) {
@@ -889,8 +887,8 @@ fun ArtStudioModal(
                             ) {
                                 chips.forEachIndexed { idx, chip ->
                                     Surface(
-                                        color = ObsidianElevated.copy(alpha = 0.84f),
-                                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                                        color = tokens.elevated.copy(alpha = 0.88f),
+                                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.42f)),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -902,7 +900,7 @@ fun ArtStudioModal(
                                             Text(
                                                 text = chip,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = AetherCyan,
+                                                color = tokens.accentPrimary,
                                                 maxLines = 1
                                             )
                                         }

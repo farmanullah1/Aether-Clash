@@ -80,6 +80,12 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BackdropGradientStyle
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.accentColor
 
 private enum class TowerTierFilter(val label: String) {
@@ -126,11 +132,23 @@ fun ChallengeTowerScreen(
     val progressPct = (progressFraction * 100f).toInt()
     val bannerRes = remember { BundledArtCatalog.towerSpireBannerRes() }
     val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
+    val tokens = LocalThemeTokens.current
+    val globalBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.CHALLENGE_TOWER)
+    val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        Modifier.fillMaxSize().blur(globalBackdrop.blurDp.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    val veilAlpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        (globalBackdrop.dimAlpha + (globalBackdrop.blurDp / 20f) * 0.14f).coerceIn(0.20f, 0.98f)
+    } else {
+        globalBackdrop.dimAlpha
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(tokens.background)
             .testTag("challenge_tower_screen")
     ) {
         AsyncImage(
@@ -139,18 +157,42 @@ fun ChallengeTowerScreen(
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = bgModifier
         )
+        val veilBrush = when (globalBackdrop.gradientStyle) {
+            BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+                0.0f to tokens.background.copy(alpha = (veilAlpha * 0.76f).coerceIn(0.15f, 0.98f)),
+                0.32f to tokens.background.copy(alpha = veilAlpha.coerceIn(0.20f, 0.98f)),
+                1.0f to tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.30f, 0.99f))
+            )
+            BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.18f else 0.15f),
+                    tokens.background.copy(alpha = veilAlpha),
+                    tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.35f, 0.99f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(1400f, 1200f)
+            )
+            BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (veilAlpha * 0.84f).coerceIn(0.20f, 0.98f)),
+                    tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.45f, 0.99f))
+                ),
+                radius = 1100f
+            )
+            BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+                listOf(
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f)),
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.62f),
-                        0.32f to ObsidianVoid.copy(alpha = 0.78f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.94f)
-                    )
-                )
+                .background(veilBrush)
         )
         Column(
             modifier = Modifier
@@ -173,19 +215,19 @@ fun ChallengeTowerScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.common_back_cd),
-                        tint = AetherCyan
+                        tint = tokens.accentPrimary
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "CHALLENGE TOWER",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = tokens.textPrimary
                     )
                     Text(
                         text = "20 floors • ${selectedFighter.name}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -221,7 +263,7 @@ fun ChallengeTowerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                        .background(tokens.elevated, RoundedCornerShape(3.dp))
                 ) {
                     Box(
                         modifier = Modifier
@@ -237,7 +279,7 @@ fun ChallengeTowerScreen(
                     Text(
                         text = "★ Clear  •  ★★ 45% / 4-Hit  •  ★★★ 65% / 5-Hit",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        color = tokens.textSecondary.copy(alpha = 0.72f)
                     )
                     Text(
                         text = if (speedrunSummary.timedFloorsCount > 0) {
@@ -246,7 +288,7 @@ fun ChallengeTowerScreen(
                             "${towerStars.count { it.value > 0 }}/${floors.size} CLEARED"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
             }
@@ -262,9 +304,9 @@ fun ChallengeTowerScreen(
                 FighterCatalog.fighters.forEach { f ->
                     val active = f.id == selectedFighter.id
                     Surface(
-                        color = if (active) f.accentColor.copy(alpha = 0.18f) else ObsidianSurface,
-                        border = BorderStroke(if (active) 1.dp else 0.5.dp, if (active) f.accentColor.copy(alpha = 0.85f) else ObsidianOutline.copy(alpha = 0.45f)),
-                        shape = RoundedCornerShape(8.dp),
+                        color = if (active) f.accentColor.copy(alpha = 0.18f) else tokens.surface,
+                        border = BorderStroke(if (active) 1.dp else 0.5.dp, if (active) f.accentColor.copy(alpha = 0.85f) else tokens.outline.copy(alpha = 0.55f)),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                             .testTag("tower_fighter_${f.id}")
@@ -279,12 +321,12 @@ fun ChallengeTowerScreen(
                                 fighter = f,
                                 customPortraits = customPortraits,
                                 size = 26.dp,
-                                borderColor = if (active) f.accentColor else ObsidianOutline
+                                borderColor = if (active) f.accentColor else tokens.outline
                             )
                             Text(
                                 text = f.name.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                color = if (active) f.accentColor else TextSecondary,
+                                color = if (active) f.accentColor else tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -324,8 +366,8 @@ fun ChallengeTowerScreen(
                         else -> AetherCyan
                     }
                     Surface(
-                        color = if (selectedTier) tierColor.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.72f),
-                        border = BorderStroke(0.5.dp, if (selectedTier) tierColor.copy(alpha = 0.80f) else ObsidianOutline.copy(alpha = 0.45f)),
+                        color = if (selectedTier) tierColor.copy(alpha = 0.18f) else tokens.elevated.copy(alpha = 0.82f),
+                        border = BorderStroke(0.5.dp, if (selectedTier) tierColor.copy(alpha = 0.80f) else tokens.outline.copy(alpha = 0.55f)),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -336,7 +378,7 @@ fun ChallengeTowerScreen(
                             Text(
                                 text = tier.label,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selectedTier) tierColor else TextSecondary,
+                                color = if (selectedTier) tierColor else tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -385,7 +427,7 @@ fun ChallengeTowerScreen(
                             Text(
                                 text = "${bFloor.title} vs ${bOpp.name} • ${bFloor.difficulty.label.uppercase()}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -472,6 +514,7 @@ private fun TowerFloorCard(
     customPortraits: Map<String, Bitmap>,
     onFight: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     val opponent = remember(spec.opponentId) { FighterCatalog.byId(spec.opponentId) }
     val stage = remember(spec.stageId) { StageCatalog.byId(spec.stageId) }
     val accent = when {
@@ -479,12 +522,12 @@ private fun TowerFloorCard(
         spec.floor >= 16 -> CrimsonStrike
         spec.floor >= 11 -> VioletPlasma
         spec.floor == 10 -> CrimsonStrike
-        unlocked -> AetherCyan
-        else -> ObsidianOutline
+        unlocked -> tokens.accentPrimary
+        else -> tokens.outline
     }
 
     Surface(
-        color = if (unlocked) ObsidianSurface.copy(alpha = 0.86f) else ObsidianVoid.copy(alpha = 0.68f),
+        color = if (unlocked) tokens.surface.copy(alpha = 0.90f) else tokens.background.copy(alpha = 0.76f),
         border = BorderStroke(0.5.dp, accent.copy(alpha = if (unlocked) 0.56f else 0.30f)),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
@@ -512,7 +555,7 @@ private fun TowerFloorCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Black
                         ),
-                        color = if (unlocked) accent else TextMuted
+                        color = if (unlocked) accent else tokens.textSecondary.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -521,7 +564,7 @@ private fun TowerFloorCard(
                 fighter = opponent,
                 customPortraits = customPortraits,
                 size = 44.dp,
-                borderColor = if (unlocked) opponent.accentColor else ObsidianOutline
+                borderColor = if (unlocked) opponent.accentColor else tokens.outline
             )
 
             Column(
@@ -535,7 +578,7 @@ private fun TowerFloorCard(
                     Text(
                         text = spec.title.uppercase(),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (unlocked) TextPrimary else TextMuted,
+                        color = if (unlocked) tokens.textPrimary else tokens.textSecondary.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -546,7 +589,7 @@ private fun TowerFloorCard(
                             Icon(
                                 imageVector = if (s <= stars) Icons.Filled.Star else Icons.Outlined.StarOutline,
                                 contentDescription = if (s <= stars) "Star earned" else "Star unearned",
-                                tint = if (s <= stars) SolarGold else TextMuted.copy(alpha = 0.5f),
+                                tint = if (s <= stars) SolarGold else tokens.textSecondary.copy(alpha = 0.36f),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -555,7 +598,7 @@ private fun TowerFloorCard(
                 Text(
                     text = "${opponent.name} • ${stage.name} • ${spec.difficulty.label.uppercase()} • FT${spec.roundsToWin}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (unlocked) TextSecondary else TextMuted,
+                    color = if (unlocked) tokens.textSecondary else tokens.textSecondary.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

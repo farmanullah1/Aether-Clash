@@ -59,6 +59,7 @@ import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
@@ -76,6 +77,7 @@ fun CustomizeProfileTab(
     onApplyLoadoutPreset: (com.example.model.FighterLoadoutPreset) -> Unit = {},
     onDeleteLoadoutPreset: (String) -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
     var draftName by remember(customization.playerCallsign) { mutableStateOf(customization.playerCallsign) }
     val hasError = draftName.contains('@') || draftName.trim().isEmpty() || draftName.trim().length > 24
 
@@ -137,7 +139,7 @@ fun CustomizeProfileTab(
             Text(
                 text = "Enforce Mastery Unlock Locks",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = tokens.textSecondary
             )
             androidx.compose.material3.Switch(
                 checked = enforceMasteryLocks,
@@ -192,10 +194,10 @@ fun CustomizeProfileTab(
                         .size(56.dp)
                         .testTag("customize_badge_${badge.name.lowercase()}"),
                     shape = MaterialTheme.shapes.small,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else ObsidianElevated,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else tokens.elevated,
                     border = BorderStroke(
                         if (selected) 1.5.dp else 1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline
+                        if (selected) MaterialTheme.colorScheme.primary else tokens.outline
                     )
                 ) {
                     Column(
@@ -208,8 +210,8 @@ fun CustomizeProfileTab(
                             contentDescription = badge.displayLabel,
                             tint = when {
                                 selected -> MaterialTheme.colorScheme.primary
-                                blocked -> TextSecondary.copy(alpha = 0.4f)
-                                else -> TextSecondary
+                                blocked -> tokens.textSecondary.copy(alpha = 0.4f)
+                                else -> tokens.textSecondary
                             },
                             modifier = Modifier.size(20.dp)
                         )
@@ -217,7 +219,7 @@ fun CustomizeProfileTab(
                             Text(
                                 text = if (unlocked) "★" else "LV$reqLv",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (unlocked) MaterialTheme.colorScheme.primary else TextSecondary
+                                color = if (unlocked) MaterialTheme.colorScheme.primary else tokens.textSecondary
                             )
                         }
                     }
@@ -275,7 +277,7 @@ fun CustomizeProfileTab(
                     onSaveLoadoutPreset(presetDraftName)
                     presetDraftName = ""
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = ObsidianVoid),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("customize_save_loadout_button")
@@ -287,7 +289,7 @@ fun CustomizeProfileTab(
             Text(
                 text = "Save your current skin, VFX hue, and AI rival style for one-tap switching.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 modifier = Modifier.testTag("customize_loadouts_empty_hint")
             )
         } else {
@@ -334,6 +336,7 @@ fun CustomizeAudioTab(
     onPreviewSfx: () -> Unit,
     onPreviewVoice: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space16)) {
         SectionHeader(stringResource(R.string.customize_section_music))
         FlowRow(
@@ -383,7 +386,7 @@ fun CustomizeAudioTab(
             Text(
                 text = String.format(Locale.US, stringResource(R.string.customize_pitch_label), customization.announcerPitch),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary
+                color = tokens.textPrimary
             )
             Slider(
                 value = customization.announcerPitch,
@@ -395,7 +398,7 @@ fun CustomizeAudioTab(
             Text(
                 text = String.format(Locale.US, stringResource(R.string.customize_speed_label), customization.announcerSpeed),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary
+                color = tokens.textPrimary
             )
             Slider(
                 value = customization.announcerSpeed,
@@ -408,7 +411,7 @@ fun CustomizeAudioTab(
                 onClick = onPreviewVoice,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = ObsidianVoid
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -428,11 +431,12 @@ fun CustomizeRulesTab(
     customization: PlayerCustomization,
     onUpdate: ((PlayerCustomization) -> PlayerCustomization) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     val rules = customization.matchRuleset
     Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space16)) {
         SectionHeader(stringResource(R.string.customize_section_rules))
 
-        Text(stringResource(R.string.customize_rules_rounds), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Text(stringResource(R.string.customize_rules_rounds), style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
             listOf(1, 2, 3).forEach { r ->
                 OptionPillChip(
@@ -444,7 +448,7 @@ fun CustomizeRulesTab(
             }
         }
 
-        Text(stringResource(R.string.customize_rules_timer), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Text(stringResource(R.string.customize_rules_timer), style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
             listOf(60 to "60S", 99 to "99S", 0 to stringResource(R.string.customize_rules_timer_inf)).forEach { (sec, label) ->
                 OptionPillChip(
@@ -456,7 +460,7 @@ fun CustomizeRulesTab(
             }
         }
 
-        Text(stringResource(R.string.customize_rules_meter), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Text(stringResource(R.string.customize_rules_meter), style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
             listOf(0f, 50f, 100f).forEach { meter ->
                 OptionPillChip(
@@ -468,7 +472,7 @@ fun CustomizeRulesTab(
             }
         }
 
-        Text(stringResource(R.string.customize_rules_damage), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Text(stringResource(R.string.customize_rules_damage), style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
             listOf(0.75f to "75%", 1.0f to "100%", 1.5f to "150%").forEach { (scale, label) ->
                 OptionPillChip(
@@ -524,23 +528,24 @@ internal fun OptionPillChip(
     tag: String,
     onClick: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
         onClick = onClick,
         modifier = Modifier
             .heightIn(min = 48.dp)
             .testTag(tag),
         shape = MaterialTheme.shapes.small,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else ObsidianElevated,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else tokens.elevated,
         border = BorderStroke(
             if (selected) 1.5.dp else 1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline
+            if (selected) MaterialTheme.colorScheme.primary else tokens.outline
         )
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) TextPrimary else TextSecondary,
+            color = if (selected) tokens.textPrimary else tokens.textSecondary,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         )
     }

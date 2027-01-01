@@ -86,14 +86,8 @@ import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.CrimsonText
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.CloudSyncUiState
 import com.example.viewmodel.CloudSyncViewModel
 import com.example.viewmodel.LeaderboardUiState
@@ -134,30 +128,17 @@ fun CloudHubScreen(
     val cloudBannerRes = remember { BundledArtCatalog.cloudNexusBannerRes() }
     val previewPainter = if (LocalInspectionMode.current) painterResource(id = cloudBannerRes) else null
 
+    val tokens = LocalThemeTokens.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(tokens.background)
             .testTag("cloud_hub_screen")
     ) {
-        AsyncImage(
-            model = cloudBannerRes,
-            contentDescription = "Cloud nexus sanctuary atmosphere",
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
-                        0.32f to ObsidianVoid.copy(alpha = 0.85f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
-                    )
-                )
+        com.example.ui.components.CustomizableBackdropLayer(
+            screenId = com.example.model.BackdropScreenId.CLOUD_HUB,
+            imageRes = cloudBannerRes,
+            contentDescription = "Cloud nexus sanctuary atmosphere"
         )
         Column(
             modifier = Modifier
@@ -178,24 +159,24 @@ fun CloudHubScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.common_back_cd),
-                        tint = AetherCyan
+                        tint = tokens.accentPrimary
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.cloud_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = tokens.textPrimary
                     )
                     Text(
                         text = stringResource(R.string.cloud_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                 }
                 Surface(
-                    color = ObsidianElevated.copy(alpha = 0.72f),
-                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                    color = tokens.elevated.copy(alpha = 0.80f),
+                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.45f)),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -210,7 +191,7 @@ fun CloudHubScreen(
                         Text(
                             text = "CAREER →",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
-                            color = AetherCyan,
+                            color = tokens.accentPrimary,
                             maxLines = 1
                         )
                     }
@@ -314,9 +295,10 @@ private fun LocalSpeedrunSummaryCard(
     val speedrunSummary = remember(towerBestTimes) {
         com.example.model.computeTowerSpeedrunSummary(towerBestTimes)
     }
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianElevated,
-        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.34f)),
+        color = tokens.elevated,
+        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.34f)),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -336,7 +318,7 @@ private fun LocalSpeedrunSummaryCard(
                 Text(
                     text = "SPEEDRUN & DRILL PBs",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AetherCyan
+                    color = tokens.accentPrimary
                 )
                 val towerText = if (fastestTower != null) {
                     "Tower F${fastestTower.key}: ${com.example.model.TowerBestTimesCodec.formatSeconds(fastestTower.value)} (${towerBestTimes.size} floors)"
@@ -351,7 +333,14 @@ private fun LocalSpeedrunSummaryCard(
                 Text(
                     text = "$towerText • $drillText",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Tip: Share Ghost DNA & Matchup Codes from Career or Fighter Select to duel friends.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold.copy(alpha = 0.85f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -386,9 +375,10 @@ private fun SignedOutCloudPanel(
     drillBestStreaks: Map<com.example.model.TrainingDummyPreset, Int> = emptyMap(),
     onSignIn: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface,
-        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.40f)),
+        color = tokens.surface,
+        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.40f)),
         shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
@@ -417,7 +407,7 @@ private fun SignedOutCloudPanel(
             Text(
                 text = stringResource(R.string.cloud_signed_out_body),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = tokens.textSecondary
             )
             Text(
                 text = stringResource(
@@ -427,7 +417,7 @@ private fun SignedOutCloudPanel(
                     localSnapshot.dailyBestStreak
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = AetherCyan
+                color = tokens.accentPrimary
             )
             LocalSpeedrunSummaryCard(
                 towerBestTimes = towerBestTimes,
@@ -444,8 +434,8 @@ private fun SignedOutCloudPanel(
                 onClick = onSignIn,
                 enabled = !authLoading,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AetherCyan,
-                    contentColor = ObsidianVoid
+                    containerColor = tokens.accentPrimary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -454,7 +444,7 @@ private fun SignedOutCloudPanel(
                 if (authLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = ObsidianVoid,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
                 } else {
@@ -491,11 +481,12 @@ private fun SignedInCloudPanel(
     onRetryBoard: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val stacked = shouldStackPanes(maxWidth.value, breakpointDp = 720f)
         val profileCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
-                color = ObsidianSurface,
+                color = tokens.surface,
                 border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.42f)),
                 shape = MaterialTheme.shapes.large,
                 modifier = mod
@@ -512,7 +503,7 @@ private fun SignedInCloudPanel(
                         Text(
                             text = stringResource(R.string.cloud_signed_in_as, displayName),
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -525,7 +516,7 @@ private fun SignedInCloudPanel(
                             localSnapshot.dailyBestStreak
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                     Text(
                         text = "Mastery ${localSnapshot.totalMasteryXp} XP • Tower ${localSnapshot.totalTowerStars}★ • Crowns ${localSnapshot.tournamentCrowns} • ${localSnapshot.favoriteStageIds.size} Fav Arenas",
@@ -544,7 +535,7 @@ private fun SignedInCloudPanel(
                     val syncStatusColor = when (syncState) {
                         is CloudSyncUiState.Success -> EmeraldGuard
                         is CloudSyncUiState.Error -> CrimsonText
-                        else -> TextSecondary
+                        else -> tokens.textSecondary
                     }
                     Text(
                         text = syncStatusText,
@@ -555,7 +546,10 @@ private fun SignedInCloudPanel(
                         Button(
                             onClick = onSyncNow,
                             enabled = syncState !is CloudSyncUiState.Syncing,
-                            colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.accentPrimary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
                                 .testTag("cloud_sync_now_button")
@@ -590,8 +584,8 @@ private fun SignedInCloudPanel(
 
         val boardCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                color = tokens.surface,
+                border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.45f)),
                 shape = MaterialTheme.shapes.large,
                 modifier = mod
             ) {
@@ -618,8 +612,8 @@ private fun SignedInCloudPanel(
                                 LeaderboardBoardType.TOWER_STARS -> stringResource(R.string.cloud_board_tower)
                             }
                             Surface(
-                                color = if (active) SolarGold.copy(alpha = 0.18f) else ObsidianElevated,
-                                border = BorderStroke(0.5.dp, if (active) SolarGold.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.45f)),
+                                color = if (active) SolarGold.copy(alpha = 0.18f) else tokens.elevated,
+                                border = BorderStroke(0.5.dp, if (active) SolarGold.copy(alpha = 0.75f) else tokens.outline.copy(alpha = 0.45f)),
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 72.dp, minHeight = AetherDimens.MinTouchTarget)
@@ -632,7 +626,7 @@ private fun SignedInCloudPanel(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (active) SolarGold else TextSecondary,
+                                        color = if (active) SolarGold else tokens.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -646,12 +640,12 @@ private fun SignedInCloudPanel(
                             Text(
                                 text = stringResource(R.string.cloud_board_signed_out_hint),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                         LeaderboardUiState.Loading -> {
                             Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = AetherCyan)
+                                CircularProgressIndicator(color = tokens.accentPrimary)
                             }
                         }
                         is LeaderboardUiState.Error -> {
@@ -670,7 +664,7 @@ private fun SignedInCloudPanel(
                                     Icon(
                                         imageVector = Icons.Filled.Refresh,
                                         contentDescription = stringResource(R.string.common_retry),
-                                        tint = AetherCyan
+                                        tint = tokens.accentPrimary
                                     )
                                 }
                             }
@@ -680,7 +674,7 @@ private fun SignedInCloudPanel(
                                 Text(
                                     text = stringResource(R.string.cloud_board_empty),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = tokens.textSecondary,
                                     modifier = Modifier.padding(vertical = AetherDimens.Space16)
                                 )
                             } else {
@@ -709,10 +703,10 @@ private fun SignedInCloudPanel(
                                         "#1 Leader: $leaderScore • Sync to claim your rank"
                                     }
                                     Surface(
-                                        color = ObsidianElevated,
+                                        color = tokens.elevated,
                                         border = BorderStroke(
                                             0.5.dp,
-                                            if (myIdx == 0) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.36f)
+                                            if (myIdx == 0) SolarGold.copy(alpha = 0.72f) else tokens.accentPrimary.copy(alpha = 0.36f)
                                         ),
                                         shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
@@ -724,7 +718,7 @@ private fun SignedInCloudPanel(
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontFamily = JetBrainsMonoFontFamily
                                             ),
-                                            color = if (myIdx == 0) SolarGold else AetherCyan,
+                                            color = if (myIdx == 0) SolarGold else tokens.accentPrimary,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -772,12 +766,13 @@ private fun LeaderboardRow(
         LeaderboardBoardType.TOTAL_MASTERY_XP -> stringResource(R.string.cloud_score_mastery, entry.score.toInt())
         LeaderboardBoardType.TOWER_STARS -> stringResource(R.string.cloud_score_tower, entry.score.toInt())
     }
+    val tokens = LocalThemeTokens.current
     val borderAccent = Color(entry.borderColorId.colorHex)
     Surface(
-        color = if (isSelf) borderAccent.copy(alpha = 0.12f) else ObsidianElevated,
+        color = if (isSelf) borderAccent.copy(alpha = 0.12f) else tokens.elevated,
         border = BorderStroke(
             0.5.dp,
-            if (isSelf) borderAccent.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.42f)
+            if (isSelf) borderAccent.copy(alpha = 0.72f) else tokens.outline.copy(alpha = 0.42f)
         ),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()
@@ -797,7 +792,7 @@ private fun LeaderboardRow(
                 Text(
                     text = "#$rank",
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                    color = if (rank <= 3) SolarGold else TextSecondary
+                    color = if (rank <= 3) SolarGold else tokens.textSecondary
                 )
                 PlayerEmblemAvatar(
                     badge = entry.badgeId,
@@ -808,7 +803,7 @@ private fun LeaderboardRow(
                     Text(
                         text = entry.displayName,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isSelf) borderAccent else TextPrimary,
+                        color = if (isSelf) borderAccent else tokens.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -835,6 +830,7 @@ private fun MasteryMilestonesSection(
     milestones: List<MilestoneSpec>,
     tournamentCrowns: Int
 ) {
+    val tokens = LocalThemeTokens.current
     val unlockedCount = remember(milestones) { milestones.count { it.unlocked } }
     Column(
         modifier = Modifier
@@ -867,14 +863,14 @@ private fun MasteryMilestonesSection(
             Text(
                 text = "$unlockedCount/${milestones.size} • $tournamentCrowns CROWNS",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                color = AetherCyan
+                color = tokens.accentPrimary
             )
         }
         milestones.forEach { spec ->
-            val accent = if (spec.unlocked) EmeraldGuard else AetherCyan
+            val accent = if (spec.unlocked) EmeraldGuard else tokens.accentPrimary
             Surface(
-                color = ObsidianElevated,
-                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.50f) else ObsidianOutline.copy(alpha = 0.42f)),
+                color = tokens.elevated,
+                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.50f) else tokens.outline.copy(alpha = 0.42f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -890,7 +886,7 @@ private fun MasteryMilestonesSection(
                         Text(
                             text = if (spec.unlocked) "✓ ${spec.title}" else spec.title,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (spec.unlocked) EmeraldGuard else TextPrimary,
+                            color = if (spec.unlocked) EmeraldGuard else tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -905,7 +901,7 @@ private fun MasteryMilestonesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
-                            .background(ObsidianVoid, MaterialTheme.shapes.extraSmall)
+                            .background(tokens.background, MaterialTheme.shapes.extraSmall)
                     ) {
                         Box(
                             modifier = Modifier

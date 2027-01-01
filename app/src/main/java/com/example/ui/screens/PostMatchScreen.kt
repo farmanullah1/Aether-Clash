@@ -102,6 +102,8 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.accentColor
 
 @Composable
@@ -171,11 +173,36 @@ fun PostMatchScreen(
         else -> CrimsonStrike
     }
     var followUpText by remember { mutableStateOf("") }
+    val tokens = LocalThemeTokens.current
+    val pmBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.POST_MATCH)
+    val pmVeilAlpha = pmBackdrop.dimAlpha.coerceIn(0.60f, 0.96f)
+    val pmBrush = when (pmBackdrop.gradientStyle) {
+        com.example.model.BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+            listOf(tokens.background.copy(alpha = (pmVeilAlpha * 0.92f).coerceIn(0.55f, 0.96f)), tokens.background.copy(alpha = pmVeilAlpha))
+        )
+        com.example.model.BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+            listOf(
+                tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.14f else 0.16f),
+                tokens.background.copy(alpha = pmVeilAlpha),
+                tokens.background.copy(alpha = (pmVeilAlpha + 0.06f).coerceIn(0.62f, 0.98f))
+            )
+        )
+        com.example.model.BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+            listOf(
+                tokens.accentPrimary.copy(alpha = 0.08f),
+                tokens.background.copy(alpha = pmVeilAlpha)
+            ),
+            radius = 1200f
+        )
+        com.example.model.BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+            listOf(tokens.background.copy(alpha = pmVeilAlpha), tokens.background.copy(alpha = pmVeilAlpha))
+        )
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.90f))
+            .background(pmBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
@@ -183,7 +210,7 @@ fun PostMatchScreen(
 
         val summaryCard: @Composable (Modifier, Boolean) -> Unit = { cardModifier, isStacked ->
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.92f),
+                color = tokens.surface.copy(alpha = 0.94f),
                 border = BorderStroke(
                     0.75.dp,
                     when {
@@ -192,7 +219,7 @@ fun PostMatchScreen(
                         else -> CrimsonStrike.copy(alpha = 0.58f)
                     }
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = cardModifier
             ) {
                 Column(
@@ -253,7 +280,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = "EXHIBITION • CPU VS CPU • STATS UNCHANGED",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
+                                    color = tokens.textPrimary
                                 )
                             }
                         }
@@ -293,7 +320,7 @@ fun PostMatchScreen(
                                             "Adjust your strategy and retry Floor $activeTowerFloorNumber"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
+                                        color = tokens.textPrimary
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -301,7 +328,7 @@ fun PostMatchScreen(
                                         Text(
                                             text = if (s <= starsEarned) "★" else "☆",
                                             style = MaterialTheme.typography.titleLarge,
-                                            color = if (s <= starsEarned) SolarGold else TextSecondary
+                                            color = if (s <= starsEarned) SolarGold else tokens.textSecondary
                                         )
                                     }
                                 }
@@ -346,7 +373,7 @@ fun PostMatchScreen(
                                     Text(
                                         text = "Score: $displayScore • Best: $displayBest • Streak: $displayStreak • Time +${telemetry.timeBonus}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
+                                        color = tokens.textPrimary
                                     )
                                     val endingText = remember(p1.id) {
                                         com.example.model.FighterDialogueCatalog.forFighter(p1.id).arcadeEnding
@@ -362,7 +389,7 @@ fun PostMatchScreen(
                         }
                     } else if (telemetry.gameMode == GameMode.ARCADE && telemetry.p1Won) {
                         Surface(
-                            color = ObsidianElevated.copy(alpha = 0.85f),
+                            color = tokens.elevated.copy(alpha = 0.88f),
                             border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.48f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
@@ -412,7 +439,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = detailText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
+                                    color = tokens.textPrimary
                                 )
                             }
                         }
@@ -473,14 +500,14 @@ fun PostMatchScreen(
                         }
                         if (p1Record != null && !telemetry.isP2Human) {
                             Surface(
-                                color = ObsidianElevated.copy(alpha = 0.80f),
-                                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                                color = tokens.elevated.copy(alpha = 0.84f),
+                                border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.50f)),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
                                     text = "${p1.name}: ${p1Record.wins}W-${p1Record.losses}L • ${p1Record.highestCombo}x",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AetherCyan,
+                                    color = tokens.accentPrimary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -489,8 +516,8 @@ fun PostMatchScreen(
 
                     val stageSpec = remember(telemetry.stageId) { StageCatalog.byId(telemetry.stageId) }
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.68f),
-                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                        color = tokens.elevated.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.50f)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -507,7 +534,7 @@ fun PostMatchScreen(
                                 fighter = p1,
                                 customPortraits = customPortraits,
                                 size = 40.dp,
-                                borderColor = if (telemetry.p1Won) SolarGold else AetherCyan,
+                                borderColor = if (telemetry.p1Won) SolarGold else tokens.accentPrimary,
                                 borderWidth = 1.5.dp,
                                 modifier = Modifier.testTag("post_match_p1_portrait")
                             )
@@ -518,7 +545,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = "${p1.name} (${telemetry.p1RoundsWon}) vs ${p2.name} (${telemetry.p2RoundsWon})",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -529,7 +556,7 @@ fun PostMatchScreen(
                                         "${stageSpec.name} • ${telemetry.totalMatchSeconds}s"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
+                                    color = tokens.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -556,7 +583,7 @@ fun PostMatchScreen(
                     }
                     val rankColor = Color(masteryInfo.rank.colorHex)
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.75f),
+                        color = tokens.elevated.copy(alpha = 0.80f),
                         border = BorderStroke(0.5.dp, rankColor.copy(alpha = 0.48f)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().testTag("post_match_mastery_card")
@@ -568,7 +595,7 @@ fun PostMatchScreen(
                             Text(
                                 text = "${winner.name.uppercase()}: \"$victoryQuote\"",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White,
+                                color = tokens.textPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -594,7 +621,7 @@ fun PostMatchScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
-                                    .background(ObsidianVoid, RoundedCornerShape(3.dp))
+                                    .background(tokens.background, RoundedCornerShape(3.dp))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -628,15 +655,15 @@ fun PostMatchScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.65f),
-                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
+                        color = tokens.elevated.copy(alpha = 0.72f),
+                        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.48f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "GRABS ${telemetry.p1GrabsLanded} • EX ${telemetry.p1ExSpecialsUsed} • BLOCKS ${telemetry.p1BlocksSucceeded} • WHIFFS ${telemetry.p1WhiffedAttacks}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = tokens.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -655,8 +682,8 @@ fun PostMatchScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Surface(
-                            color = AetherCyan.copy(alpha = 0.08f),
-                            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                            color = tokens.accentPrimary.copy(alpha = 0.08f),
+                            border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.42f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -670,13 +697,13 @@ fun PostMatchScreen(
                                 Icon(
                                     imageVector = Icons.Filled.AutoAwesome,
                                     contentDescription = "Instant coaching tip",
-                                    tint = AetherCyan,
+                                    tint = tokens.accentPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = instantTip,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.92f),
+                                    color = tokens.textPrimary.copy(alpha = 0.92f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -688,8 +715,8 @@ fun PostMatchScreen(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Surface(
-                                color = if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.10f) else ObsidianElevated.copy(alpha = 0.72f),
-                                border = BorderStroke(0.5.dp, if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.55f) else ObsidianOutline.copy(alpha = 0.45f)),
+                                color = if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.10f) else tokens.elevated.copy(alpha = 0.78f),
+                                border = BorderStroke(0.5.dp, if (delta.hasImprovement) EmeraldGuard.copy(alpha = 0.55f) else tokens.outline.copy(alpha = 0.50f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -703,7 +730,7 @@ fun PostMatchScreen(
                                     Text(
                                         text = "VS LAST",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = if (delta.hasImprovement) EmeraldGuard else TextSecondary
+                                        color = if (delta.hasImprovement) EmeraldGuard else tokens.textSecondary
                                     )
                                     val dmgStr = "${if (delta.damageDelta >= 0) "+" else ""}${delta.damageDelta} DMG"
                                     val cmbStr = "${if (delta.maxComboDelta >= 0) "+" else ""}${delta.maxComboDelta} CMB"
@@ -712,7 +739,7 @@ fun PostMatchScreen(
                                     Text(
                                         text = "$dmgStr • $cmbStr • $prryStr • $whfStr",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White.copy(alpha = 0.90f),
+                                        color = tokens.textPrimary.copy(alpha = 0.90f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -759,7 +786,7 @@ fun PostMatchScreen(
                                         Text(
                                             text = prescribedDrill.reason,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary,
+                                            color = tokens.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -768,7 +795,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = "TRAIN →",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
@@ -881,22 +908,22 @@ fun PostMatchScreen(
                         }
                         OutlinedButton(
                             onClick = onCharacterSelect,
-                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
+                            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .menuFocusableCard(accent = AetherCyan, shape = RoundedCornerShape(10.dp))
+                                .menuFocusableCard(accent = tokens.accentPrimary, shape = RoundedCornerShape(10.dp))
                                 .testTag("post_match_roster_button")
                         ) {
-                            Icon(Icons.Filled.People, contentDescription = "Select fighters", modifier = Modifier.size(15.dp), tint = Color.White)
+                            Icon(Icons.Filled.People, contentDescription = "Select fighters", modifier = Modifier.size(15.dp), tint = tokens.textPrimary)
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("FIGHTERS", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("FIGHTERS", style = MaterialTheme.typography.labelSmall, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = onMainMenu,
-                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.50f)),
+                            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
@@ -905,9 +932,9 @@ fun PostMatchScreen(
                                 .menuFocusableCard(accent = SolarGold, shape = RoundedCornerShape(10.dp))
                                 .testTag("post_match_menu_button")
                         ) {
-                            Icon(Icons.Filled.Home, contentDescription = "Return to main menu", modifier = Modifier.size(15.dp), tint = Color.White)
+                            Icon(Icons.Filled.Home, contentDescription = "Return to main menu", modifier = Modifier.size(15.dp), tint = tokens.textPrimary)
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("MENU", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("MENU", style = MaterialTheme.typography.labelSmall, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -917,9 +944,9 @@ fun PostMatchScreen(
 
         val coachCard: @Composable (Modifier) -> Unit = { cardModifier ->
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.90f),
-                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
-                shape = RoundedCornerShape(14.dp),
+                color = tokens.surface.copy(alpha = 0.92f),
+                border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.42f)),
+                shape = MaterialTheme.shapes.medium,
                 modifier = cardModifier
             ) {
             Column(
@@ -939,7 +966,7 @@ fun PostMatchScreen(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = "AI Coach",
-                            tint = AetherCyan,
+                            tint = tokens.accentPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -947,14 +974,14 @@ fun PostMatchScreen(
                             Text(
                                 text = "AI FIGHT COACH",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Deep Matchup & Telemetry Strategy",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AetherCyan,
+                                color = tokens.accentPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1090,7 +1117,7 @@ fun PostMatchScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(ObsidianElevated.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .background(tokens.elevated.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
                     Column(
@@ -1108,10 +1135,10 @@ fun PostMatchScreen(
 
                         existingMessages.forEach { msg ->
                             Surface(
-                                color = if (msg.isUser) AetherCyan.copy(alpha = 0.14f) else ObsidianSurface.copy(alpha = 0.86f),
+                                color = if (msg.isUser) tokens.accentPrimary.copy(alpha = 0.14f) else tokens.surface.copy(alpha = 0.90f),
                                 border = BorderStroke(
                                     0.5.dp,
-                                    if (msg.isUser) AetherCyan.copy(alpha = 0.42f) else ObsidianOutline.copy(alpha = 0.40f)
+                                    if (msg.isUser) tokens.accentPrimary.copy(alpha = 0.42f) else tokens.outline.copy(alpha = 0.48f)
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -1119,7 +1146,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = if (msg.isUser) "You: ${msg.text}" else msg.text,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -1133,28 +1160,28 @@ fun PostMatchScreen(
                                     modifier = Modifier.padding(8.dp)
                                 ) {
                                     CircularProgressIndicator(
-                                        color = AetherCyan,
+                                        color = tokens.accentPrimary,
                                         modifier = Modifier.size(20.dp),
                                         strokeWidth = 2.dp
                                     )
                                     Text(
                                         text = "Analyzing matchup frame habits & telemetry...",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary
+                                        color = tokens.textSecondary
                                     )
                                 }
                             }
                             is CoachUiState.Streaming -> {
                                 Surface(
-                                    color = ObsidianSurface.copy(alpha = 0.86f),
-                                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.35f)),
+                                    color = tokens.surface.copy(alpha = 0.90f),
+                                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.35f)),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = coachState.text,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
+                                        color = tokens.textPrimary,
                                         modifier = Modifier.padding(10.dp)
                                     )
                                 }
@@ -1200,8 +1227,8 @@ fun PostMatchScreen(
                 ) {
                     quickPrompts.forEachIndexed { idx, (pillLabel, fullPrompt) ->
                         Surface(
-                            color = ObsidianElevated.copy(alpha = 0.80f),
-                            border = BorderStroke(0.5.dp, if (coachBusy) ObsidianOutline.copy(alpha = 0.40f) else AetherCyan.copy(alpha = 0.45f)),
+                            color = tokens.elevated.copy(alpha = 0.86f),
+                            border = BorderStroke(0.5.dp, if (coachBusy) tokens.outline.copy(alpha = 0.40f) else tokens.accentPrimary.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1216,7 +1243,7 @@ fun PostMatchScreen(
                                 Text(
                                     text = pillLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (coachBusy) TextSecondary else AetherCyan
+                                    color = if (coachBusy) tokens.textSecondary else tokens.accentPrimary
                                 )
                             }
                         }
@@ -1244,17 +1271,17 @@ fun PostMatchScreen(
                             Text(
                                 text = "Ask Coach how to counter ${p2.signatureSpecialName}...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submitFollowUp() }),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AetherCyan,
-                            unfocusedBorderColor = ObsidianOutline,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = tokens.accentPrimary,
+                            unfocusedBorderColor = tokens.outline,
+                            focusedTextColor = tokens.textPrimary,
+                            unfocusedTextColor = tokens.textPrimary
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -1265,7 +1292,7 @@ fun PostMatchScreen(
                         enabled = !coachBusy,
                         modifier = Modifier
                             .size(48.dp)
-                            .background(AetherCyan, RoundedCornerShape(10.dp))
+                            .background(tokens.accentPrimary, RoundedCornerShape(10.dp))
                             .testTag("coach_followup_send_button")
                     ) {
                         Icon(
@@ -1321,14 +1348,15 @@ private fun TelemetryChip(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianElevated.copy(alpha = 0.78f),
-        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(8.dp),
+        color = tokens.elevated.copy(alpha = 0.84f),
+        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.50f)),
+        shape = MaterialTheme.shapes.small,
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = accent, maxLines = 1)
         }
     }

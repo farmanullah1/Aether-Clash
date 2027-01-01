@@ -78,6 +78,10 @@ class ArenaRenderer3D(
     private var crCursor = 0
 
     // Reusable per-frame scratch buffers to avoid GC allocations during combat
+    private val windScratch = FloatArray(3)
+    private val rotScratch16 = FloatArray(16)
+    private val bannerLeft = VerletClothBanner(anchorX = -6.4f, anchorY = 3.25f, anchorZ = -3.85f, nodeCount = 6, segmentLength = 0.28f, phaseOffset = 0.0f)
+    private val bannerRight = VerletClothBanner(anchorX = 6.4f, anchorY = 3.25f, anchorZ = -3.85f, nodeCount = 6, segmentLength = 0.28f, phaseOffset = 1.85f)
     private val scratchCrackBase = floatArrayOf(0.05f, 0.04f, 0.04f)
     private val scratchInnerCol = FloatArray(3)
     private val scratchSlate = floatArrayOf(0.14f, 0.16f, 0.24f)
@@ -298,7 +302,8 @@ class ArenaRenderer3D(
         stage: StageSpec,
         timeSec: Float,
         hdrEncodeScale: Float = 1f,
-        lightShaftStrength: Float = 1f
+        lightShaftStrength: Float = 1f,
+        weatherIntensity: Float = 0.25f
     ) {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         skyboxShader.use()
@@ -315,6 +320,7 @@ class ArenaRenderer3D(
         GLES30.glUniform1i(skyboxShader.uThemeModeLoc, mode)
         GLES30.glUniform1f(skyboxShader.uHdrEncodeScaleLoc, hdrEncodeScale)
         GLES30.glUniform1f(skyboxShader.uLightShaftStrengthLoc, lightShaftStrength)
+        GLES30.glUniform1f(skyboxShader.uWeatherIntensityLoc, weatherIntensity.coerceIn(0f, 1f))
         meshes.fullscreenQuad.draw()
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
@@ -334,7 +340,8 @@ class ArenaRenderer3D(
         hdrEncodeScale: Float = 1f,
         shadowFilterMode: Int = 1,
         groundAoStrength: Float = 0.85f,
-        rimBoostScale: Float = 1.0f
+        rimBoostScale: Float = 1.0f,
+        weatherIntensity: Float = 0.25f
     ) {
         pbrShader.use()
         GLES30.glUniform3f(pbrShader.uCameraPosLoc, camX, camY, camZ)
@@ -377,6 +384,7 @@ class ArenaRenderer3D(
         GLES30.glUniform1i(pbrShader.uShadowFilterModeLoc, shadowFilterMode)
         GLES30.glUniform1f(pbrShader.uGroundAoStrengthLoc, groundAoStrength)
         GLES30.glUniform1f(pbrShader.uRimBoostScaleLoc, rimBoostScale)
+        GLES30.glUniform1f(pbrShader.uWeatherIntensityLoc, weatherIntensity.coerceIn(0f, 1f))
 
         if (shadowMapTexId != 0) {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
@@ -525,6 +533,47 @@ class ArenaRenderer3D(
             StageThemeType.FINAL_THRONE -> drawFinalThrone(stage, vp, timeSec)
             StageThemeType.RUINED_SECTOR -> drawRuinedSector(stage, vp, timeSec)
         }
+        drawPerimeterSetDressing(stage, vp, timeSec)
+    }
+
+    private fun drawPerimeterSetDressing(stage: StageSpec, vp: FloatArray, timeSec: Float) {
+        val pulse = 0.78f + 0.22f * sin(timeSec * 3.1f)
+        // Beveled corner bollards & subtle stone rubble framing the duel zone without blocking fighters
+        for (side in pairEdgesWide) {
+            val s = if (side < 0f) -1f else 1f
+            drawMesh(
+                meshes.box, side * 1.04f, 0.16f, -3.15f,
+                0f, s * 14f, 0f, 0.72f, 0.32f, 0.42f, vp,
+                scratchStoneDark, stage.floorGridRgb, stage.rimLightRgb,
+                0.08f, 0.55f, 0.48f, 3, 1f
+            )
+            drawMesh(
+                meshes.sphere, side * 1.04f, 0.38f, -3.15f,
+                0f, 0f, 0f, 0.11f, 0.11f, 0.11f, vp,
+                stage.rimLightRgb, stage.floorGridRgb, stage.rimLightRgb,
+                1.25f * pulse, 0.2f, 0.2f, 4, 0.96f
+            )
+            // Scattered ground-level rubble/debris chips outside play lane
+            drawMesh(
+                meshes.box, side * 0.92f, 0.08f, -2.55f,
+                12f, s * 28f, -8f, 0.24f, 0.16f, 0.22f, vp,
+                stage.floorColorRgb, scratchStoneDark, stage.rimLightRgb,
+                0.02f, 0.18f, 0.84f, 3, 1f
+            )
+            drawMesh(
+                meshes.box, side * 1.12f, 0.06f, -2.15f,
+                -10f, s * 42f, 14f, 0.18f, 0.12f, 0.19f, vp,
+                scratchStoneDark, stage.floorGridRgb, stage.rimLightRgb,
+                0.0f, 0.22f, 0.88f, 0, 1f
+            )
+        }
+        // Subtle recessed stage edge lighting bar behind combat depth plane
+        drawMesh(
+            meshes.box, 0f, 0.02f, -3.35f,
+            0f, 0f, 0f, 12.8f, 0.03f, 0.08f, vp,
+            stage.floorGridRgb, stage.rimLightRgb, stage.floorGridRgb,
+            0.48f * pulse, 0.4f, 0.26f, 4, 0.85f
+        )
     }
 
     fun drawBreakablePillarsAndDebris(
@@ -564,10 +613,12 @@ class ArenaRenderer3D(
 
         for (d in debris) {
             val fade = (d.framesLeft / 24f).coerceIn(0f, 1f)
-            drawMesh(
+            val spinRad = d.spin * 0.01745329f
+            val q = Quaternion.fromAxisAngle(0.58f, 0.72f, 0.38f, spinRad)
+            drawMeshQuaternion(
                 mesh = meshes.box,
                 tx = d.x, ty = d.y, tz = d.z,
-                rx = d.spin * 0.01745f, ry = d.spin * 0.013f, rz = d.spin * 0.011f,
+                rotation = q,
                 sx = d.scale, sy = d.scale * 0.78f, sz = d.scale * 0.9f,
                 vp = vp,
                 baseColor = baseRgb,
@@ -576,10 +627,149 @@ class ArenaRenderer3D(
                 emissiveStrength = 0.45f * fade,
                 metalness = 0.25f,
                 roughness = 0.75f,
-                patternType = 0,
+                patternType = 3,
                 alpha = fade
             )
         }
+    }
+
+    /**
+     * Renders unified wind-driven cloth banners flanking the arena backdrop, escalating
+     * velocity-stretched rain streaks during storm weather, and swirling backlit petals/embers.
+     */
+    fun drawAtmosphericWeatherAndCloth(
+        stage: StageSpec,
+        vp: FloatArray,
+        dtSec: Float,
+        timeSec: Float,
+        weatherIntensity: Float,
+        updatePhysics: Boolean = true
+    ) {
+        val w = weatherIntensity.coerceIn(0f, 1f)
+        if (updatePhysics) {
+            bannerLeft.step(dtSec, timeSec, w)
+            bannerRight.step(dtSec, timeSec, w)
+        }
+        WindField.sampleInto(timeSec, w, 0f, windScratch)
+        val bannerTrim = stage.rimLightRgb
+        val bannerBase = stage.floorColorRgb
+
+        // Flanking hanging cloth banners with Verlet physics swaying in wind gusts
+        val banners = arrayOf(bannerLeft, bannerRight)
+        for (b in banners) {
+            // Mounting crossbar rod
+            drawMesh(
+                meshes.cylinder, b.anchorX, b.anchorY + 0.04f, b.anchorZ,
+                0f, 0f, 90f, 0.04f, 0.62f, 0.04f, vp,
+                scratchSteel, bannerTrim, bannerTrim, 0.10f, 0.85f, 0.28f, 3, 1f
+            )
+            for (i in 0 until b.nodeCount - 1) {
+                val mx = (b.x[i] + b.x[i + 1]) * 0.5f
+                val my = (b.y[i] + b.y[i + 1]) * 0.5f
+                val mz = (b.z[i] + b.z[i + 1]) * 0.5f
+                val taper = 1f - (i.toFloat() / b.nodeCount.toFloat()) * 0.28f
+                val rx = b.segmentTiltXDeg(i)
+                val rz = b.segmentTiltZDeg(i)
+                val isTrimSeg = i == b.nodeCount - 2
+                drawMesh(
+                    meshes.box, mx, my, mz,
+                    rx, 0f, rz,
+                    0.46f * taper, b.segmentLength * 1.12f, 0.025f, vp,
+                    if (isTrimSeg) bannerTrim else bannerBase,
+                    bannerTrim, bannerTrim,
+                    if (isTrimSeg) 0.42f else 0.08f,
+                    0.10f, 0.82f, 1, 0.94f
+                )
+            }
+        }
+
+        // Dynamic velocity-stretched rain streaks & swirling atmospheric debris scaled by weatherIntensity
+        val rainActive = w > 0.28f || stage.particleType == AmbientParticleType.RAIN
+        if (!rainActive) return
+        val streakCount = ((12 + (w * 32f)).toInt()).coerceIn(12, 44)
+        val slantDeg = (Math.toDegrees(kotlin.math.atan2(windScratch[0].toDouble(), 11.5)).toFloat()).coerceIn(-24f, 24f)
+        val streakAlpha = ((w - 0.15f) * 0.55f).coerceIn(0.14f, 0.46f)
+
+        GLES30.glDepthMask(false)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+        for (i in 0 until streakCount) {
+            val seed = i * 1.73205f
+            val fallSpeed = 9.5f + (i % 5) * 1.4f + w * 4.5f
+            val rawY = 7.2f - ((timeSec * fallSpeed + seed * 4.3f) % 8.0f)
+            val rx = (((i * 2.13f - 8.5f + windScratch[0] * (timeSec * 0.65f + (i % 3))) % 17.5f) + 17.5f) % 17.5f - 8.75f
+            val rz = -4.8f + (i % 7) * 1.1f
+            val len = 0.42f + (i % 3) * 0.14f + w * 0.25f
+            drawMesh(
+                meshes.box, rx, rawY, rz,
+                0f, 0f, slantDeg,
+                0.016f, len, 0.016f, vp,
+                stage.rimLightRgb, stage.skyTopRgb, stage.rimLightRgb,
+                0.65f, 0f, 0.15f, 4, streakAlpha
+            )
+        }
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glDepthMask(true)
+    }
+
+    private fun drawMeshQuaternion(
+        mesh: GpuMesh,
+        tx: Float, ty: Float, tz: Float,
+        rotation: Quaternion,
+        sx: Float, sy: Float, sz: Float,
+        vp: FloatArray,
+        baseColor: FloatArray,
+        secondaryColor: FloatArray,
+        emissiveColor: FloatArray,
+        emissiveStrength: Float,
+        metalness: Float,
+        roughness: Float,
+        patternType: Int,
+        alpha: Float
+    ) {
+        rotation.normalized().toRotationMatrix(rotScratch16)
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.translateM(modelMat, 0, tx, ty, tz)
+        Matrix.multiplyMM(mvpMat, 0, modelMat, 0, rotScratch16, 0)
+        System.arraycopy(mvpMat, 0, modelMat, 0, 16)
+        Matrix.scaleM(modelMat, 0, sx, sy, sz)
+        Matrix.multiplyMM(mvpMat, 0, vp, 0, modelMat, 0)
+
+        val a00 = modelMat[0]; val a01 = modelMat[1]; val a02 = modelMat[2]
+        val a10 = modelMat[4]; val a11 = modelMat[5]; val a12 = modelMat[6]
+        val a20 = modelMat[8]; val a21 = modelMat[9]; val a22 = modelMat[10]
+        val b01 = a22 * a11 - a12 * a21
+        val b11 = -a22 * a10 + a12 * a20
+        val b21 = a21 * a10 - a11 * a20
+        var det = a00 * b01 + a01 * b11 + a02 * b21
+        if (abs(det) < 1e-6f) {
+            normalMat[0] = 1f; normalMat[4] = 1f; normalMat[8] = 1f
+            normalMat[1] = 0f; normalMat[2] = 0f; normalMat[3] = 0f
+            normalMat[5] = 0f; normalMat[6] = 0f; normalMat[7] = 0f
+        } else {
+            det = 1f / det
+            normalMat[0] = b01 * det; normalMat[1] = b11 * det; normalMat[2] = b21 * det
+            normalMat[3] = (-a22 * a01 + a02 * a21) * det
+            normalMat[4] = (a22 * a00 - a02 * a20) * det
+            normalMat[5] = (-a21 * a00 + a01 * a20) * det
+            normalMat[6] = (a12 * a01 - a02 * a11) * det
+            normalMat[7] = (-a12 * a00 + a02 * a10) * det
+            normalMat[8] = (a11 * a00 - a01 * a10) * det
+        }
+
+        GLES30.glUniformMatrix4fv(pbrShader.uMvpLoc, 1, false, mvpMat, 0)
+        GLES30.glUniformMatrix4fv(pbrShader.uModelLoc, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix3fv(pbrShader.uNormalMatLoc, 1, false, normalMat, 0)
+        GLES30.glUniform3f(pbrShader.uBaseColorLoc, baseColor[0], baseColor[1], baseColor[2])
+        GLES30.glUniform3f(pbrShader.uSecondaryColorLoc, secondaryColor[0], secondaryColor[1], secondaryColor[2])
+        GLES30.glUniform3f(pbrShader.uEmissiveColorLoc, emissiveColor[0], emissiveColor[1], emissiveColor[2])
+        GLES30.glUniform1f(pbrShader.uEmissiveStrengthLoc, emissiveStrength)
+        GLES30.glUniform1f(pbrShader.uMetalnessLoc, metalness)
+        GLES30.glUniform1f(pbrShader.uRoughnessLoc, roughness)
+        GLES30.glUniform1f(pbrShader.uSubsurfaceLoc, 0f)
+        GLES30.glUniform1i(pbrShader.uPatternTypeLoc, patternType)
+        GLES30.glUniform1f(pbrShader.uAlphaLoc, alpha)
+        mesh.draw()
     }
 
     fun drawTransientVfx(vp: FloatArray, updatePhysics: Boolean, isBloomPass: Boolean) {
@@ -703,7 +893,7 @@ class ArenaRenderer3D(
             val h = 4.5f + (i % 3) * 2.4f
             drawMesh(meshes.box, tx, h * 0.5f - 1.5f, tz, 0f, 0f, 0f,
                 1.9f, h, 1.8f, vp, scratchDarkTower, stage.floorGridRgb,
-                stage.floorGridRgb, 0.18f, 0.7f, 0.3f, 3, 1f)
+                stage.floorGridRgb, 0.28f, 0.78f, 0.20f, 8, 1f)
             // Rooftop spire + blinking aviation warning light
             if (i % 2 == 1) {
                 drawMesh(meshes.cylinder, tx, h - 0.5f, tz, 0f, 0f, 0f, 0.06f, 2.2f, 0.06f, vp,
@@ -802,7 +992,7 @@ class ArenaRenderer3D(
             val bx = i * 2.8f
             val signColor = if (i % 2 == 0) stage.floorGridRgb else stage.rimLightRgb
             drawMesh(meshes.box, bx, 2.6f, -6.5f, 0f, 0f, 0f, 2.2f, 5.4f, 1.8f, vp,
-                scratchCyberWall, stage.floorGridRgb, stage.rimLightRgb, 0.15f, 0.6f, 0.3f, 3, 1f)
+                scratchCyberWall, stage.floorGridRgb, stage.rimLightRgb, 0.32f, 0.74f, 0.22f, 8, 1f)
             drawMesh(meshes.box, bx, 2.1f + abs(i % 2) * 0.8f, -5.5f, 0f, 0f, 0f, 1.4f, 0.45f, 0.12f, vp,
                 stage.rimLightRgb, stage.floorGridRgb, signColor, 1.5f, 0.3f, 0.2f, 4, 1f)
             // Vertical neon accent banner on alternating buildings
@@ -1088,7 +1278,7 @@ class ArenaRenderer3D(
             drawMesh(
                 meshes.box, tx, th * 0.5f - 0.7f, z,
                 0f, (i - 4) * 3.5f, tilt, 2.15f, th, 1.95f, vp,
-                scratchRuinedTower, sideColor, sideColor, 0.14f, 0.72f, 0.24f, 3, 1f
+                scratchRuinedTower, sideColor, sideColor, 0.24f, 0.78f, 0.20f, 8, 1f
             )
             // Snapped jagged rooftop slab + protruding rebar
             drawMesh(

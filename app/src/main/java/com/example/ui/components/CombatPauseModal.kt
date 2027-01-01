@@ -59,12 +59,8 @@ import com.example.model.VisualStyle
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 
 @Composable
@@ -84,6 +80,7 @@ fun PauseModalOverlay(
     onRestart: () -> Unit,
     onExitToMenu: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     var showMoveList by remember { mutableStateOf(false) }
     val matchupTip = remember(snapshot.p1.fighter.id, snapshot.p2.fighter.id) {
         FighterMatchupTipsCatalog.tipFor(snapshot.p1.fighter, snapshot.p2.fighter)
@@ -91,7 +88,7 @@ fun PauseModalOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.78f))
+            .background(tokens.background.copy(alpha = if (tokens.isLight) 0.62f else 0.78f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -102,8 +99,8 @@ fun PauseModalOverlay(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.94f),
-            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.55f)),
+            color = tokens.surface.copy(alpha = 0.96f),
+            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.55f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.widthIn(min = 300.dp, max = 350.dp)
         ) {
@@ -117,17 +114,17 @@ fun PauseModalOverlay(
                 Text(
                     text = "PAUSED",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White
+                    color = tokens.textPrimary
                 )
                 Text(
                     text = "${snapshot.p1.fighter.name} vs ${snapshot.p2.fighter.name} • ${snapshot.stage.name}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
                     textAlign = TextAlign.Center
                 )
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.55f),
-                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                    color = tokens.elevated.copy(alpha = 0.85f),
+                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.48f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -137,14 +134,14 @@ fun PauseModalOverlay(
                         Text(
                             text = "${matchupTip.headline} • ${matchupTip.dangerRange.uppercase()}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = AetherCyan,
+                            color = tokens.accentPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = matchupTip.advice,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = TextSecondary,
+                            color = tokens.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -156,7 +153,7 @@ fun PauseModalOverlay(
                 ) {
                     OutlinedButton(
                         onClick = { showMoveList = !showMoveList },
-                        border = BorderStroke(0.5.dp, if (showMoveList) AetherCyan else AetherCyan.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.5.dp, if (showMoveList) tokens.accentPrimary else tokens.accentPrimary.copy(alpha = 0.55f)),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -166,15 +163,15 @@ fun PauseModalOverlay(
                         Text(
                             text = if (showMoveList) "HIDE MOVES" else "MOVE LIST",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = AetherCyan,
+                            color = tokens.accentPrimary,
                             maxLines = 1
                         )
                     }
                     Surface(
-                        color = if (settings.autoComboEnabled) SolarGold.copy(alpha = 0.22f) else ObsidianVoid.copy(alpha = 0.5f),
+                        color = if (settings.autoComboEnabled) SolarGold.copy(alpha = 0.22f) else tokens.elevated.copy(alpha = 0.86f),
                         border = BorderStroke(
                             0.5.dp,
-                            if (settings.autoComboEnabled) SolarGold else ObsidianOutline.copy(alpha = 0.55f)
+                            if (settings.autoComboEnabled) SolarGold else tokens.outline.copy(alpha = 0.55f)
                         ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
@@ -189,7 +186,7 @@ fun PauseModalOverlay(
                             Text(
                                 text = if (settings.autoComboEnabled) "AUTO: ON" else "AUTO: OFF",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (settings.autoComboEnabled) SolarGold else TextSecondary,
+                                color = if (settings.autoComboEnabled) SolarGold else tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -198,8 +195,8 @@ fun PauseModalOverlay(
                 if (showMoveList) {
                     val p1Spec = snapshot.p1.fighter
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.68f),
-                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.50f)),
+                        color = tokens.elevated.copy(alpha = 0.90f),
+                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.50f)),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -212,15 +209,15 @@ fun PauseModalOverlay(
                             Text(
                                 text = "${p1Spec.name.uppercase()} • MOVES & CONTROLS",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = AetherCyan,
+                                color = tokens.accentPrimary,
                                 maxLines = 1
                             )
-                            PauseMoveRow("L / AUTO", "Light Chain → Heavy → Special", Color.White)
-                            PauseMoveRow("H", "Heavy Strike / Launcher (W+H)", Color.White)
-                            PauseMoveRow("S", p1Spec.signatureSpecialName, AetherCyan)
+                            PauseMoveRow("L / AUTO", "Light Chain → Heavy → Special", tokens.textPrimary)
+                            PauseMoveRow("H", "Heavy Strike / Launcher (W+H)", tokens.textPrimary)
+                            PauseMoveRow("S", p1Spec.signatureSpecialName, tokens.accentPrimary)
                             PauseMoveRow("EX", "EX ${p1Spec.signatureSpecialName} (35 MTR)", VioletPlasma)
                             PauseMoveRow("ULT", "${p1Spec.ultimateName} (100 MTR)", SolarGold)
-                            PauseMoveRow("DC", "Drive-Cancel Dash (25 MTR)", AetherCyan)
+                            PauseMoveRow("DC", "Drive-Cancel Dash (25 MTR)", tokens.accentPrimary)
                             PauseMoveRow("AST", "Tag-Assist Striker (12s CD)", EmeraldGuard)
                         }
                     }
@@ -228,7 +225,10 @@ fun PauseModalOverlay(
                 Spacer(modifier = Modifier.height(2.dp))
                 Button(
                     onClick = onTogglePause,
-                    colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.accentPrimary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -240,7 +240,7 @@ fun PauseModalOverlay(
                 }
                 OutlinedButton(
                     onClick = onOpenPhotoMode,
-                    border = BorderStroke(0.75.dp, AetherCyan.copy(alpha = 0.7f)),
+                    border = BorderStroke(0.75.dp, tokens.accentPrimary.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -249,7 +249,7 @@ fun PauseModalOverlay(
                     Text(
                         text = "PHOTO MODE • FREE ORBIT",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
                 Row(
@@ -284,16 +284,16 @@ fun PauseModalOverlay(
                     }
                     OutlinedButton(
                         onClick = onOpenSettings,
-                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.55f)),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("pause_settings_button")
                     ) {
-                        Icon(Icons.Filled.Settings, contentDescription = null, tint = AetherCyan, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Settings, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text("SETUP", style = MaterialTheme.typography.labelSmall, color = AetherCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("SETUP", style = MaterialTheme.typography.labelSmall, color = tokens.accentPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 OutlinedButton(
@@ -316,7 +316,7 @@ fun PauseModalOverlay(
                 }
                 OutlinedButton(
                     onClick = onOpenTouchEditor,
-                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.55f)),
+                    border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -325,7 +325,7 @@ fun PauseModalOverlay(
                     Text(
                         text = stringResource(R.string.pause_edit_touch),
                         style = MaterialTheme.typography.labelSmall,
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
                 Row(
@@ -357,7 +357,7 @@ fun PauseModalOverlay(
                 }
                 Button(
                     onClick = onRestart,
-                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.elevated, contentColor = tokens.textPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -384,6 +384,7 @@ fun PauseModalOverlay(
 
 @Composable
 private fun PauseMoveRow(keyLabel: String, desc: String, accent: Color) {
+    val tokens = LocalThemeTokens.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -398,7 +399,7 @@ private fun PauseMoveRow(keyLabel: String, desc: String, accent: Color) {
         Text(
             text = desc,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-            color = TextSecondary,
+            color = tokens.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

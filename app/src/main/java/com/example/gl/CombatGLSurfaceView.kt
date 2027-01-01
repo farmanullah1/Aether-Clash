@@ -399,6 +399,8 @@ private class AetherRenderer(
     private var camPosY = 2.15f
     private var camAzimuthDeg = 0f
     private var camFovDeg = 44f
+    private var camRollQuat = Quaternion.IDENTITY
+    private val camUpScratch = FloatArray(3)
     private var lastRoundSeen = -1
     private var lastMatchFrameSeen = -1L
 
@@ -664,6 +666,19 @@ private class AetherRenderer(
         }
         val style = visualStyle
         var postFxPulse = 0f
+        var motionBlurStrength = 0f
+        var activeWeatherIntensity = 0.25f
+        val colorGradeFilter = if (photoMode.enabled) {
+            when (photoMode.filter) {
+                com.example.model.PhotoColorFilter.RAW -> 0
+                com.example.model.PhotoColorFilter.NOIR -> 1
+                com.example.model.PhotoColorFilter.WARM_FILM -> 2
+                com.example.model.PhotoColorFilter.CYBER_NEON -> 3
+                com.example.model.PhotoColorFilter.COMIC_INK -> 4
+            }
+        } else {
+            0
+        }
 
         // Consume non-text 3D VFX queued by simulation
         queuedTextScratch.clear()
@@ -829,6 +844,7 @@ private class AetherRenderer(
                     dtSec, quality.particleScale, updatePhysics = true,
                     hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
                 )
+                arena.drawAtmosphericWeatherAndCloth(stg, vpMat, dtSec, totalTimeSec, weatherIntensity = 0.22f, updatePhysics = true)
             }
 
             is RenderSceneMode.CharacterTurntable -> {
@@ -913,12 +929,23 @@ private class AetherRenderer(
                     dtSec, quality.particleScale, updatePhysics = true,
                     hdrEncodeScale = hdrScale, sparkStreakEnabled = policy.sparkStreakEnabled
                 )
+                arena.drawAtmosphericWeatherAndCloth(stg, vpMat, dtSec, totalTimeSec, weatherIntensity = 0.18f, updatePhysics = true)
             }
 
             is RenderSceneMode.LiveCombat -> {
                 val snap = tintedLiveSnap!!
                 activeStage = snap.stage
                 postFxPulse = snap.postFxPulse
+                activeWeatherIntensity = snap.weatherIntensity.coerceIn(0f, 1f)
+                motionBlurStrength = if (!snap.isPaused && !photoMode.enabled && !isSoftwareRenderer) {
+                    var mb = snap.postFxPulse * 0.26f
+                    if (snap.rageArtCutIn.active || snap.ultimateCutInFrames > 0) mb = max(mb, 0.24f)
+                    if (snap.driveCancelFlashFrames > 0) mb = max(mb, 0.20f)
+                    if (snap.cameraCue == CameraCueType.GUARD_BREAK && snap.cameraCueFrames > 0) mb = max(mb, 0.16f)
+                    mb.coerceIn(0f, 0.34f)
+                } else {
+                    0f
+                }
                 val p1 = snap.p1
                 val p2 = snap.p2
 
@@ -1057,15 +1084,19 @@ private class AetherRenderer(
                 activeCamX = camTargetX + sin(azRad).toFloat() * camDistZ + shakeX
                 activeCamZ = cos(azRad).toFloat() * camDistZ
                 activeCamY = camPosY + shakeY
-                val rollRad = when {
+                val targetRollRad = when {
                     snap.cameraCue == CameraCueType.ULTIMATE_CUTIN || snap.ultimateCutInFrames > 0 ->
-                        if (snap.ultimateCasterIsP1) -0.046f else 0.046f
-                    snap.cameraCue == CameraCueType.GUARD_BREAK && snap.cameraCueFrames > 0 -> 0.036f
-                    snap.koSlowMoFrames > 0 -> -0.034f
+                        if (snap.ultimateCasterIsP1) -0.052f else 0.052f
+                    snap.cameraCue == CameraCueType.GUARD_BREAK && snap.cameraCueFrames > 0 -> 0.042f
+                    snap.koSlowMoFrames > 0 -> -0.038f
                     else -> 0f
                 } + (if (snap.cameraShake > 0.04f) sin(totalTimeSec * 72f) * snap.cameraShake * 0.08f else 0f)
-                val upX = sin(rollRad)
-                val upY = cos(rollRad)
+                val targetRollQuat = Quaternion.fromAxisAngle(0f, 0f, 1f, targetRollRad)
+                camRollQuat = camRollQuat.slerp(targetRollQuat, (dtSec * 10f).coerceIn(0.08f, 0.45f))
+                camRollQuat.rotateVectorInto(0f, 1f, 0f, camUpScratch)
+                val upX = camUpScratch[0]
+                val upY = camUpScratch[1]
+                val upZ = camUpScratch[2]
 
                 val activePhoto = photoMode
                 if (activePhoto.enabled) {
@@ -1088,14 +1119,14 @@ private class AetherRenderer(
                         viewMat, 0,
                         activeCamX, activeCamY, activeCamZ,
                         camTargetX + shakeX * 0.4f, camTargetY + shakeY * 0.4f, 0f,
-                        upX, upY, 0f
+                        upX, upY, upZ
                     )
                 }
                 Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
                 updateDynamicPointLights(snap)
 
-                arena.drawSkybox(snap.stage, totalTimeSec, hdrScale, policy.lightShaftStrength)
+                arena.drawSkybox(snap.stage, totalTimeSec, hdrScale, policy.lightShaftStrength, activeWeatherIntensity)
                 if (policy.enablePlanarReflections && snap.stage.floorReflectivity > 0.45f) {
                     arena.bindStageLighting(
                         snap.stage, activeCamX, activeCamY, activeCamZ, totalTimeSec, style,
@@ -1103,7 +1134,8 @@ private class AetherRenderer(
                         pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
                         shadowFilterMode = policy.shadowFilterMode,
                         groundAoStrength = policy.groundAoStrength,
-                        rimBoostScale = policy.rimBoostScale
+                        rimBoostScale = policy.rimBoostScale,
+                        weatherIntensity = activeWeatherIntensity
                     )
                     GLES30.glCullFace(GLES30.GL_FRONT)
                     val reflAlpha = 0.27f * policy.reflectionAlphaScale
@@ -1131,13 +1163,18 @@ private class AetherRenderer(
                     pLight0Pos, pLight0Col, pLight1Pos, pLight1Col, hdrScale,
                     shadowFilterMode = policy.shadowFilterMode,
                     groundAoStrength = policy.groundAoStrength,
-                    rimBoostScale = liveRimBoost
+                    rimBoostScale = liveRimBoost,
+                    weatherIntensity = activeWeatherIntensity
                 )
                 arena.drawStageFloorAndProps(
                     snap.stage, vpMat, totalTimeSec,
                     floorAlpha = GraphicsQualityPolicy.computeFloorAlpha(snap.stage.floorReflectivity, policy)
                 )
                 arena.drawBreakablePillarsAndDebris(snap.stage, snap.pillars, snap.debrisParticles, vpMat, totalTimeSec)
+                arena.drawAtmosphericWeatherAndCloth(
+                    snap.stage, vpMat, dtSec, totalTimeSec, activeWeatherIntensity,
+                    updatePhysics = !snap.isPaused && !photoMode.enabled
+                )
                 arena.drawTransientVfx(vpMat, updatePhysics = !snap.isPaused && !photoMode.enabled, isBloomPass = false)
                 fighters.drawGroundContactShadow(p1, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
                 fighters.drawGroundContactShadow(p2, vpMat, hdrEncodeScale = hdrScale, groundAoStrength = policy.groundAoStrength)
@@ -1284,6 +1321,8 @@ private class AetherRenderer(
         GLES30.glUniform1f(compShader.uHdrDecodeScaleLoc, 1.0f / hdrScale)
         GLES30.glUniform1i(compShader.uFxaaModeLoc, policy.fxaaMode)
         GLES30.glUniform2f(compShader.uInvResolutionLoc, 1f / sceneFbo.width, 1f / sceneFbo.height)
+        GLES30.glUniform1f(compShader.uMotionBlurStrengthLoc, motionBlurStrength)
+        GLES30.glUniform1i(compShader.uColorGradeFilterLoc, colorGradeFilter)
         meshLib.fullscreenQuad.draw()
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)

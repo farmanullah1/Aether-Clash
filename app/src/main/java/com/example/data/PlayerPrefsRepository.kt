@@ -137,6 +137,9 @@ class PlayerPrefsRepository(private val context: Context) {
         val CUST_ANNOUNCER_SPEED = floatPreferencesKey("cust_announcer_speed")
         val CUST_UPDATED_AT = longPreferencesKey("cust_updated_at")
 
+        val UI_CONFIG_JSON = stringPreferencesKey("ui_customization_config_json")
+        val SAVED_UI_PROFILES = stringPreferencesKey("saved_ui_profiles_json")
+
         fun winsKey(fighterId: String) = intPreferencesKey("fighter_wins_$fighterId")
         fun lossesKey(fighterId: String) = intPreferencesKey("fighter_losses_$fighterId")
         fun comboKey(fighterId: String) = intPreferencesKey("fighter_combo_$fighterId")
@@ -933,6 +936,30 @@ class PlayerPrefsRepository(private val context: Context) {
     suspend fun saveRecorderLoopGapFrames(frames: Int) {
         context.aetherDataStore.edit { prefs ->
             prefs[Keys.RECORDER_LOOP_GAP_FRAMES] = frames.coerceIn(0, 90)
+        }
+    }
+
+    val uiConfigFlow: Flow<com.example.model.UiCustomizationConfig> = context.aetherDataStore.data
+        .map { prefs ->
+            com.example.model.UiCustomizationConfig.fromJson(prefs[Keys.UI_CONFIG_JSON])
+                ?: com.example.model.UiCustomizationConfig()
+        }
+        .distinctUntilChanged()
+
+    suspend fun saveUiConfig(config: com.example.model.UiCustomizationConfig) {
+        val safe = config.sanitized()
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.UI_CONFIG_JSON] = safe.toJson()
+        }
+    }
+
+    val savedUiProfilesFlow: Flow<List<com.example.model.SavedUiProfile>> = context.aetherDataStore.data
+        .map { prefs -> com.example.model.SavedUiProfilesCodec.decode(prefs[Keys.SAVED_UI_PROFILES]) }
+        .distinctUntilChanged()
+
+    suspend fun saveUiProfiles(profiles: List<com.example.model.SavedUiProfile>) {
+        context.aetherDataStore.edit { prefs ->
+            prefs[Keys.SAVED_UI_PROFILES] = com.example.model.SavedUiProfilesCodec.encode(profiles)
         }
     }
 

@@ -81,12 +81,8 @@ import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun TrainingHudBar(
@@ -115,6 +111,9 @@ fun TrainingHudBar(
     onToggleDummyRegen: (Boolean) -> Unit = {},
     onRefillMeters: () -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
+    val chipBg = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.84f)
+    val elevBg = tokens.elevated.copy(alpha = if (tokens.isLight) 0.94f else 0.86f)
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -168,8 +167,8 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.18f) else ObsidianSurface.copy(alpha = 0.80f),
-            border = BorderStroke(0.5.dp, if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.42f)),
+            color = if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.18f) else chipBg,
+            border = BorderStroke(0.5.dp, if (dummyRegenEnabled) AetherCyan.copy(alpha = 0.72f) else tokens.outline.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -181,7 +180,7 @@ fun TrainingHudBar(
                 Text(
                     text = if (dummyRegenEnabled) "REGEN ON" else "REGEN OFF",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = if (dummyRegenEnabled) AetherCyan else TextSecondary,
+                    color = if (dummyRegenEnabled) tokens.accentPrimary else tokens.textSecondary,
                     maxLines = 1
                 )
             }
@@ -224,13 +223,13 @@ fun TrainingHudBar(
                 stringResource(R.string.training_slot_cd, slotIdx + 1)
             }
             Surface(
-                color = if (selected) SolarGold.copy(alpha = 0.24f) else ObsidianElevated.copy(alpha = 0.85f),
+                color = if (selected) SolarGold.copy(alpha = 0.24f) else elevBg,
                 border = BorderStroke(
                     width = if (selected) 0.75.dp else 0.5.dp,
                     color = when {
                         selected -> SolarGold.copy(alpha = 0.80f)
                         filled -> AetherCyan.copy(alpha = 0.55f)
-                        else -> ObsidianOutline.copy(alpha = 0.42f)
+                        else -> tokens.outline.copy(alpha = 0.48f)
                     }
                 ),
                 shape = RoundedCornerShape(6.dp),
@@ -252,7 +251,7 @@ fun TrainingHudBar(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (selected) SolarGold else if (filled) Color.White else TextSecondary
+                        color = if (selected) SolarGold else if (filled) tokens.textPrimary else tokens.textSecondary
                     )
                     if (filled) {
                         Box(
@@ -282,7 +281,7 @@ fun TrainingHudBar(
             1f
         }
         Surface(
-            color = if (isRecording) CrimsonStrike.copy(alpha = 0.30f) else ObsidianElevated.copy(alpha = 0.88f),
+            color = if (isRecording) CrimsonStrike.copy(alpha = 0.30f) else elevBg,
             border = BorderStroke(
                 width = if (isRecording) 1.5.dp else 1.dp,
                 color = if (isRecording) CrimsonStrike.copy(alpha = recPulseAlpha) else CrimsonStrike.copy(alpha = 0.65f)
@@ -314,7 +313,7 @@ fun TrainingHudBar(
                         stringResource(R.string.training_rec)
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = if (isRecording) Color.White else CrimsonStrike,
+                    color = if (isRecording) tokens.textPrimary else CrimsonStrike,
                     maxLines = 1
                 )
             }
@@ -323,14 +322,14 @@ fun TrainingHudBar(
             color = when {
                 isPlaying -> AetherCyan.copy(alpha = 0.28f)
                 canPlay -> AetherCyan.copy(alpha = 0.14f)
-                else -> ObsidianElevated.copy(alpha = 0.60f)
+                else -> elevBg.copy(alpha = 0.72f)
             },
             border = BorderStroke(
                 width = if (isPlaying) 1.5.dp else 1.dp,
                 color = when {
                     isPlaying -> AetherCyan
                     canPlay -> AetherCyan.copy(alpha = 0.68f)
-                    else -> ObsidianOutline
+                    else -> tokens.outline
                 }
             ),
             shape = MaterialTheme.shapes.small,
@@ -348,16 +347,16 @@ fun TrainingHudBar(
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.training_play_cd),
-                    tint = if (canPlay) AetherCyan else TextSecondary.copy(alpha = 0.55f),
+                    tint = if (canPlay) tokens.accentPrimary else tokens.textSecondary.copy(alpha = 0.55f),
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = stringResource(if (isPlaying) R.string.training_play_active else R.string.training_play),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     color = when {
-                        isPlaying -> Color.White
-                        canPlay -> AetherCyan
-                        else -> TextSecondary.copy(alpha = 0.55f)
+                        isPlaying -> tokens.textPrimary
+                        canPlay -> tokens.accentPrimary
+                        else -> tokens.textSecondary.copy(alpha = 0.55f)
                     },
                     maxLines = 1
                 )
@@ -366,15 +365,15 @@ fun TrainingHudBar(
         Surface(
             color = when {
                 isRandomPlayback -> EmeraldGuard.copy(alpha = 0.28f)
-                hasAnySlot -> ObsidianElevated.copy(alpha = 0.88f)
-                else -> ObsidianElevated.copy(alpha = 0.55f)
+                hasAnySlot -> elevBg
+                else -> elevBg.copy(alpha = 0.68f)
             },
             border = BorderStroke(
                 width = if (isRandomPlayback) 1.5.dp else 1.dp,
                 color = when {
                     isRandomPlayback -> EmeraldGuard
                     hasAnySlot -> EmeraldGuard.copy(alpha = 0.6f)
-                    else -> ObsidianOutline
+                    else -> tokens.outline
                 }
             ),
             shape = MaterialTheme.shapes.small,
@@ -393,9 +392,9 @@ fun TrainingHudBar(
                     imageVector = Icons.Filled.Shuffle,
                     contentDescription = stringResource(R.string.training_rnd_cd),
                     tint = when {
-                        isRandomPlayback -> Color.White
+                        isRandomPlayback -> tokens.textPrimary
                         hasAnySlot -> EmeraldGuard
-                        else -> TextSecondary.copy(alpha = 0.55f)
+                        else -> tokens.textSecondary.copy(alpha = 0.55f)
                     },
                     modifier = Modifier.size(14.dp)
                 )
@@ -403,9 +402,9 @@ fun TrainingHudBar(
                     text = stringResource(if (isRandomPlayback) R.string.training_rnd_active else R.string.training_rnd),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     color = when {
-                        isRandomPlayback -> Color.White
+                        isRandomPlayback -> tokens.textPrimary
                         hasAnySlot -> EmeraldGuard
-                        else -> TextSecondary.copy(alpha = 0.55f)
+                        else -> tokens.textSecondary.copy(alpha = 0.55f)
                     },
                     maxLines = 1
                 )
@@ -416,7 +415,7 @@ fun TrainingHudBar(
             val progressFrac = (recordElapsedFrames / totalCap).coerceIn(0f, 1f)
             val secs = (if (isRecording) recordElapsedFrames else recordedFrames) / 60f
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.78f),
+                color = chipBg,
                 border = BorderStroke(0.5.dp, if (isRecording) CrimsonStrike.copy(alpha = 0.62f) else AetherCyan.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.testTag("training_recorder_timeline")
@@ -436,7 +435,7 @@ fun TrainingHudBar(
                             .width(46.dp)
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(ObsidianVoid)
+                            .background(tokens.outline.copy(alpha = 0.32f))
                     ) {
                         Box(
                             modifier = Modifier
@@ -448,7 +447,7 @@ fun TrainingHudBar(
                 }
             }
             Surface(
-                color = ObsidianElevated.copy(alpha = 0.78f),
+                color = elevBg,
                 border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
@@ -467,8 +466,8 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.78f),
-            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+            color = chipBg,
+            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(8.dp)
         ) {
             Row(
@@ -480,7 +479,7 @@ fun TrainingHudBar(
                 val advColor = when {
                     lastFrameAdvantage > 0 -> EmeraldGuard
                     lastFrameAdvantage < 0 -> CrimsonStrike
-                    else -> TextSecondary
+                    else -> tokens.textSecondary
                 }
                 Text(
                     text = "ADV: $advText",
@@ -502,8 +501,8 @@ fun TrainingHudBar(
             }
         }
         Surface(
-            color = if (showHitboxes) EmeraldGuard.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.78f),
-            border = BorderStroke(0.5.dp, if (showHitboxes) EmeraldGuard.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
+            color = if (showHitboxes) EmeraldGuard.copy(alpha = 0.20f) else elevBg,
+            border = BorderStroke(0.5.dp, if (showHitboxes) EmeraldGuard.copy(alpha = 0.75f) else tokens.outline.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -518,15 +517,15 @@ fun TrainingHudBar(
                 Text(
                     text = if (showHitboxes) "BOXES: ON" else "BOXES: OFF",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = if (showHitboxes) EmeraldGuard else TextSecondary
+                    color = if (showHitboxes) EmeraldGuard else tokens.textSecondary
                 )
             }
         }
         TrainingDummyPreset.entries.forEach { preset ->
             val selected = preset == activePreset
             Surface(
-                color = if (selected) AetherCyan.copy(alpha = 0.20f) else ObsidianElevated.copy(alpha = 0.78f),
-                border = BorderStroke(0.5.dp, if (selected) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.42f)),
+                color = if (selected) AetherCyan.copy(alpha = 0.20f) else elevBg,
+                border = BorderStroke(0.5.dp, if (selected) AetherCyan.copy(alpha = 0.75f) else tokens.outline.copy(alpha = 0.48f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -541,7 +540,7 @@ fun TrainingHudBar(
                     Text(
                         text = preset.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = if (selected) AetherCyan else TextSecondary
+                        color = if (selected) tokens.accentPrimary else tokens.textSecondary
                     )
                 }
             }
@@ -555,9 +554,10 @@ fun TrainingInputHistoryTape(
     modifier: Modifier = Modifier
 ) {
     if (entries.isEmpty()) return
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.72f),
-        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
+        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.76f),
+        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.48f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
@@ -568,7 +568,7 @@ fun TrainingInputHistoryTape(
             Text(
                 text = "INPUTS",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = AetherCyan
+                color = tokens.accentPrimary
             )
             entries.take(6).forEach { entry ->
                 Row(
@@ -576,7 +576,7 @@ fun TrainingInputHistoryTape(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = ObsidianElevated,
+                        color = tokens.elevated,
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
@@ -589,7 +589,7 @@ fun TrainingInputHistoryTape(
                     Text(
                         text = "${entry.label} (+${entry.frameDelta}f)",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Color.White
+                        color = tokens.textPrimary
                     )
                 }
             }
@@ -605,11 +605,12 @@ fun TrainingComboTrialCard(
     clearedTrialIds: Set<String> = emptySet(),
     onOpenBrowser: (() -> Unit)? = null
 ) {
+    val tokens = LocalThemeTokens.current
     val justCleared = trialState.justClearedFrames > 0
     val previouslyMastered = trialState.trial.id in clearedTrialIds
     val borderCol = if (justCleared || previouslyMastered) EmeraldGuard else SolarGold.copy(alpha = 0.75f)
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.80f),
+        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.82f),
         border = BorderStroke(0.5.dp, borderCol.copy(alpha = 0.72f)),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
@@ -657,14 +658,14 @@ fun TrainingComboTrialCard(
                             color = when {
                                 done -> EmeraldGuard.copy(alpha = 0.25f)
                                 current -> AetherCyan.copy(alpha = 0.22f)
-                                else -> ObsidianElevated
+                                else -> tokens.elevated
                             },
                             border = BorderStroke(
                                 1.dp,
                                 when {
                                     done -> EmeraldGuard
                                     current -> AetherCyan
-                                    else -> ObsidianOutline
+                                    else -> tokens.outline
                                 }
                             ),
                             shape = RoundedCornerShape(4.dp)
@@ -674,8 +675,8 @@ fun TrainingComboTrialCard(
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = when {
                                     done -> EmeraldGuard
-                                    current -> Color.White
-                                    else -> TextSecondary
+                                    current -> tokens.textPrimary
+                                    else -> tokens.textSecondary
                                 },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
@@ -685,7 +686,7 @@ fun TrainingComboTrialCard(
             }
             if (onOpenBrowser != null) {
                 Surface(
-                    color = ObsidianElevated,
+                    color = tokens.elevated,
                     border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.65f)),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
@@ -724,12 +725,13 @@ fun FrameDataSideSheet(
     opponentFighter: FighterSpec? = null,
     onClose: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     var showOpponent by remember(fighter.id, opponentFighter?.id) { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("ALL") }
     val activeFighter = if (showOpponent && opponentFighter != null) opponentFighter else fighter
 
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.94f),
+        color = tokens.surface.copy(alpha = 0.96f),
         border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.50f)),
         shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
         modifier = Modifier
@@ -764,7 +766,7 @@ fun FrameDataSideSheet(
                     Text(
                         text = stringResource(R.string.frame_data_first_active_note),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                 }
                 IconButton(
@@ -773,7 +775,7 @@ fun FrameDataSideSheet(
                         .size(48.dp)
                         .testTag("frame_data_close_button")
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close frame data", tint = Color.White)
+                    Icon(Icons.Filled.Close, contentDescription = "Close frame data", tint = tokens.textPrimary)
                 }
             }
             val trainingBannerRes = remember { BundledArtCatalog.trainingLabBannerRes() }
@@ -799,9 +801,9 @@ fun FrameDataSideSheet(
                         .fillMaxSize()
                         .background(
                             Brush.horizontalGradient(
-                                0.0f to ObsidianVoid.copy(alpha = 0.86f),
-                                0.55f to ObsidianVoid.copy(alpha = 0.35f),
-                                1.0f to ObsidianVoid.copy(alpha = 0.82f)
+                                0.0f to tokens.background.copy(alpha = 0.88f),
+                                0.55f to tokens.background.copy(alpha = 0.35f),
+                                1.0f to tokens.background.copy(alpha = 0.84f)
                             )
                         )
                 )
@@ -884,8 +886,8 @@ fun FrameDataSideSheet(
                         val active = showOpponent == isP2
                         val accent = if (isP2) CrimsonStrike else AetherCyan
                         Surface(
-                            color = if (active) accent.copy(alpha = 0.22f) else ObsidianElevated,
-                            border = BorderStroke(1.dp, if (active) accent else ObsidianOutline),
+                            color = if (active) accent.copy(alpha = 0.22f) else tokens.elevated,
+                            border = BorderStroke(1.dp, if (active) accent else tokens.outline),
                             shape = RoundedCornerShape(6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -897,7 +899,7 @@ fun FrameDataSideSheet(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) accent else TextSecondary,
+                                    color = if (active) accent else tokens.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -916,8 +918,8 @@ fun FrameDataSideSheet(
                 listOf("ALL", "NORMALS", "SPECIALS", "DEFENSE").forEach { cat ->
                     val active = selectedCategory == cat
                     Surface(
-                        color = if (active) SolarGold.copy(alpha = 0.20f) else ObsidianElevated,
-                        border = BorderStroke(1.dp, if (active) SolarGold else ObsidianOutline),
+                        color = if (active) SolarGold.copy(alpha = 0.20f) else tokens.elevated,
+                        border = BorderStroke(1.dp, if (active) SolarGold else tokens.outline),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -928,7 +930,7 @@ fun FrameDataSideSheet(
                             Text(
                                 text = cat,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (active) SolarGold else TextSecondary,
+                                color = if (active) SolarGold else tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -979,8 +981,8 @@ fun FrameDataSideSheet(
                 }
                 entries.forEach { entry ->
                     Surface(
-                        color = ObsidianElevated.copy(alpha = 0.80f),
-                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.42f)),
+                        color = tokens.elevated.copy(alpha = if (tokens.isLight) 0.94f else 0.82f),
+                        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.48f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -993,7 +995,7 @@ fun FrameDataSideSheet(
                                 Text(
                                     text = entry.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -1018,7 +1020,7 @@ fun FrameDataSideSheet(
                                         .fillMaxWidth()
                                         .height(5.dp)
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(ObsidianVoid),
+                                        .background(tokens.outline.copy(alpha = 0.30f)),
                                     horizontalArrangement = Arrangement.spacedBy(1.dp)
                                 ) {
                                     if (startup > 0) {
@@ -1051,18 +1053,18 @@ fun FrameDataSideSheet(
                             Text(
                                 text = "Startup: ${startup}f  •  Active: ${active}f  •  Recovery: ${recovery}f  (Total ${total}f)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AetherCyan
+                                color = tokens.accentPrimary
                             )
                             val hitColor = when {
                                 entry.onHitText.contains("KD") || (entry.onHitAdvantage ?: 0) > 0 -> EmeraldGuard
                                 (entry.onHitAdvantage ?: 0) < 0 -> CrimsonStrike
-                                else -> TextSecondary
+                                else -> tokens.textSecondary
                             }
                             val blockColor = when {
                                 entry.onBlockText == "UNBLK" -> SolarGold
                                 (entry.onBlockAdvantage ?: 0) > 0 -> EmeraldGuard
                                 (entry.onBlockAdvantage ?: 0) < 0 -> CrimsonStrike
-                                else -> TextSecondary
+                                else -> tokens.textSecondary
                             }
                             Row(
                                 modifier = Modifier
@@ -1081,13 +1083,13 @@ fun FrameDataSideSheet(
                                     accent = blockColor
                                 )
                                 entry.cancelTags.forEach { tag ->
-                                    FrameTagChip(label = tag, accent = AetherCyan)
+                                    FrameTagChip(label = tag, accent = tokens.accentPrimary)
                                 }
                             }
                             Text(
                                 text = entry.notes,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                     }
@@ -1122,9 +1124,10 @@ fun TrainingFrameMeterBar(
     frameMeter: com.example.model.FrameMeterState,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianVoid.copy(alpha = 0.84f),
-        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.45f)),
+        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.86f),
+        border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(6.dp),
         modifier = modifier.testTag("training_frame_meter_bar")
     ) {
@@ -1144,7 +1147,7 @@ fun TrainingFrameMeterBar(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = AetherCyan,
+                    color = tokens.accentPrimary,
                     maxLines = 1
                 )
                 val adv = frameMeter.lastAdvantage
@@ -1152,7 +1155,7 @@ fun TrainingFrameMeterBar(
                 val advColor = when {
                     adv > 0 -> EmeraldGuard
                     adv < 0 -> CrimsonStrike
-                    else -> TextSecondary
+                    else -> tokens.textSecondary
                 }
                 Text(
                     text = "ADV $advText",
@@ -1191,7 +1194,7 @@ fun TrainingFrameMeterBar(
                         Text(
                             text = kind.shortLabel,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 }
@@ -1205,6 +1208,7 @@ private fun FrameMeterStripRow(
     label: String,
     frames: List<com.example.model.FrameBarKind>
 ) {
+    val tokens = LocalThemeTokens.current
     val totalSlots = 48
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1218,7 +1222,7 @@ private fun FrameMeterStripRow(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold
             ),
-            color = TextSecondary
+            color = tokens.textSecondary
         )
         Row(
             modifier = Modifier
@@ -1232,7 +1236,10 @@ private fun FrameMeterStripRow(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(Color(com.example.model.FrameBarKind.NEUTRAL.colorHex))
+                        .background(
+                            if (tokens.isLight) tokens.outline.copy(alpha = 0.28f)
+                            else Color(com.example.model.FrameBarKind.NEUTRAL.colorHex)
+                        )
                 )
             }
             for (kind in frames.takeLast(totalSlots)) {

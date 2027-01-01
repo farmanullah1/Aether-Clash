@@ -40,14 +40,10 @@ import com.example.R
 import com.example.model.ComboTrialsCatalog
 import com.example.model.FighterRecord
 import com.example.model.FighterSpec
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.accentColor
 
 @Composable
@@ -66,15 +62,16 @@ internal fun RosterFighterCard(
     survivalBestStreak: Int = 0,
     masteryXp: Int = 0
 ) {
+    val tokens = LocalThemeTokens.current
     val borderColor = when {
         isP1 && isP2 -> SolarGold
-        isP1 -> AetherCyan
+        isP1 -> tokens.accentPrimary
         isP2 -> CrimsonStrike
-        isFeatured -> SolarGold.copy(alpha = 0.52f)
-        else -> ObsidianOutline
+        isFeatured -> SolarGold.copy(alpha = 0.58f)
+        else -> tokens.outline
     }
     Surface(
-        color = if (isActive) fighter.accentColor.copy(alpha = 0.22f) else ObsidianElevated,
+        color = if (isActive) fighter.accentColor.copy(alpha = if (tokens.isLight) 0.18f else 0.22f) else tokens.elevated,
         border = BorderStroke(if (isP1 || isP2) 2.dp else 1.dp, borderColor),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
@@ -121,7 +118,7 @@ internal fun RosterFighterCard(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = if (isFeatured) FontWeight.Bold else FontWeight.SemiBold
                             ),
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -182,7 +179,7 @@ internal fun RosterFighterCard(
                                 Text(
                                     text = "${record.wins}W-${record.losses}L",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = TextSecondary,
+                                    color = tokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -216,7 +213,7 @@ internal fun RosterFighterCard(
                     Text(
                         text = tagText,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                        color = if (isP1) ObsidianVoid else Color.White,
+                        color = if (isP1) Color(0xFF0A0E17) else Color.White,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
@@ -234,9 +231,10 @@ internal fun FighterSlotChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = if (selected) accent.copy(alpha = 0.22f) else ObsidianElevated,
-        border = BorderStroke(1.dp, if (selected) accent else ObsidianOutline),
+        color = if (selected) accent.copy(alpha = if (tokens.isLight) 0.16f else 0.22f) else tokens.elevated,
+        border = BorderStroke(1.dp, if (selected) accent else tokens.outline),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -252,7 +250,7 @@ internal fun FighterSlotChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) accent else TextSecondary,
+                color = if (selected) accent else tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -267,6 +265,7 @@ internal fun StatMeter(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
@@ -274,13 +273,13 @@ internal fun StatMeter(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
+            color = tokens.textSecondary,
             modifier = Modifier.width(54.dp)
         )
         LinearProgressIndicator(
             progress = { (value / 10f).coerceIn(0f, 1f) },
             color = color,
-            trackColor = ObsidianElevated,
+            trackColor = tokens.elevated,
             modifier = Modifier
                 .weight(1f)
                 .height(7.dp)
@@ -290,7 +289,7 @@ internal fun StatMeter(
         Text(
             text = "$value",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White
+            color = tokens.textPrimary
         )
     }
 }

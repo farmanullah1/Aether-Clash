@@ -89,6 +89,12 @@ import com.example.ui.theme.SolarGold
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BackdropGradientStyle
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.VioletPlasma
 
 private enum class CareerTab(val label: String) {
@@ -158,11 +164,23 @@ fun CareerHubScreen(
         }
     }
     val previewPainter = if (LocalInspectionMode.current) painterResource(id = bannerRes) else null
+    val tokens = LocalThemeTokens.current
+    val globalBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.CAREER_HUB)
+    val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        Modifier.fillMaxSize().blur(globalBackdrop.blurDp.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    val veilAlpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        (globalBackdrop.dimAlpha + (globalBackdrop.blurDp / 20f) * 0.14f).coerceIn(0.20f, 0.98f)
+    } else {
+        globalBackdrop.dimAlpha
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(tokens.background)
             .testTag("career_hub_screen")
     ) {
         AsyncImage(
@@ -171,18 +189,42 @@ fun CareerHubScreen(
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = bgModifier
         )
+        val veilBrush = when (globalBackdrop.gradientStyle) {
+            BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+                0.0f to tokens.background.copy(alpha = (veilAlpha * 0.80f).coerceIn(0.18f, 0.98f)),
+                0.28f to tokens.background.copy(alpha = veilAlpha.coerceIn(0.24f, 0.98f)),
+                1.0f to tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.36f, 0.99f))
+            )
+            BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.18f else 0.15f),
+                    tokens.background.copy(alpha = veilAlpha),
+                    tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.36f, 0.99f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(1400f, 1200f)
+            )
+            BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (veilAlpha * 0.86f).coerceIn(0.22f, 0.98f)),
+                    tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.45f, 0.99f))
+                ),
+                radius = 1100f
+            )
+            BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+                listOf(
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f)),
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.72f),
-                        0.28f to ObsidianVoid.copy(alpha = 0.86f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.96f)
-                    )
-                )
+                .background(veilBrush)
         )
         Column(
             modifier = Modifier
@@ -205,28 +247,28 @@ fun CareerHubScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.common_back_cd),
-                        tint = AetherCyan
+                        tint = tokens.accentPrimary
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "CAREER & CODEX",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = tokens.textPrimary
                     )
                     Text(
                         text = "Stats, matchups, mastery & endings",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
-                    color = if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.16f) else ObsidianElevated,
+                    color = if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.16f) else tokens.elevated,
                     border = BorderStroke(
                         0.5.dp,
-                        if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.72f) else AetherCyan.copy(alpha = 0.36f)
+                        if (weeklyClaimableCount > 0) SolarGold.copy(alpha = 0.72f) else tokens.accentPrimary.copy(alpha = 0.42f)
                     ),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
@@ -341,10 +383,10 @@ fun CareerHubScreen(
                 CareerTab.entries.forEach { tab ->
                     val selected = tab == activeTab
                     Surface(
-                        color = if (selected) AetherCyan.copy(alpha = 0.18f) else ObsidianElevated,
+                        color = if (selected) tokens.accentPrimary.copy(alpha = 0.18f) else tokens.elevated,
                         border = BorderStroke(
                             0.5.dp,
-                            if (selected) AetherCyan.copy(alpha = 0.72f) else ObsidianOutline.copy(alpha = 0.45f)
+                            if (selected) tokens.accentPrimary.copy(alpha = 0.72f) else tokens.outline.copy(alpha = 0.52f)
                         ),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -360,7 +402,7 @@ fun CareerHubScreen(
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) AetherCyan else TextSecondary,
+                                color = if (selected) tokens.accentPrimary else tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -435,6 +477,7 @@ private fun AnalyticsTabContent(
     bestChampionStreak: Int = 0,
     onOpenCustomize: () -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
     val totalWins = remember(fighterRecords) { fighterRecords.values.sumOf { it.wins } }
     val totalLosses = remember(fighterRecords) { fighterRecords.values.sumOf { it.losses } }
     val totalMatches = totalWins + totalLosses
@@ -465,7 +508,7 @@ private fun AnalyticsTabContent(
 
         item {
             Surface(
-                color = ObsidianSurface,
+                color = tokens.surface,
                 border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.46f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
@@ -487,13 +530,13 @@ private fun AnalyticsTabContent(
                         Text(
                             text = "${masterySummary.totalXp} XP • LV ${masterySummary.combinedLevel} SUM",
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = AetherCyan
+                            color = tokens.accentPrimary
                         )
                     }
                     Text(
                         text = "Peak Fighter Rank: ${masterySummary.highestRank.label} (Lv ${masterySummary.highestLevel}) • ${unlockedPerks.size}/${MasteryRewardCatalog.rewards.size} perks unlocked",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                     Row(
                         modifier = Modifier
@@ -503,9 +546,9 @@ private fun AnalyticsTabContent(
                     ) {
                         MasteryRewardCatalog.rewards.forEach { perk ->
                             val unlocked = masterySummary.highestLevel >= perk.requiredLevel
-                            val color = if (unlocked) EmeraldGuard else TextMuted
+                            val color = if (unlocked) EmeraldGuard else tokens.textSecondary.copy(alpha = 0.72f)
                             Surface(
-                                color = if (unlocked) EmeraldGuard.copy(alpha = 0.14f) else ObsidianElevated,
+                                color = if (unlocked) EmeraldGuard.copy(alpha = 0.14f) else tokens.elevated,
                                 border = BorderStroke(0.5.dp, color.copy(alpha = 0.65f)),
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = if (unlocked && perk.kind != "CODEX") {
@@ -555,8 +598,8 @@ private fun AnalyticsTabContent(
             val fWinRate = if (matches > 0) (rec.wins * 100f / matches).toInt() else 0
 
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
+                color = tokens.surface,
+                border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.55f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -585,21 +628,21 @@ private fun AnalyticsTabContent(
                             Text(
                                 text = "${fighter.name} • LV ${info.level} ${info.rank.label}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${rec.wins}W–${rec.losses}L ($fWinRate%)",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                color = if (fWinRate >= 50 && matches > 0) EmeraldGuard else TextSecondary
+                                color = if (fWinRate >= 50 && matches > 0) EmeraldGuard else tokens.textSecondary
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
-                                .background(ObsidianVoid, RoundedCornerShape(2.dp))
+                                .background(tokens.background, RoundedCornerShape(2.dp))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -611,7 +654,7 @@ private fun AnalyticsTabContent(
                         Text(
                             text = "${info.xp} XP • Best Combo ${rec.highestCombo} • Next Lv: ${info.xpIntoLevel}/${info.xpForNextLevel}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = TextMuted
+                            color = tokens.textSecondary.copy(alpha = 0.72f)
                         )
                     }
                 }
@@ -628,8 +671,9 @@ private fun CareerStatTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface,
+        color = tokens.surface,
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.42f)),
         shape = MaterialTheme.shapes.small,
         modifier = modifier
@@ -642,7 +686,7 @@ private fun CareerStatTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextMuted,
+                color = tokens.textSecondary.copy(alpha = 0.72f),
                 maxLines = 1
             )
             Text(
@@ -657,7 +701,7 @@ private fun CareerStatTile(
             Text(
                 text = sub,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -670,6 +714,7 @@ private fun MatchupMatrixTabContent(
     headToHeadRecords: Map<String, HeadToHeadRecord>,
     customPortraits: Map<String, Bitmap>
 ) {
+    val tokens = LocalThemeTokens.current
     val fighters = FighterCatalog.fighters
     var selectedPair by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -680,7 +725,7 @@ private fun MatchupMatrixTabContent(
         Text(
             text = "Rows = Your fighter • Columns = Opponent. Tap any cell to inspect your head-to-head rivalry.",
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
+            color = tokens.textSecondary
         )
 
         selectedPair?.let { (p1Id, p2Id) ->
@@ -688,8 +733,8 @@ private fun MatchupMatrixTabContent(
             val f2 = FighterCatalog.byId(p2Id)
             val rec = headToHeadRecords[PlayerPrefsRepository.headToHeadKey(p1Id, p2Id)] ?: HeadToHeadRecord()
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.50f)),
+                color = tokens.surface,
+                border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.50f)),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -702,7 +747,7 @@ private fun MatchupMatrixTabContent(
                     Text(
                         text = "${f1.name} vs ${f2.name}",
                         style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
+                        color = tokens.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     val total = rec.wins + rec.losses
@@ -727,7 +772,7 @@ private fun MatchupMatrixTabContent(
                 "WIN" to EmeraldGuard,
                 "LOSS" to CrimsonStrike,
                 "EVEN" to SolarGold,
-                "NONE" to TextMuted
+                "NONE" to tokens.textSecondary.copy(alpha = 0.72f)
             ).forEach { (label, color) ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -758,7 +803,7 @@ private fun MatchupMatrixTabContent(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.width(64.dp).height(34.dp), contentAlignment = Alignment.Center) {
-                        Text("P1 \\ P2", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted)
+                        Text("P1 \\ P2", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = tokens.textSecondary.copy(alpha = 0.72f))
                     }
                     fighters.forEach { opp ->
                         Box(modifier = Modifier.width(48.dp).height(34.dp), contentAlignment = Alignment.Center) {
@@ -768,7 +813,7 @@ private fun MatchupMatrixTabContent(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 10.sp
                                 ),
-                                color = AetherCyan
+                                color = tokens.accentPrimary
                             )
                         }
                     }
@@ -786,7 +831,7 @@ private fun MatchupMatrixTabContent(
                         Text(
                             text = rowFighter.name.uppercase(),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -796,13 +841,13 @@ private fun MatchupMatrixTabContent(
                             ?: HeadToHeadRecord()
                         val total = rec.wins + rec.losses
                         val cellColor = when {
-                            total == 0 -> ObsidianElevated
+                            total == 0 -> tokens.elevated
                             rec.wins > rec.losses -> EmeraldGuard.copy(alpha = 0.25f)
                             rec.losses > rec.wins -> CrimsonStrike.copy(alpha = 0.25f)
                             else -> SolarGold.copy(alpha = 0.20f)
                         }
                         val textColor = when {
-                            total == 0 -> TextMuted
+                            total == 0 -> tokens.textSecondary.copy(alpha = 0.72f)
                             rec.wins > rec.losses -> EmeraldGuard
                             rec.losses > rec.wins -> CrimsonStrike
                             else -> SolarGold
@@ -811,7 +856,7 @@ private fun MatchupMatrixTabContent(
                             color = cellColor,
                             border = BorderStroke(
                                 0.5.dp,
-                                if (selectedPair == rowFighter.id to colFighter.id) AetherCyan else ObsidianOutline
+                                if (selectedPair == rowFighter.id to colFighter.id) tokens.accentPrimary else tokens.outline
                             ),
                             shape = RoundedCornerShape(4.dp),
                             modifier = Modifier
@@ -843,6 +888,7 @@ private fun StoryCodexTabContent(
     fighterMasteryXp: Map<String, Int>,
     customPortraits: Map<String, Bitmap>
 ) {
+    val tokens = LocalThemeTokens.current
     val fighters = FighterCatalog.fighters
     var unlockFilter by remember { mutableStateOf(com.example.model.CareerUnlockFilter.ALL) }
     val unlockedCount = remember(unlockedCodexEndings, fighterMasteryXp) {
@@ -890,14 +936,14 @@ private fun StoryCodexTabContent(
                     Text(
                         text = "$unlockedCount / ${fighters.size} UNLOCKED",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                        .background(tokens.elevated, RoundedCornerShape(3.dp))
                 ) {
                     Box(
                         modifier = Modifier
@@ -935,10 +981,10 @@ private fun StoryCodexTabContent(
             val dialogue = remember(fighter.id) { FighterDialogueCatalog.forFighter(fighter.id) }
 
             Surface(
-                color = ObsidianSurface,
+                color = tokens.surface,
                 border = BorderStroke(
                     0.5.dp,
-                    if (isUnlocked) SolarGold.copy(alpha = 0.48f) else ObsidianOutline.copy(alpha = 0.48f)
+                    if (isUnlocked) SolarGold.copy(alpha = 0.48f) else tokens.outline.copy(alpha = 0.48f)
                 ),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -957,25 +1003,25 @@ private fun StoryCodexTabContent(
                             fighter = fighter,
                             customPortraits = customPortraits,
                             size = 46.dp,
-                            borderColor = if (isUnlocked) SolarGold else ObsidianOutline
+                            borderColor = if (isUnlocked) SolarGold else tokens.outline
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${fighter.name.uppercase()} • ${fighter.style.uppercase()}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (isUnlocked) TextPrimary else TextMuted
+                                color = if (isUnlocked) tokens.textPrimary else tokens.textSecondary.copy(alpha = 0.72f)
                             )
                             Text(
                                 text = "Signature: ${fighter.signatureSpecialName} • Ult: ${fighter.ultimateName}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AetherCyan
+                                color = tokens.accentPrimary
                             )
                         }
                         if (!isUnlocked) {
                             Icon(
                                 imageVector = Icons.Filled.Lock,
                                 contentDescription = "Ending locked",
-                                tint = TextMuted,
+                                tint = tokens.textSecondary.copy(alpha = 0.72f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -983,7 +1029,7 @@ private fun StoryCodexTabContent(
                     Text(
                         text = "Intro: \"${dialogue.introLine}\"",
                         style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                     if (isUnlocked) {
                         Text(
@@ -992,7 +1038,7 @@ private fun StoryCodexTabContent(
                             color = EmeraldGuard
                         )
                         Surface(
-                            color = ObsidianElevated,
+                            color = tokens.elevated,
                             border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(6.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -1000,7 +1046,7 @@ private fun StoryCodexTabContent(
                             Text(
                                 text = dialogue.arcadeEnding,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -1008,7 +1054,7 @@ private fun StoryCodexTabContent(
                         Text(
                             text = "Unlock by clearing Arcade Mode with ${fighter.name} or reaching Mastery Lv ${MasteryRewardCatalog.CODEX_UNLOCK_MASTERY_LEVEL}.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = tokens.textSecondary.copy(alpha = 0.72f)
                         )
                     }
                 }
@@ -1025,6 +1071,7 @@ private fun MilestonesTabContent(
     fighterRecords: Map<String, FighterRecord>,
     headToHeadRecords: Map<String, HeadToHeadRecord>
 ) {
+    val tokens = LocalThemeTokens.current
     val specs = remember(tournamentCrowns, clearedTrialsCount, survivalBestStreak, fighterRecords, headToHeadRecords) {
         com.example.model.MilestoneCatalog.evaluate(
             tournamentCrowns = tournamentCrowns,
@@ -1051,7 +1098,7 @@ private fun MilestonesTabContent(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
                 Surface(
-                    color = ObsidianSurface,
+                    color = tokens.surface,
                     border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.48f)),
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
@@ -1076,7 +1123,7 @@ private fun MilestonesTabContent(
                                 Text(
                                     text = "Complete feats across Tournament, Trials, Survival & Rivalries",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    color = tokens.textSecondary
                                 )
                             }
                             Text(
@@ -1092,7 +1139,7 @@ private fun MilestonesTabContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                                .background(tokens.elevated, RoundedCornerShape(3.dp))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1125,10 +1172,10 @@ private fun MilestonesTabContent(
             }
         }
         items(visibleSpecs, key = { it.id }) { spec ->
-            val accent = if (spec.unlocked) EmeraldGuard else AetherCyan
+            val accent = if (spec.unlocked) EmeraldGuard else tokens.accentPrimary
             Surface(
-                color = ObsidianSurface,
-                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.58f) else ObsidianOutline.copy(alpha = 0.48f)),
+                color = tokens.surface,
+                border = BorderStroke(0.5.dp, if (spec.unlocked) EmeraldGuard.copy(alpha = 0.58f) else tokens.outline.copy(alpha = 0.48f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1147,12 +1194,12 @@ private fun MilestonesTabContent(
                             Text(
                                 text = spec.title.uppercase(),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (spec.unlocked) EmeraldGuard else TextPrimary
+                                color = if (spec.unlocked) EmeraldGuard else tokens.textPrimary
                             )
                             Text(
                                 text = "${spec.description} • Reward: ${spec.rewardTitleLabel}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                         Text(
@@ -1168,7 +1215,7 @@ private fun MilestonesTabContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                            .background(tokens.elevated, RoundedCornerShape(3.dp))
                     ) {
                         Box(
                             modifier = Modifier
@@ -1189,6 +1236,7 @@ private fun UnlockFilterChipRow(
     tagPrefix: String,
     onSelect: (com.example.model.CareerUnlockFilter) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1196,8 +1244,8 @@ private fun UnlockFilterChipRow(
         com.example.model.CareerUnlockFilter.entries.forEach { filter ->
             val active = filter == selected
             Surface(
-                color = if (active) AetherCyan.copy(alpha = 0.18f) else ObsidianSurface,
-                border = BorderStroke(0.5.dp, if (active) AetherCyan.copy(alpha = 0.75f) else ObsidianOutline.copy(alpha = 0.45f)),
+                color = if (active) tokens.accentPrimary.copy(alpha = 0.18f) else tokens.surface,
+                border = BorderStroke(0.5.dp, if (active) tokens.accentPrimary.copy(alpha = 0.75f) else tokens.outline.copy(alpha = 0.45f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -1209,7 +1257,7 @@ private fun UnlockFilterChipRow(
                     Text(
                         text = filter.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (active) AetherCyan else TextSecondary,
+                        color = if (active) tokens.accentPrimary else tokens.textSecondary,
                         maxLines = 1
                     )
                 }
@@ -1225,9 +1273,10 @@ private fun CareerEmptyFilterCard(
     clearTag: String,
     onClear: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface,
-        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
+        color = tokens.surface,
+        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.48f)),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
@@ -1241,12 +1290,12 @@ private fun CareerEmptyFilterCard(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 textAlign = TextAlign.Center
             )
             Surface(
-                color = AetherCyan.copy(alpha = 0.16f),
-                border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.72f)),
+                color = tokens.accentPrimary.copy(alpha = 0.16f),
+                border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.72f)),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -1257,7 +1306,7 @@ private fun CareerEmptyFilterCard(
                     Text(
                         text = "SHOW ALL",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                 }
             }
@@ -1272,8 +1321,9 @@ private fun CareerSnapshotPill(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.78f),
+        color = tokens.surface.copy(alpha = 0.84f),
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.42f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
@@ -1285,7 +1335,7 @@ private fun CareerSnapshotPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextMuted,
+                color = tokens.textSecondary.copy(alpha = 0.72f),
                 maxLines = 1
             )
             Text(
@@ -1313,6 +1363,7 @@ private fun GhostLabTabContent(
     onImportGhostCode: (String) -> com.example.model.ShadowGhostDna?,
     onChallengeGhost: (com.example.model.ShadowGhostDna) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     val context = LocalContext.current
     var showImportDialog by remember { mutableStateOf(false) }
     var importCodeInput by remember { mutableStateOf("") }
@@ -1321,7 +1372,7 @@ private fun GhostLabTabContent(
     if (showImportDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            containerColor = ObsidianSurface,
+            containerColor = tokens.surface,
             title = {
                 Text(
                     text = "IMPORT GHOST DNA",
@@ -1334,7 +1385,7 @@ private fun GhostLabTabContent(
                     Text(
                         text = "Paste an offline AETHER-GHOST:... DNA code to duel a shared rival.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = tokens.textSecondary
                     )
                     androidx.compose.material3.OutlinedTextField(
                         value = importCodeInput,
@@ -1373,7 +1424,7 @@ private fun GhostLabTabContent(
                     },
                     modifier = Modifier.testTag("career_ghost_import_confirm")
                 ) {
-                    Text("IMPORT", color = AetherCyan, fontWeight = FontWeight.Bold)
+                    Text("IMPORT", color = tokens.accentPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1383,7 +1434,7 @@ private fun GhostLabTabContent(
                         showImportDialog = false
                     }
                 ) {
-                    Text("CANCEL", color = TextSecondary)
+                    Text("CANCEL", color = tokens.textSecondary)
                 }
             }
         )
@@ -1432,7 +1483,7 @@ private fun GhostLabTabContent(
                     Text(
                         text = "Paste a friend's AETHER-GHOST code to add their evolving rival",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1440,14 +1491,14 @@ private fun GhostLabTabContent(
                 Text(
                     text = "+ IMPORT",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = AetherCyan
+                    color = tokens.accentPrimary
                 )
             }
         }
 
         if (ghosts.isEmpty()) {
             Surface(
-                color = ObsidianSurface.copy(alpha = 0.80f),
+                color = tokens.surface.copy(alpha = 0.86f),
                 border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.45f)),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -1467,7 +1518,7 @@ private fun GhostLabTabContent(
                     Text(
                         text = "Save a replay after any match or import a DNA code to duel an evolving Shadow Ghost rival.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1487,13 +1538,13 @@ private fun GhostLabTabContent(
                 val record = rivalRecords[dna.replayId] ?: com.example.model.GhostRivalRecord(replayId = dna.replayId)
                 val tier = record.tier
                 val tierColor = when (tier) {
-                    com.example.model.GhostRivalTier.ECHO -> AetherCyan
+                    com.example.model.GhostRivalTier.ECHO -> tokens.accentPrimary
                     com.example.model.GhostRivalTier.VETERAN -> EmeraldGuard
                     com.example.model.GhostRivalTier.APEX -> SolarGold
                     com.example.model.GhostRivalTier.NEMESIS -> CrimsonStrike
                 }
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.84f),
+                    color = tokens.surface.copy(alpha = 0.88f),
                     border = BorderStroke(0.75.dp, tierColor.copy(alpha = 0.58f)),
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -1556,14 +1607,14 @@ private fun GhostLabTabContent(
                             Text(
                                 text = dna.sourceLabel,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = dna.summaryLine,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                color = TextSecondary,
+                                color = tokens.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -1584,7 +1635,7 @@ private fun GhostLabTabContent(
                             Icon(
                                 imageVector = Icons.Filled.Share,
                                 contentDescription = "Share Shadow Ghost DNA code",
-                                tint = AetherCyan,
+                                tint = tokens.accentPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }

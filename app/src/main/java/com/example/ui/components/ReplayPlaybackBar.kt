@@ -34,12 +34,8 @@ import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun ReplayPlaybackBar(
@@ -63,9 +59,10 @@ fun ReplayPlaybackBar(
     onToggleHighlightReel: () -> Unit = {},
     onJumpNextBookmark: () -> Unit = {}
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.94f),
-        border = BorderStroke(AetherDimens.StrokeThin, AetherCyan.copy(alpha = 0.65f)),
+        color = tokens.surface.copy(alpha = 0.94f),
+        border = BorderStroke(AetherDimens.StrokeThin, tokens.accentPrimary.copy(alpha = 0.65f)),
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
@@ -103,7 +100,7 @@ fun ReplayPlaybackBar(
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = null,
-                        tint = if (isPaused) SolarGold else TextSecondary,
+                        tint = if (isPaused) SolarGold else tokens.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -144,7 +141,7 @@ fun ReplayPlaybackBar(
                     Icon(
                         imageVector = if (isNearBookmark) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                         contentDescription = "Toggle keyframe bookmark",
-                        tint = if (isNearBookmark) SolarGold else TextSecondary,
+                        tint = if (isNearBookmark) SolarGold else tokens.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -178,7 +175,7 @@ fun ReplayPlaybackBar(
             Text(
                 text = stringResource(R.string.replay_frame_counter, currentFrame, totalFrames),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary,
+                color = tokens.textPrimary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             ReplayChipButton(
@@ -209,9 +206,10 @@ private fun ReplayChipButton(
     leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = if (active) accent.copy(alpha = 0.2f) else ObsidianElevated,
-        border = BorderStroke(AetherDimens.StrokeThin, if (active) accent else ObsidianOutline),
+        color = if (active) accent.copy(alpha = 0.2f) else tokens.elevated,
+        border = BorderStroke(AetherDimens.StrokeThin, if (active) accent else tokens.outline),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .defaultMinSize(minHeight = AetherDimens.MinTouchTarget)
@@ -229,7 +227,7 @@ private fun ReplayChipButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (active) accent else TextSecondary,
+                color = if (active) accent else tokens.textSecondary,
                 maxLines = 1
             )
         }

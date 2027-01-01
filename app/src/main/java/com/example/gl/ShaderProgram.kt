@@ -42,6 +42,7 @@ class MainPbrShader {
     val uShadowFilterModeLoc: Int
     val uGroundAoStrengthLoc: Int
     val uRimBoostScaleLoc: Int
+    val uWeatherIntensityLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -79,6 +80,7 @@ class MainPbrShader {
         uShadowFilterModeLoc = GLES30.glGetUniformLocation(programId, "uShadowFilterMode")
         uGroundAoStrengthLoc = GLES30.glGetUniformLocation(programId, "uGroundAoStrength")
         uRimBoostScaleLoc = GLES30.glGetUniformLocation(programId, "uRimBoostScale")
+        uWeatherIntensityLoc = GLES30.glGetUniformLocation(programId, "uWeatherIntensity")
     }
 
     fun use() {
@@ -158,6 +160,7 @@ class MainPbrShader {
             uniform int uShadowFilterMode;
             uniform float uGroundAoStrength;
             uniform float uRimBoostScale;
+            uniform float uWeatherIntensity;
 
             out vec4 fragColor;
 
@@ -288,6 +291,7 @@ class MainPbrShader {
                     float gridFade = 1.0 - smoothstep(7.0, 15.5, radialDist);
                     float gx = abs(fract(vWorldPos.x * 0.8) - 0.5);
                     float gz = abs(fract(vWorldPos.z * 0.8) - 0.5);
+                    float seamMask = smoothstep(0.455, 0.495, max(gx, gz)) * gridFade;
                     float line = smoothstep(0.478, 0.497, max(gx, gz)) * gridFade;
                     float ringPulse = 0.90 + 0.10 * sin(uTime * 1.9);
                     float centerRing = (1.0 - smoothstep(0.035, 0.095, abs(radialDist - 3.6))) * ringPulse;
@@ -295,19 +299,46 @@ class MainPbrShader {
                     float edgeDist = abs(abs(vWorldPos.x) - 6.35);
                     float cornerLine = (1.0 - smoothstep(0.02, 0.075, edgeDist)) * (1.0 - smoothstep(1.9, 2.5, abs(vWorldPos.z)));
                     float mask = clamp(line * 0.36 + centerRing * 0.84 + innerRing, 0.0, 1.0);
+                    float wetLvl = clamp(uWeatherIntensity, 0.0, 1.0);
+                    // Multi-frequency puddle map creates mirror-slick wet pools beside matte scuffed stone
+                    float pn1 = sin(vWorldPos.x * 0.95 + vWorldPos.z * 0.72) * cos(vWorldPos.z * 1.18 - vWorldPos.x * 0.65);
+                    float pn2 = sin(vWorldPos.x * 2.35 - vWorldPos.z * 1.85) * 0.5;
+                    float puddle = smoothstep(0.08 - wetLvl * 0.38, 0.58 - wetLvl * 0.22, pn1 + pn2 * 0.45) * gridFade;
                     float floorScuff = 0.5 + 0.5 * sin(vWorldPos.x * 3.7 + vWorldPos.z * 2.9) * cos(vWorldPos.z * 4.3 - vWorldPos.x * 1.9);
-                    float ripple = pow(max(0.0, sin(radialDist * 2.4 - uTime * 2.2)), 10.0) * (1.0 - smoothstep(2.8, 6.2, radialDist)) * 0.14;
-                    rough = clamp(rough + (floorScuff - 0.5) * 0.18 - centerRing * 0.08, 0.06, 0.96);
+                    // Animated concentric water ripples inside wet puddles & storm rain rings
+                    float ripCellX = fract(vWorldPos.x * 0.9) - 0.5;
+                    float ripCellZ = fract(vWorldPos.z * 0.9) - 0.5;
+                    float ripD = length(vec2(ripCellX, ripCellZ));
+                    float ripPhase = fract(uTime * (0.45 + wetLvl * 0.65) + sin(floor(vWorldPos.x * 0.9) * 12.9 + floor(vWorldPos.z * 0.9) * 78.2) * 0.5);
+                    float rainRipple = (1.0 - smoothstep(0.0, 0.055, abs(ripD - ripPhase * 0.42))) * (1.0 - ripPhase) * puddle * (0.28 + wetLvl * 0.72);
+                    float rippleWave = pow(max(0.0, sin(radialDist * 2.4 - uTime * 2.2)), 10.0) * (1.0 - smoothstep(2.8, 6.2, radialDist)) * 0.14;
+                    vec2 puddleGrad = vec2(
+                        cos(vWorldPos.x * 3.2 + uTime * 1.7) * 0.025 + ripCellX * rainRipple * 0.45,
+                        cos(vWorldPos.z * 3.6 - uTime * 1.5) * 0.025 + ripCellZ * rainRipple * 0.45
+                    );
+                    N = normalize(N + vec3(puddleGrad.x * puddle, 0.0, puddleGrad.y * puddle));
+                    // Crevice dirt darkening in tile seams + glossy darkening in wet puddles
+                    albedo *= (1.0 - seamMask * 0.22);
+                    albedo *= mix(1.0, 0.76, puddle * (0.45 + wetLvl * 0.55));
+                    rough = clamp(mix(rough + (floorScuff - 0.5) * 0.18 - centerRing * 0.08, 0.075, puddle * (0.65 + wetLvl * 0.35)), 0.06, 0.96);
+                    metal = clamp(mix(metal, max(metal, 0.56), puddle * (0.55 + wetLvl * 0.45)), 0.0, 1.0);
                     albedo = mix(albedo, secLin, mask * 0.52);
                     albedo = mix(albedo, rimLightLin, cornerLine * 0.48);
-                    emissive += secLin * mask * 0.38 + rimLightLin * (cornerLine * 0.44 + ripple);
+                    emissive += secLin * mask * 0.38 + rimLightLin * (cornerLine * 0.44 + rippleWave + rainRipple * 0.16);
                 } else if (uPatternType == 3) {
-                    float panel = smoothstep(0.455, 0.492, abs(fract(vWorldPos.y * 3.2) - 0.5));
-                    float rivet = smoothstep(0.46, 0.495, abs(fract(vWorldPos.x * 4.5 + vWorldPos.z * 4.5) - 0.5));
+                    float py = abs(fract(vWorldPos.y * 3.2) - 0.5);
+                    float pxz = abs(fract(vWorldPos.x * 4.5 + vWorldPos.z * 4.5) - 0.5);
+                    float panel = smoothstep(0.455, 0.492, py);
+                    float rivet = smoothstep(0.46, 0.495, pxz);
+                    float crevice = smoothstep(0.478, 0.50, max(py, pxz));
+                    float edgeWear = smoothstep(0.40, 0.46, py) * (1.0 - crevice) * clamp(metal + 0.25, 0.0, 1.0);
                     float bevel = panel * 0.65 + rivet * 0.25;
-                    albedo = mix(albedo, secLin, bevel * 0.40);
-                    rough = clamp(rough + panel * 0.10 - rivet * 0.05, 0.06, 0.98);
-                    N = normalize(N + vec3(sin(vWorldPos.x * 44.0) * 0.025, sin(vWorldPos.y * 44.0) * 0.048, 0.0));
+                    float grime = smoothstep(0.55, 0.0, vWorldPos.y) * 0.18 + crevice * 0.24;
+                    albedo = mix(albedo, secLin, bevel * 0.38);
+                    albedo = mix(albedo, albedo * 0.52, grime);
+                    albedo = mix(albedo, vec3(0.76, 0.80, 0.86), edgeWear * 0.18);
+                    rough = clamp(rough + panel * 0.10 + grime * 0.22 - rivet * 0.05 - edgeWear * 0.14, 0.06, 0.98);
+                    N = normalize(N + vec3(sin(vWorldPos.x * 44.0) * 0.028, sin(vWorldPos.y * 44.0) * 0.052, 0.0));
                 } else if (uPatternType == 4) {
                     float wave = 0.5 + 0.5 * sin(vWorldPos.x * 2.5 + uTime * 2.4) * cos(vWorldPos.z * 2.5 - uTime * 1.8);
                     float wave2 = 0.5 + 0.5 * sin(vWorldPos.y * 5.2 - uTime * 4.6);
@@ -335,6 +366,31 @@ class MainPbrShader {
                     float soft = exp(-r2 * 4.4) * (1.0 - smoothstep(0.62, 1.0, r2));
                     fragColor = vec4(encodeHdr(baseLin), soft * uAlpha);
                     return;
+                } else if (uPatternType == 8) {
+                    // Interior-mapped parallax skyscraper windows with recessed lit rooms + reflective Fresnel glass
+                    vec2 tileCoord = vec2(vWorldPos.x * 1.65 + vWorldPos.z * 0.85, vWorldPos.y * 1.55);
+                    vec2 cellId = floor(tileCoord);
+                    vec2 cellUv = fract(tileCoord);
+                    float mullion = smoothstep(0.41, 0.45, max(abs(cellUv.x - 0.5), abs(cellUv.y - 0.5)));
+                    float roomSeed = fract(sin(dot(cellId, vec2(127.1, 311.7))) * 43758.5453);
+                    float roomLit = step(0.42, roomSeed);
+                    // Parallax ray projection into recessed room box behind the window pane
+                    vec2 parallaxShift = clamp(V.xy / max(abs(V.z) + 0.55, 0.35), vec2(-0.45), vec2(0.45)) * 0.34;
+                    vec2 interiorUv = clamp(cellUv - parallaxShift, vec2(0.0), vec2(1.0));
+                    float backWall = 1.0 - smoothstep(0.18, 0.55, abs(interiorUv.y - 0.48)) * 0.45;
+                    float ceilingBand = smoothstep(0.68, 0.92, interiorUv.y);
+                    float floorBand = smoothstep(0.28, 0.04, interiorUv.y);
+                    float furniture = step(0.56, fract(roomSeed * 17.3)) * (1.0 - smoothstep(0.22, 0.36, interiorUv.y)) * step(0.32, abs(interiorUv.x - 0.5));
+                    vec3 warmLamp = vec3(1.0, 0.78, 0.46);
+                    vec3 coolOffice = mix(secLin, rimLightLin, 0.55);
+                    vec3 roomTone = mix(warmLamp, coolOffice, step(0.62, fract(roomSeed * 7.1)));
+                    float roomLightFlicker = 0.92 + 0.08 * sin(uTime * 1.8 + roomSeed * 25.0);
+                    vec3 interiorCol = roomTone * (0.36 + 0.52 * backWall + 0.35 * ceilingBand - 0.25 * floorBand) * (1.0 - furniture * 0.58) * roomLightFlicker;
+                    float glassMask = 1.0 - mullion;
+                    albedo = mix(baseLin * 0.72, baseLin * 0.22, glassMask);
+                    rough = mix(0.52, 0.08, glassMask);
+                    metal = mix(0.48, 0.88, glassMask);
+                    emissive += interiorCol * roomLit * glassMask * (0.38 + uEmissiveStrength * 0.85);
                 }
 
                 float shadow = calcShadow(vLightSpacePos, N, L);
@@ -349,9 +405,14 @@ class MainPbrShader {
 
                 vec3 R = reflect(-V, N);
                 float envT = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 envReflect = mix(skyBotLin * 0.38, skyTopLin * 1.10 + rimLightLin * 0.22, smoothstep(0.1, 0.9, envT));
+                // Analytical HDRI sky IBL with horizon cloud band & solar specular lobe
+                float envSun = pow(max(dot(R, L), 0.0), mix(18.0, 4.0, rough));
+                float envHorizon = exp(-abs(R.y - 0.08) * 6.5);
+                vec3 envReflect = mix(skyBotLin * 0.36, skyTopLin * 1.12 + rimLightLin * 0.24, smoothstep(0.1, 0.9, envT))
+                    + keyLightLin * envSun * (0.48 * (1.0 - rough * 0.65))
+                    + mix(skyBotLin, rimLightLin, 0.55) * envHorizon * 0.26;
                 float specPower = 1.0 - rough;
-                vec3 iblSpec = envReflect * F * (0.14 + 0.78 * metal) * specPower * specPower;
+                vec3 iblSpec = envReflect * F * (0.16 + 0.82 * metal) * specPower * specPower;
 
                 float shininess = mix(220.0, 12.0, rough * rough);
                 float specNorm = (shininess + 8.0) / 25.1327;
@@ -410,27 +471,34 @@ class MainPbrShader {
                     float wrapNdotL = max((dot(N, L) + 0.36) / 1.36, 0.0);
                     vec3 directDiffuse = diffuseColor * keyLightLin * NdotL * 1.54 * shadow;
                     if (uSubsurface > 0.01) {
-                        vec3 sssTint = vec3(0.96, 0.28, 0.14) * uSubsurface * wrapNdotL * (1.0 - NdotL) * 0.56;
-                        directDiffuse += albedo * sssTint * (0.35 + 0.65 * shadow);
+                        vec3 sssTint = vec3(0.96, 0.32, 0.16) * uSubsurface * wrapNdotL * (1.0 - NdotL) * 0.56;
+                        float backTrans = pow(max(dot(V, -L), 0.0), 3.0) * uSubsurface * 0.42;
+                        directDiffuse += albedo * (sssTint + keyLightLin * backTrans) * (0.35 + 0.65 * shadow);
                     }
                     vec3 specular = F * specNorm * pow(NdotH, shininess) * keyLightLin * (0.50 + 0.80 * specPower) * shadow + anisoSpec + clearcoatSpec;
-                    vec3 rimLight = (rimLightLin * 0.58 + skyTopLin * 0.24) * rim * (0.42 + 0.44 * specPower) * rimPop + silhouetteLift;
-                    vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.36, hemi);
-                    vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.36) * groundAo;
-                    color = ambient + directDiffuse + specular + iblSpec * 1.12 + rimLight + pointContrib + emissive;
+                    vec3 rimLight = (rimLightLin * 0.60 + skyTopLin * 0.26) * rim * (0.44 + 0.44 * specPower) * rimPop + silhouetteLift;
+                    vec3 skyFill = mix(skyBotLin * 0.18, skyTopLin * 0.38, hemi);
+                    vec3 ambient = albedo * (mix(ambientLin * 0.22, ambientLin * 0.62, hemi) + skyFill * 0.38) * groundAo;
+                    color = ambient + directDiffuse + specular + iblSpec * 1.16 + rimLight + pointContrib + emissive;
                 }
 
-                // Floor arena spotlight focus & Fresnel wet-sheen lift near duel zone
+                // Floor arena spotlight focus & SSR-style Fresnel wet-sheen lift near duel zone
                 if (uPatternType == 2) {
-                    float arenaFocus = 1.0 - smoothstep(4.6, 11.8, length(vWorldPos.xz));
-                    float sheenLift = fresnel * metal * 0.28 * arenaFocus;
-                    color = color * (0.46 + 0.54 * arenaFocus) + mix(skyTopLin, rimLightLin, 0.45) * sheenLift;
+                    float arenaFocus = 1.0 - smoothstep(4.6, 12.2, length(vWorldPos.xz));
+                    float ssrSheen = fresnel * metal * (0.32 + uWeatherIntensity * 0.24) * arenaFocus;
+                    vec3 horizonRefl = mix(skyTopLin, rimLightLin, 0.48) + keyLightLin * pow(max(dot(R, L), 0.0), 12.0) * 0.35;
+                    color = color * (0.46 + 0.54 * arenaFocus) + horizonRefl * ssrSheen;
                 }
 
+                // Depth + ground-hugging height fog blended with cool Rayleigh aerial scattering
                 float dist = length(uCameraPos - vWorldPos);
-                float fogDist = dist * uFogDensity;
-                float fogFactor = clamp(1.0 - exp(-(fogDist * fogDist)), 0.0, 0.84);
-                vec3 aerialFog = mix(fogLin, mix(fogLin, skyTopLin, 0.24), fogFactor * 0.65);
+                float heightAtten = exp(-max(vWorldPos.y, 0.0) * 0.42);
+                float fogDist = dist * uFogDensity * (1.0 + uWeatherIntensity * 0.28);
+                float distFog = 1.0 - exp(-(fogDist * fogDist));
+                float groundMist = clamp(dist * 0.028 * heightAtten * (0.45 + uWeatherIntensity * 0.75), 0.0, 0.45);
+                float fogFactor = clamp(distFog + groundMist * (1.0 - distFog), 0.0, 0.86);
+                vec3 rayleighTint = mix(fogLin, vec3(0.32, 0.52, 0.88) * 0.45 + skyTopLin * 0.65, 0.34);
+                vec3 aerialFog = mix(fogLin, rayleighTint, smoothstep(0.15, 0.85, fogFactor));
                 color = mix(color, aerialFog, fogFactor);
 
                 fragColor = vec4(encodeHdr(color), uAlpha);
@@ -562,6 +630,7 @@ class SkyboxShader {
     val uThemeModeLoc: Int
     val uHdrEncodeScaleLoc: Int
     val uLightShaftStrengthLoc: Int
+    val uWeatherIntensityLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -572,6 +641,7 @@ class SkyboxShader {
         uThemeModeLoc = GLES30.glGetUniformLocation(programId, "uThemeMode")
         uHdrEncodeScaleLoc = GLES30.glGetUniformLocation(programId, "uHdrEncodeScale")
         uLightShaftStrengthLoc = GLES30.glGetUniformLocation(programId, "uLightShaftStrength")
+        uWeatherIntensityLoc = GLES30.glGetUniformLocation(programId, "uWeatherIntensity")
     }
 
     fun use() { GLES30.glUseProgram(programId) }
@@ -597,10 +667,34 @@ class SkyboxShader {
             uniform int uThemeMode;
             uniform float uHdrEncodeScale;
             uniform float uLightShaftStrength;
+            uniform float uWeatherIntensity;
             out vec4 fragColor;
 
             float hash(vec2 p) {
                 return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+
+            float vnoise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                float a = hash(i);
+                float b = hash(i + vec2(1.0, 0.0));
+                float c = hash(i + vec2(0.0, 1.0));
+                float d = hash(i + vec2(1.0, 1.0));
+                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            }
+
+            float fbm3(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+                for (int i = 0; i < 3; ++i) {
+                    v += a * vnoise(p);
+                    p = rot * p * 2.04;
+                    a *= 0.5;
+                }
+                return v;
             }
 
             vec3 srgbToLinear(vec3 c) {
@@ -610,25 +704,35 @@ class SkyboxShader {
 
             void main() {
                 float t = clamp(vUv.y, 0.0, 1.0);
+                float w = clamp(uWeatherIntensity, 0.0, 1.0);
                 vec3 topLin = srgbToLinear(uTopColor);
                 vec3 botLin = srgbToLinear(uBottomColor);
                 vec3 rimLin = srgbToLinear(uRimColor);
 
-                vec3 sky = mix(botLin, topLin, smoothstep(0.08, 0.92, t));
-                float horizon = exp(-abs(vUv.y - 0.34) * 7.5);
-                sky += rimLin * horizon * 0.18;
+                // Rayleigh atmospheric scattering zenith-to-horizon shift
+                vec3 rayleighSky = mix(botLin, topLin * 0.92 + vec3(0.02, 0.05, 0.14), smoothstep(0.06, 0.92, t));
+                vec3 sky = mix(rayleighSky, rayleighSky * 0.68, w * 0.45);
+                float horizon = exp(-abs(vUv.y - 0.34) * 6.8);
+                sky += mix(rimLin, vec3(0.95, 0.72, 0.48), 0.25) * horizon * (0.20 + 0.08 * (1.0 - w));
 
                 // Subtle layered atmospheric horizon haze behind silhouettes
                 float midHaze = exp(-abs(vUv.y - 0.42) * 10.5) * (0.72 + 0.28 * sin(vUv.x * 5.0 - uTime * 0.07));
                 sky += mix(botLin, rimLin, 0.45) * midHaze * 0.14;
 
                 if (uThemeMode == 0) {
-                    float c1 = sin(vUv.x * 5.5 + uTime * 0.08) * cos(vUv.x * 11.0 - uTime * 0.05 + vUv.y * 6.0);
-                    float c2 = sin(vUv.x * 14.0 - uTime * 0.11 + 1.7) * 0.5 + 0.5;
-                    float cloudMask = smoothstep(0.36, 0.58, vUv.y) * (1.0 - smoothstep(0.76, 0.96, vUv.y));
-                    float wisps = smoothstep(0.22, 0.86, 0.5 + 0.34 * c1 + 0.22 * (c2 - 0.5)) * cloudMask;
-                    vec3 cloudCol = mix(rimLin, topLin + vec3(0.10, 0.12, 0.16), 0.55);
-                    sky += cloudCol * wisps * 0.11;
+                    // Layered drifting self-shadowed FBM cloud banks catching warm key/rim silver lining
+                    vec2 uvCloud = vec2(vUv.x * 4.2 + uTime * (0.018 + w * 0.028), vUv.y * 2.8);
+                    float dMain = fbm3(uvCloud);
+                    float dLit = fbm3(uvCloud + vec2(-0.18, 0.14));
+                    float cloudMask = smoothstep(0.32, 0.56, vUv.y) * (1.0 - smoothstep(0.80, 0.98, vUv.y));
+                    float coverage = mix(0.46, 0.28, w);
+                    float cloudAlpha = smoothstep(coverage, coverage + 0.34, dMain) * cloudMask;
+                    float selfShadow = clamp(0.42 + (dMain - dLit) * 2.2, 0.18, 1.15);
+                    float silverEdge = smoothstep(coverage, coverage + 0.10, dMain) * (1.0 - smoothstep(coverage + 0.10, coverage + 0.26, dMain));
+                    vec3 cloudDark = mix(topLin * 0.42, botLin * 0.55, 0.4);
+                    vec3 cloudLit = mix(rimLin, vec3(1.0, 0.88, 0.74), 0.42);
+                    vec3 cloudCol = mix(cloudDark, cloudLit, selfShadow * (1.0 - w * 0.45)) + cloudLit * silverEdge * 0.28;
+                    sky = mix(sky, cloudCol, cloudAlpha * (0.48 + w * 0.22));
                     float hazeBand = exp(-abs(vUv.y - 0.44) * 14.0) * (0.75 + 0.25 * sin(vUv.x * 6.0 + uTime * 0.06));
                     sky += rimLin * hazeBand * 0.10;
                 } else if (uThemeMode == 1) {
@@ -667,8 +771,8 @@ class SkyboxShader {
                     float beamVert = smoothstep(0.18, 0.85, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
                     float beamHoriz = 1.0 - abs(vUv.x - 0.52) * 0.75;
                     float shaft = (beam1 * 0.65 + beam2 * 0.35) * beamVert * max(beamHoriz, 0.25);
-                    vec3 shaftCol = mix(rimLin, vec3(0.95, 0.90, 0.82), 0.32);
-                    sky += shaftCol * shaft * 0.13 * uLightShaftStrength;
+                    vec3 shaftCol = mix(rimLin, vec3(1.0, 0.90, 0.78), 0.38);
+                    sky += shaftCol * shaft * 0.18 * uLightShaftStrength * (1.0 - w * 0.35);
                 }
 
                 vec3 outCol = sky * uHdrEncodeScale;
@@ -827,6 +931,8 @@ class BloomCompositeShader {
     val uHdrDecodeScaleLoc: Int
     val uFxaaModeLoc: Int
     val uInvResolutionLoc: Int
+    val uMotionBlurStrengthLoc: Int
+    val uColorGradeFilterLoc: Int
 
     init {
         programId = compileAndLink(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -840,6 +946,8 @@ class BloomCompositeShader {
         uHdrDecodeScaleLoc = GLES30.glGetUniformLocation(programId, "uHdrDecodeScale")
         uFxaaModeLoc = GLES30.glGetUniformLocation(programId, "uFxaaMode")
         uInvResolutionLoc = GLES30.glGetUniformLocation(programId, "uInvResolution")
+        uMotionBlurStrengthLoc = GLES30.glGetUniformLocation(programId, "uMotionBlurStrength")
+        uColorGradeFilterLoc = GLES30.glGetUniformLocation(programId, "uColorGradeFilter")
     }
 
     fun use() { GLES30.glUseProgram(programId) }
@@ -868,6 +976,8 @@ class BloomCompositeShader {
             uniform float uHdrDecodeScale;
             uniform int uFxaaMode;
             uniform vec2 uInvResolution;
+            uniform float uMotionBlurStrength;
+            uniform int uColorGradeFilter;
             out vec4 fragColor;
 
             vec3 acesFilm(vec3 x) {
@@ -937,20 +1047,37 @@ class BloomCompositeShader {
 
             void main() {
                 vec3 linearScene;
+                vec2 centerDir = vUv - vec2(0.5);
+                float blurAmt = clamp(uMotionBlurStrength, 0.0, 0.35);
                 if (uPostFxPulse > 0.01) {
-                    vec2 dir = vUv - vec2(0.5);
-                    vec2 shift = dir * (uPostFxPulse * 0.018);
+                    vec2 shift = centerDir * (uPostFxPulse * 0.018);
                     float r = texture(uSceneTex, clamp(vUv + shift, 0.001, 0.999)).r;
                     float g = texture(uSceneTex, vUv).g;
                     float b = texture(uSceneTex, clamp(vUv - shift, 0.001, 0.999)).b;
-                    vec3 radial = texture(uSceneTex, clamp(vUv - dir * (uPostFxPulse * 0.028), 0.001, 0.999)).rgb;
-                    linearScene = mix(vec3(r, g, b), radial, 0.35) * uHdrDecodeScale;
+                    vec3 baseSample = vec3(r, g, b);
+                    if (blurAmt > 0.01) {
+                        vec3 acc = baseSample * 0.36;
+                        acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.08), 0.001, 0.999)).rgb * 0.24;
+                        acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.16), 0.001, 0.999)).rgb * 0.18;
+                        acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.25), 0.001, 0.999)).rgb * 0.13;
+                        acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.34), 0.001, 0.999)).rgb * 0.09;
+                        linearScene = acc * uHdrDecodeScale;
+                    } else {
+                        vec3 radial = texture(uSceneTex, clamp(vUv - centerDir * (uPostFxPulse * 0.028), 0.001, 0.999)).rgb;
+                        linearScene = mix(baseSample, radial, 0.35) * uHdrDecodeScale;
+                    }
+                } else if (blurAmt > 0.01) {
+                    vec3 acc = sampleFxaa(vUv) * 0.42;
+                    acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.08), 0.001, 0.999)).rgb * 0.24;
+                    acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.17), 0.001, 0.999)).rgb * 0.18;
+                    acc += texture(uSceneTex, clamp(vUv - centerDir * (blurAmt * 0.26), 0.001, 0.999)).rgb * 0.16;
+                    linearScene = acc * uHdrDecodeScale;
                 } else {
                     linearScene = sampleFxaa(vUv) * uHdrDecodeScale;
                 }
 
                 float styleBloom = uBloomStrength + uPostFxPulse * 0.48;
-                float exposure = 1.20;
+                float exposure = 1.18;
                 if (uVisualStyle == 1) {
                     styleBloom *= 0.48;
                     exposure = 1.24;
@@ -964,13 +1091,16 @@ class BloomCompositeShader {
                 vec3 hdr = (linearScene + linearBloom) * exposure;
                 vec3 mapped = acesFilm(hdr);
 
-                // Subtle split-tone color grading tuned per VisualStyle
+                // Gentle filmic S-curve contrast keeping shadow detail and highlight roll-off restrained
+                mapped = mix(mapped, smoothstep(0.0, 1.0, mapped), 0.14);
+
+                // Cinema split-tone color grading tuned per VisualStyle (warm golden highs vs cool teal/blue shadows)
                 float lum = luma(mapped);
-                float shadowMask = 1.0 - smoothstep(0.0, 0.45, lum);
-                float highlightMask = smoothstep(0.50, 1.0, lum);
+                float shadowMask = 1.0 - smoothstep(0.0, 0.46, lum);
+                float highlightMask = smoothstep(0.48, 1.0, lum);
                 if (uVisualStyle == 0) {
-                    mapped += vec3(-0.012, 0.004, 0.024) * shadowMask * 0.55;
-                    mapped += vec3(0.024, 0.014, -0.008) * highlightMask * 0.55;
+                    mapped += vec3(-0.015, 0.005, 0.028) * shadowMask * 0.62;
+                    mapped += vec3(0.028, 0.015, -0.010) * highlightMask * 0.62;
                 } else if (uVisualStyle == 1) {
                     mapped += vec3(-0.006, 0.002, 0.016) * shadowMask * 0.42;
                     mapped += vec3(0.018, 0.012, -0.004) * highlightMask * 0.45;
@@ -981,11 +1111,27 @@ class BloomCompositeShader {
                     mapped += vec3(0.030, 0.010, 0.022) * highlightMask * 0.50;
                 }
 
+                // Optional Photo Mode GPU color filter
+                if (uColorGradeFilter == 1) {
+                    // Noir
+                    float g = luma(mapped);
+                    mapped = vec3(smoothstep(0.02, 0.96, g));
+                } else if (uColorGradeFilter == 2) {
+                    // Warm Sunset
+                    mapped *= vec3(1.12, 0.98, 0.84);
+                } else if (uColorGradeFilter == 3) {
+                    // Neon Cyber
+                    mapped = mix(vec3(lum), mapped, 1.24) * vec3(0.92, 1.02, 1.12);
+                } else if (uColorGradeFilter == 4) {
+                    // Vintage Film
+                    mapped = mix(vec3(lum), mapped * vec3(1.06, 1.01, 0.90), 0.82) + vec3(0.02, 0.015, 0.008);
+                }
+
                 // Subtle cinematic radial vignette that tightens on high-impact counters, EX bursts, and KO blows
-                float radialDist = length(vUv - vec2(0.5));
+                float radialDist = length(centerDir);
                 float vignette = smoothstep(1.18, 0.42, radialDist);
-                float impactTighten = clamp(uPostFxPulse * 0.16, 0.0, 0.16);
-                float edgeDark = 0.89 - impactTighten;
+                float impactTighten = clamp(uPostFxPulse * 0.16 + blurAmt * 0.22, 0.0, 0.24);
+                float edgeDark = 0.88 - impactTighten;
                 mapped *= (edgeDark + (1.0 - edgeDark) * vignette);
 
                 // Subtle anti-banding dither removes 8-bit sky/fog gradient steps on dark obsidian stages

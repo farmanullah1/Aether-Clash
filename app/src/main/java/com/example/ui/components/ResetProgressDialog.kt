@@ -31,16 +31,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.CrimsonStrike
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalThemeTokens
 
 @Composable
 fun ResetProgressDialog(
     onDismiss: () -> Unit,
     onConfirm: (clearRecords: Boolean, clearArcadeAndSurvival: Boolean, clearTrials: Boolean) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     var clearRecords by remember { mutableStateOf(false) }
     var clearArcadeAndSurvival by remember { mutableStateOf(false) }
     var clearTrials by remember { mutableStateOf(false) }
@@ -48,16 +46,16 @@ fun ResetProgressDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ObsidianSurface,
-        titleContentColor = Color.White,
-        textContentColor = TextSecondary,
+        containerColor = tokens.surface,
+        titleContentColor = tokens.textPrimary,
+        textContentColor = tokens.textSecondary,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.testTag("reset_progress_dialog"),
         title = {
             Text(
                 text = stringResource(R.string.settings_reset_progress_title),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
+                color = tokens.textPrimary
             )
         },
         text = {
@@ -65,7 +63,7 @@ fun ResetProgressDialog(
                 Text(
                     text = stringResource(R.string.settings_reset_progress_body),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = tokens.textSecondary
                 )
                 ResetOptionRow(
                     title = stringResource(R.string.settings_reset_records_label),
@@ -100,7 +98,7 @@ fun ResetProgressDialog(
                 Text(
                     text = stringResource(R.string.settings_reset_cancel),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = tokens.textSecondary
                 )
             }
         },
@@ -111,8 +109,8 @@ fun ResetProgressDialog(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CrimsonStrike,
                     contentColor = Color.White,
-                    disabledContainerColor = ObsidianElevated,
-                    disabledContentColor = TextSecondary
+                    disabledContainerColor = tokens.elevated,
+                    disabledContentColor = tokens.textSecondary
                 ),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
@@ -136,9 +134,10 @@ private fun ResetOptionRow(
     onToggle: () -> Unit,
     testTag: String
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = if (checked) CrimsonStrike.copy(alpha = 0.14f) else ObsidianElevated,
-        border = BorderStroke(1.dp, if (checked) CrimsonStrike else ObsidianOutline),
+        color = if (checked) CrimsonStrike.copy(alpha = 0.14f) else tokens.elevated,
+        border = BorderStroke(1.dp, if (checked) CrimsonStrike else tokens.outline),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -158,7 +157,7 @@ private fun ResetOptionRow(
                 onCheckedChange = null,
                 colors = CheckboxDefaults.colors(
                     checkedColor = CrimsonStrike,
-                    uncheckedColor = TextSecondary,
+                    uncheckedColor = tokens.textSecondary,
                     checkmarkColor = Color.White
                 )
             )
@@ -166,12 +165,12 @@ private fun ResetOptionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    color = tokens.textPrimary
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = tokens.textSecondary
                 )
             }
         }

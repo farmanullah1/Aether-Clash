@@ -57,6 +57,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.combatColorsFor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,6 +68,7 @@ fun CustomizeFightersTab(
     onSelectPreviewFighter: (FighterSpec) -> Unit,
     onUpdate: ((PlayerCustomization) -> PlayerCustomization) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space16)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(AetherDimens.Space8)) {
             items(FighterCatalog.fighters, key = { it.id }) { f ->
@@ -78,10 +80,10 @@ fun CustomizeFightersTab(
                         .heightIn(min = 48.dp)
                         .testTag("customize_fighter_${f.id}"),
                     shape = MaterialTheme.shapes.small,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else ObsidianSurface,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else tokens.surface,
                     border = BorderStroke(
                         if (selected) 1.5.dp else 1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline
+                        if (selected) MaterialTheme.colorScheme.primary else tokens.outline
                     )
                 ) {
                     Row(
@@ -98,7 +100,7 @@ fun CustomizeFightersTab(
                         Text(
                             text = f.name.uppercase(),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) TextPrimary else TextSecondary,
+                            color = if (selected) tokens.textPrimary else tokens.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -127,7 +129,7 @@ fun CustomizeFightersTab(
         Text(
             text = stringResource(R.string.customize_mirror_note),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted
+            color = tokens.textSecondary.copy(alpha = 0.78f)
         )
 
         SectionHeader(stringResource(R.string.customize_section_vfx))
@@ -191,6 +193,7 @@ fun CustomizeThemeTab(
     customization: PlayerCustomization,
     onUpdate: ((PlayerCustomization) -> PlayerCustomization) -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     val previewColors = combatColorsFor(customization.colorblindPalette)
 
     Column(verticalArrangement = Arrangement.spacedBy(AetherDimens.Space16)) {
@@ -229,9 +232,9 @@ fun CustomizeThemeTab(
 
         SectionHeader(stringResource(R.string.customize_preview_bars))
         Surface(
-            color = ObsidianSurface,
+            color = tokens.surface,
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, ObsidianOutline),
+            border = BorderStroke(1.dp, tokens.outline),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -251,7 +254,7 @@ fun CustomizeThemeTab(
                                 .fillMaxWidth()
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(ObsidianVoid)
+                                .background(tokens.background)
                         ) {
                             Box(
                                 Modifier
@@ -270,7 +273,7 @@ fun CustomizeThemeTab(
                                 .fillMaxWidth()
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(ObsidianVoid)
+                                .background(tokens.background)
                         ) {
                             Box(
                                 Modifier
@@ -300,10 +303,11 @@ fun CustomizeThemeTab(
 
 @Composable
 internal fun SectionHeader(title: String) {
+    val tokens = LocalThemeTokens.current
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge,
-        color = TextSecondary,
+        color = tokens.textSecondary,
         modifier = Modifier.padding(top = 4.dp)
     )
 }
@@ -317,8 +321,9 @@ internal fun ColorSwatchChip(
     onClick: () -> Unit,
     secondarySwatch: Color? = null
 ) {
+    val tokens = LocalThemeTokens.current
     val borderColor by animateColorAsState(
-        targetValue = if (selected) swatch else ObsidianOutline,
+        targetValue = if (selected) swatch else tokens.outline,
         animationSpec = spring(),
         label = "swatchBorder"
     )
@@ -328,7 +333,7 @@ internal fun ColorSwatchChip(
             .heightIn(min = 48.dp)
             .testTag(tag),
         shape = MaterialTheme.shapes.small,
-        color = if (selected) swatch.copy(alpha = 0.16f) else ObsidianElevated,
+        color = if (selected) swatch.copy(alpha = 0.16f) else tokens.elevated,
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor)
     ) {
         Row(
@@ -364,7 +369,7 @@ internal fun ColorSwatchChip(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) TextPrimary else TextSecondary,
+                color = if (selected) tokens.textPrimary else tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

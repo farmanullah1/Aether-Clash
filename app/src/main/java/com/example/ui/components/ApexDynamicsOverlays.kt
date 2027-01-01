@@ -57,13 +57,8 @@ import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 
 /**
@@ -76,9 +71,10 @@ fun RivalryBanterBanner(
     customPortraits: Map<String, Bitmap>,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val exchange = remember(p1.id, p2.id) { FighterDialogueCatalog.rivalryFor(p1.id, p2.id) }
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.86f),
+        color = tokens.surface.copy(alpha = 0.90f),
         border = BorderStroke(0.75.dp, SolarGold.copy(alpha = 0.65f)),
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
@@ -106,18 +102,18 @@ fun RivalryBanterBanner(
                     fighter = p1,
                     customPortraits = customPortraits,
                     size = 38.dp,
-                    borderColor = AetherCyan
+                    borderColor = tokens.accentPrimary
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = p1.name.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
-                        color = AetherCyan
+                        color = tokens.accentPrimary
                     )
                     Text(
                         text = "\"${exchange.p1Line}\"",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, fontStyle = FontStyle.Italic),
-                        color = TextPrimary,
+                        color = tokens.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -131,7 +127,7 @@ fun RivalryBanterBanner(
                     Text(
                         text = "\"${exchange.p2Line}\"",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, fontStyle = FontStyle.Italic),
-                        color = TextPrimary,
+                        color = tokens.textPrimary,
                         textAlign = TextAlign.End,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -157,15 +153,16 @@ fun RunPerkDraftModal(
     onSelectPerk: (String) -> Unit,
     onSkip: () -> Unit
 ) {
+    val tokens = LocalThemeTokens.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.86f))
+            .background(tokens.background.copy(alpha = if (tokens.isLight) 0.68f else 0.86f))
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.96f),
+            color = tokens.surface.copy(alpha = 0.96f),
             border = BorderStroke(1.dp, EmeraldGuard.copy(alpha = 0.72f)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -186,7 +183,7 @@ fun RunPerkDraftModal(
                 Text(
                     text = "Choose one passive upgrade to carry into the next clash.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
                     textAlign = TextAlign.Center
                 )
                 Row(
@@ -199,10 +196,10 @@ fun RunPerkDraftModal(
                             "CRIMSON" -> CrimsonStrike
                             "VIOLET" -> VioletPlasma
                             "EMERALD" -> EmeraldGuard
-                            else -> AetherCyan
+                            else -> tokens.accentPrimary
                         }
                         Surface(
-                            color = ObsidianElevated.copy(alpha = 0.92f),
+                            color = tokens.elevated.copy(alpha = 0.94f),
                             border = BorderStroke(0.75.dp, accent.copy(alpha = 0.72f)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -229,14 +226,14 @@ fun RunPerkDraftModal(
                                 Text(
                                     text = perk.title,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = perk.description,
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                    color = TextSecondary,
+                                    color = tokens.textSecondary,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -246,12 +243,12 @@ fun RunPerkDraftModal(
                 }
                 OutlinedButton(
                     onClick = onSkip,
-                    border = BorderStroke(0.5.dp, ObsidianOutline),
+                    border = BorderStroke(0.5.dp, tokens.outline),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("perk_draft_skip_button")
                 ) {
-                    Text("SKIP & CONTINUE", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text("SKIP & CONTINUE", style = MaterialTheme.typography.labelMedium, color = tokens.textSecondary)
                 }
             }
         }
@@ -266,15 +263,16 @@ fun GhostLeagueHeaderCard(
     league: GhostLeagueState,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val rankColor = when (league.rank) {
         GhostLeagueRank.BRONZE -> Color(0xFFCD7F32)
-        GhostLeagueRank.SILVER -> Color(0xFFCFD8DC)
+        GhostLeagueRank.SILVER -> Color(0xFF90A4AE)
         GhostLeagueRank.GOLD -> SolarGold
-        GhostLeagueRank.PLATINUM -> AetherCyan
+        GhostLeagueRank.PLATINUM -> tokens.accentPrimary
         GhostLeagueRank.APEX -> CrimsonStrike
     }
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.88f),
+        color = tokens.surface.copy(alpha = 0.90f),
         border = BorderStroke(0.75.dp, rankColor.copy(alpha = 0.65f)),
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
@@ -309,14 +307,14 @@ fun GhostLeagueHeaderCard(
                 Text(
                     text = "${league.leaguePoints} LP • ${league.wins}W-${league.losses}L • STREAK ${league.currentStreak}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp),
-                    color = TextPrimary,
+                    color = tokens.textPrimary,
                     maxLines = 1
                 )
             }
             LinearProgressIndicator(
                 progress = { league.rankProgressFraction },
                 color = rankColor,
-                trackColor = ObsidianOutline.copy(alpha = 0.35f),
+                trackColor = tokens.outline.copy(alpha = 0.35f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -326,7 +324,7 @@ fun GhostLeagueHeaderCard(
                 Text(
                     text = "${(target - league.leaguePoints).coerceAtLeast(0)} LP to next tier • Peak ${league.peakLp} LP",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = TextSecondary
+                    color = tokens.textSecondary
                 )
             } ?: Text(
                 text = "APEX TIER ACHIEVED • Peak ${league.peakLp} LP • ${league.promotedRivalIds.size} Elite Rivals Beaten",
@@ -346,9 +344,10 @@ fun HighlightRecapCard(
     onGenerate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val context = LocalContext.current
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.88f),
+        color = tokens.surface.copy(alpha = 0.90f),
         border = BorderStroke(0.75.dp, VioletPlasma.copy(alpha = 0.58f)),
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
@@ -400,7 +399,7 @@ fun HighlightRecapCard(
                         Icon(
                             imageVector = Icons.Filled.Share,
                             contentDescription = "Share AI highlight recap",
-                            tint = AetherCyan,
+                            tint = tokens.accentPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -432,7 +431,7 @@ fun HighlightRecapCard(
                         Text(
                             text = "Breaking down key exchanges…",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                 }
@@ -458,8 +457,8 @@ fun HighlightRecapCard(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         state.cards.forEach { card ->
                             Surface(
-                                color = ObsidianElevated.copy(alpha = 0.85f),
-                                border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                                color = tokens.elevated.copy(alpha = 0.88f),
+                                border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.45f)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -479,18 +478,18 @@ fun HighlightRecapCard(
                                         Text(
                                             text = card.timestampLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily),
-                                            color = AetherCyan
+                                            color = tokens.accentPrimary
                                         )
                                     }
                                     Text(
                                         text = card.headline,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = tokens.textPrimary
                                     )
                                     Text(
                                         text = card.detail,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                        color = TextSecondary
+                                        color = tokens.textSecondary
                                     )
                                 }
                             }

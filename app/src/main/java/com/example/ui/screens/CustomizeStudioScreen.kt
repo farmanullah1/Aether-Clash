@@ -71,6 +71,12 @@ import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextPrimary
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BackdropGradientStyle
+import com.example.ui.theme.LocalThemeTokens
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.TextSecondary
 
 enum class CustomizeTab(val icon: ImageVector) {
@@ -104,28 +110,62 @@ fun CustomizeStudioScreen(
 
     val armoryBannerRes = remember { BundledArtCatalog.customizeArmoryBannerRes() }
     val previewPainter = if (LocalInspectionMode.current) painterResource(armoryBannerRes) else null
+    val tokens = LocalThemeTokens.current
+    val globalBackdrop = LocalUiCustomization.current.backdropFor(com.example.model.BackdropScreenId.CUSTOMIZE_STUDIO)
+    val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        Modifier.fillMaxSize().blur(globalBackdrop.blurDp.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+    val veilAlpha = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && globalBackdrop.blurDp > 0.5f) {
+        (globalBackdrop.dimAlpha + (globalBackdrop.blurDp / 20f) * 0.14f).coerceIn(0.20f, 0.98f)
+    } else {
+        globalBackdrop.dimAlpha
+    }
 
-    Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
+    Box(modifier = Modifier.fillMaxSize().background(tokens.background)) {
         AsyncImage(
             model = armoryBannerRes,
             contentDescription = "Fighter customization armory backdrop",
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = bgModifier
         )
+        val veilBrush = when (globalBackdrop.gradientStyle) {
+            BackdropGradientStyle.VERTICAL_FADE -> Brush.verticalGradient(
+                0.0f to tokens.background.copy(alpha = (veilAlpha * 0.72f).coerceIn(0.16f, 0.98f)),
+                0.5f to tokens.background.copy(alpha = veilAlpha.coerceIn(0.24f, 0.98f)),
+                1.0f to tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.36f, 0.99f))
+            )
+            BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.18f else 0.15f),
+                    tokens.background.copy(alpha = veilAlpha),
+                    tokens.background.copy(alpha = (veilAlpha + 0.12f).coerceIn(0.36f, 0.99f))
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(1400f, 1200f)
+            )
+            BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                colors = listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (veilAlpha * 0.80f).coerceIn(0.20f, 0.98f)),
+                    tokens.background.copy(alpha = (veilAlpha + 0.14f).coerceIn(0.45f, 0.99f))
+                ),
+                radius = 1100f
+            )
+            BackdropGradientStyle.SOLID_MINIMAL -> Brush.horizontalGradient(
+                listOf(
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f)),
+                    tokens.background.copy(alpha = veilAlpha.coerceIn(0.35f, 0.99f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            ObsidianVoid.copy(alpha = 0.56f),
-                            ObsidianVoid.copy(alpha = 0.80f),
-                            ObsidianVoid.copy(alpha = 0.92f)
-                        )
-                    )
-                )
+                .background(veilBrush)
         )
         BoxWithConstraints(
             modifier = Modifier
@@ -152,20 +192,20 @@ fun CustomizeStudioScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back_cd),
-                            tint = TextPrimary
+                            tint = tokens.textPrimary
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.customize_title),
                             style = MaterialTheme.typography.headlineSmall,
-                            color = TextPrimary,
+                            color = tokens.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = stringResource(R.string.customize_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                     }
                     Surface(
@@ -180,7 +220,7 @@ fun CustomizeStudioScreen(
                                     .copy(vfxHue = nextHue, stageMood = nextMood, updatedAtMillis = now)
                             }
                         },
-                        color = ObsidianSurface.copy(alpha = 0.88f),
+                        color = tokens.surface.copy(alpha = 0.90f),
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -211,7 +251,7 @@ fun CustomizeStudioScreen(
 
                 if (!isWide) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.86f),
+                        color = tokens.surface.copy(alpha = 0.90f),
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier
@@ -226,7 +266,7 @@ fun CustomizeStudioScreen(
                             Text(
                                 text = previewFighter.name.uppercase(),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
+                                color = tokens.textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -258,8 +298,8 @@ fun CustomizeStudioScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("customize_tab_${tab.name.lowercase()}"),
                             shape = MaterialTheme.shapes.small,
-                            color = if (selected) MaterialTheme.colorScheme.primary else ObsidianSurface.copy(alpha = 0.86f),
-                            border = BorderStroke(0.5.dp, if (selected) MaterialTheme.colorScheme.primary else ObsidianOutline.copy(alpha = 0.50f))
+                            color = if (selected) MaterialTheme.colorScheme.primary else tokens.surface.copy(alpha = 0.90f),
+                            border = BorderStroke(0.5.dp, if (selected) MaterialTheme.colorScheme.primary else tokens.outline.copy(alpha = 0.55f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -269,13 +309,13 @@ fun CustomizeStudioScreen(
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = null,
-                                    tint = if (selected) ObsidianVoid else TextSecondary,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) ObsidianVoid else TextPrimary
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.textPrimary
                                 )
                             }
                         }
@@ -346,7 +386,7 @@ fun CustomizeStudioScreen(
                     contentAlignment = Alignment.BottomStart
                 ) {
                     Surface(
-                        color = ObsidianSurface.copy(alpha = 0.72f),
+                        color = tokens.surface.copy(alpha = 0.80f),
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                     ) {
@@ -354,7 +394,7 @@ fun CustomizeStudioScreen(
                             Text(
                                 text = previewFighter.name.uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = "${customization.skinFor(previewFighter.id).displayLabel} • ${customization.vfxHue.displayLabel}",
@@ -365,8 +405,8 @@ fun CustomizeStudioScreen(
                     }
                 }
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.86f),
-                    border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
+                    color = tokens.surface.copy(alpha = 0.90f),
+                    border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.50f)),
                     modifier = Modifier
                         .weight(0.64f)
                         .fillMaxHeight()
@@ -376,7 +416,7 @@ fun CustomizeStudioScreen(
             }
         } else {
             Surface(
-                color = ObsidianVoid.copy(alpha = 0.72f),
+                color = tokens.background.copy(alpha = 0.72f),
                 modifier = Modifier.fillMaxSize()
             ) {
                 panelContent()

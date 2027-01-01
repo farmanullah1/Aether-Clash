@@ -43,12 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.ScoutingUiState
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalThemeTokens
 
 @Composable
 fun ScoutingModalCard(
@@ -58,10 +54,14 @@ fun ScoutingModalCard(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
+    val accent = tokens.accentPrimary
+    val scrim = if (tokens.isLight) Color(0xFF0A0E17).copy(alpha = 0.56f) else tokens.background.copy(alpha = 0.72f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.72f))
+            .background(scrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -71,8 +71,8 @@ fun ScoutingModalCard(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, AetherCyan),
+            color = tokens.surface,
+            border = BorderStroke(1.5.dp, accent),
             shape = RoundedCornerShape(14.dp),
             modifier = modifier
                 .fillMaxWidth(0.84f)
@@ -96,14 +96,14 @@ fun ScoutingModalCard(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = AetherCyan,
+                            tint = accent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -114,7 +114,7 @@ fun ScoutingModalCard(
                             .size(48.dp)
                             .testTag("scout_close_button")
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close scouting briefing", tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = "Close scouting briefing", tint = tokens.textPrimary)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -122,7 +122,7 @@ fun ScoutingModalCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(ObsidianElevated, RoundedCornerShape(10.dp))
+                        .background(tokens.elevated, RoundedCornerShape(10.dp))
                         .padding(12.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
@@ -132,11 +132,11 @@ fun ScoutingModalCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                CircularProgressIndicator(color = AetherCyan, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Text(
                                     text = "Scouting matchup frame data & arena physics...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = tokens.textSecondary
                                 )
                             }
                         }
@@ -144,7 +144,7 @@ fun ScoutingModalCard(
                             Text(
                                 text = scoutingState.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
+                                color = tokens.textPrimary
                             )
                         }
                         is ScoutingUiState.Success -> {
@@ -152,7 +152,7 @@ fun ScoutingModalCard(
                             if (card != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        ScoutBadgeTile("WIN CONDITION", card.winCondition, AetherCyan, Modifier.weight(1f))
+                                        ScoutBadgeTile("WIN CONDITION", card.winCondition, accent, Modifier.weight(1f))
                                         ScoutBadgeTile("KEY PUNISH", card.keyPunish, CrimsonStrike, Modifier.weight(1f))
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -160,8 +160,8 @@ fun ScoutingModalCard(
                                         ScoutBadgeTile("STRIKER PICK", card.recommendedStriker, Color(0xFF4ADE80), Modifier.weight(1f))
                                     }
                                     Surface(
-                                        color = ObsidianSurface,
-                                        border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.5f)),
+                                        color = tokens.surface,
+                                        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -169,13 +169,13 @@ fun ScoutingModalCard(
                                             Text(
                                                 text = "OPENING TIP",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = AetherCyan
+                                                color = accent
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = card.openingTip,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = Color.White
+                                                color = tokens.textPrimary
                                             )
                                         }
                                     }
@@ -184,7 +184,7 @@ fun ScoutingModalCard(
                                 Text(
                                     text = scoutingState.text,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White
+                                    color = tokens.textPrimary
                                 )
                             }
                         }
@@ -217,8 +217,9 @@ private fun ScoutBadgeTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianSurface,
+        color = tokens.surface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
@@ -235,7 +236,7 @@ private fun ScoutBadgeTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White,
+                color = tokens.textPrimary,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis
             )

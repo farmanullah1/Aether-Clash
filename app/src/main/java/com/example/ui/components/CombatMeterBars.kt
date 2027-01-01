@@ -60,13 +60,9 @@ import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.LocalCombatColors
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SkyGuard
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -105,6 +101,7 @@ fun FighterStatusBar(
     roundsToWin: Int = 2
 ) {
     val combatColors = LocalCombatColors.current
+    val tokens = LocalThemeTokens.current
     val barColor = if (isLeft) combatColors.p1Bar else combatColors.p2Bar
     val barShape = if (isLeft) LeftSkewedBarShape else RightSkewedBarShape
     val lowGuardWarning = state.guardMeter < 35f && state.action != ActionType.GUARD_BREAK
@@ -166,7 +163,7 @@ fun FighterStatusBar(
                         Text(
                             text = state.fighter.name.uppercase(),
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -174,7 +171,7 @@ fun FighterStatusBar(
                         Text(
                             text = "${state.health.toInt()}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (lowHealth) CrimsonStrike else TextSecondary,
+                            color = if (lowHealth) CrimsonStrike else tokens.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -191,13 +188,13 @@ fun FighterStatusBar(
                         Text(
                             text = "${state.health.toInt()}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (lowHealth) CrimsonStrike else TextSecondary,
+                            color = if (lowHealth) CrimsonStrike else tokens.textSecondary,
                             maxLines = 1
                         )
                         Text(
                             text = state.fighter.name.uppercase(),
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -206,14 +203,25 @@ fun FighterStatusBar(
                 }
             }
 
-        // Skewed arcade health bar with trailing damage fill
+        // Health bar honoring user-selected HealthBarStyle (Classic, Slim, Tactical)
+        val healthBarStyle = com.example.ui.theme.LocalUiCustomization.current.hud.healthBarStyle
+        val hpBarHeight = when (healthBarStyle) {
+            com.example.model.HealthBarStyle.CLASSIC -> 17.dp
+            com.example.model.HealthBarStyle.SLIM -> 11.dp
+            com.example.model.HealthBarStyle.TACTICAL -> 22.dp
+        }
+        val hpBorderWidth = when {
+            lowHealth -> 1.25.dp
+            healthBarStyle == com.example.model.HealthBarStyle.TACTICAL -> 1.dp
+            else -> 0.5.dp
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(17.dp)
+                .height(hpBarHeight)
                 .clip(barShape)
-                .background(ObsidianVoid.copy(alpha = 0.88f))
-                .border(if (lowHealth) 1.dp else 0.5.dp, hpBorderColor, barShape)
+                .background(tokens.background.copy(alpha = 0.88f))
+                .border(hpBorderWidth, hpBorderColor, barShape)
         ) {
             Box(
                 modifier = Modifier
@@ -261,7 +269,7 @@ fun FighterStatusBar(
                     .weight(1f)
                     .height(6.dp)
                     .clip(barShape)
-                    .background(ObsidianVoid.copy(alpha = 0.82f))
+                    .background(tokens.background.copy(alpha = 0.84f))
             ) {
                 Box(
                     modifier = Modifier
@@ -276,7 +284,7 @@ fun FighterStatusBar(
                     .width(78.dp)
                     .height(8.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(ObsidianVoid.copy(alpha = 0.86f))
+                    .background(tokens.background.copy(alpha = 0.86f))
             ) {
                 val meterColor = when {
                     state.isUltimateReady -> combatColors.meter
@@ -327,7 +335,7 @@ fun FighterStatusBar(
                 .fillMaxWidth(0.55f)
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(ObsidianVoid.copy(alpha = 0.82f))
+                .background(tokens.background.copy(alpha = 0.84f))
         ) {
             Box(
                 modifier = Modifier
@@ -358,14 +366,14 @@ fun FighterStatusBar(
             Text(
                 text = "EX & BURST READY",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = AetherCyan,
+                color = tokens.accentPrimary,
                 modifier = Modifier.padding(top = 1.dp)
             )
         } else if (state.isExReady) {
             Text(
                 text = "EX READY",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = AetherCyan,
+                color = tokens.accentPrimary,
                 modifier = Modifier.padding(top = 1.dp)
             )
         }
@@ -387,18 +395,19 @@ fun FighterStatusBar(
 
 @Composable
 fun RoundPips(wins: Int, accent: Color, roundsToWin: Int = 2) {
+    val tokens = LocalThemeTokens.current
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (i in 0 until roundsToWin.coerceAtLeast(1)) {
             Box(
                 modifier = Modifier
                     .size(10.dp)
                     .background(
-                        if (i < wins) accent else ObsidianElevated,
+                        if (i < wins) accent else tokens.elevated,
                         CircleShape
                     )
                     .border(
                         width = 1.dp,
-                        color = if (i < wins) Color.White.copy(alpha = 0.85f) else ObsidianOutline,
+                        color = if (i < wins) tokens.textPrimary.copy(alpha = 0.85f) else tokens.outline,
                         shape = CircleShape
                     )
             )
@@ -408,6 +417,7 @@ fun RoundPips(wins: Int, accent: Color, roundsToWin: Int = 2) {
 
 @Composable
 fun ComboBadge(count: Int, accent: Color, damage: Int = 0) {
+    val tokens = LocalThemeTokens.current
     val scale by animateFloatAsState(
         targetValue = 1f + ((count.coerceAtMost(8) - 2) * 0.03f),
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -415,7 +425,7 @@ fun ComboBadge(count: Int, accent: Color, damage: Int = 0) {
     )
     val badgeText = if (damage > 0) "$count HIT • $damage DMG" else "$count HIT COMBO!"
     Surface(
-        color = ObsidianVoid.copy(alpha = 0.76f),
+        color = tokens.surface.copy(alpha = 0.88f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.75f)),
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.scale(scale)
@@ -434,6 +444,7 @@ fun CombatImpactCallout(
     snapshot: CombatSnapshot,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val visible = snapshot.calloutText != null && snapshot.calloutFrames > 0
     AnimatedVisibility(
         visible = visible,
@@ -448,11 +459,11 @@ fun CombatImpactCallout(
         val accent = when {
             "COUNTER" in text || "CLASH" in text || "PERFECT" in text || "WALL" in text -> SolarGold
             "PARRY" in text -> EmeraldGuard
-            "BURST" in text || "EX" in text || "TECH" in text || "LAB RESET" in text -> AetherCyan
+            "BURST" in text || "EX" in text || "TECH" in text || "LAB RESET" in text -> tokens.accentPrimary
             else -> CrimsonStrike
         }
         Surface(
-            color = ObsidianVoid.copy(alpha = 0.78f),
+            color = tokens.surface.copy(alpha = 0.88f),
             border = BorderStroke(0.75.dp, accent.copy(alpha = 0.8f)),
             shape = RoundedCornerShape(10.dp)
         ) {
@@ -471,6 +482,7 @@ fun IntroControlLegend(
     phase: MatchPhase,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     AnimatedVisibility(
         visible = phase == MatchPhase.INTRO,
         enter = fadeIn(),
@@ -478,15 +490,15 @@ fun IntroControlLegend(
         modifier = modifier
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.76f),
-            border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+            color = tokens.surface.copy(alpha = 0.86f),
+            border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.48f)),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             Text(
                 text = "A/D Move • W Jump • S Crouch • Q/E Sidestep • J/K/L Attacks • R EX (35%) • B Burst (50%) • O Throw • I Block",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )

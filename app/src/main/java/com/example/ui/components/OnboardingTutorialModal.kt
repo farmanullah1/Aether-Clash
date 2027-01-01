@@ -50,14 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.OnboardingTutorialCatalog
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun OnboardingTutorialModal(
@@ -72,10 +67,14 @@ fun OnboardingTutorialModal(
     val step = steps[currentIndex.coerceIn(0, steps.lastIndex)]
     val isLast = currentIndex >= steps.lastIndex
 
+    val tokens = LocalThemeTokens.current
+    val accent = tokens.accentPrimary
+    val scrim = if (tokens.isLight) Color(0xFF0A0E17).copy(alpha = 0.56f) else tokens.background.copy(alpha = 0.78f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.78f))
+            .background(scrim)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
             .clickable(onClick = onDismiss)
@@ -83,8 +82,8 @@ fun OnboardingTutorialModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface.copy(alpha = 0.96f),
-            border = BorderStroke(0.75.dp, AetherCyan.copy(alpha = 0.45f)),
+            color = tokens.surface.copy(alpha = 0.98f),
+            border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .widthIn(min = 320.dp, max = 520.dp)
@@ -108,19 +107,19 @@ fun OnboardingTutorialModal(
                         Icon(
                             imageVector = Icons.Filled.School,
                             contentDescription = "Beginner Tutorial",
-                            tint = AetherCyan,
+                            tint = accent,
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
                                 text = "COMBAT BOOTCAMP",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                                color = Color.White
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = if (alreadyCompleted) "REVIEW COMPLETED • 5 CORE LESSONS" else "INTERACTIVE BEGINNER GUIDE",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (alreadyCompleted) EmeraldGuard else AetherCyan
+                                color = if (alreadyCompleted) EmeraldGuard else accent
                             )
                         }
                     }
@@ -130,7 +129,7 @@ fun OnboardingTutorialModal(
                             .size(48.dp)
                             .testTag("tutorial_close_button")
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close tutorial", tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = "Close tutorial", tint = tokens.textPrimary)
                     }
                 }
 
@@ -149,8 +148,8 @@ fun OnboardingTutorialModal(
                                 .background(
                                     when {
                                         idx < currentIndex -> EmeraldGuard
-                                        idx == currentIndex -> AetherCyan
-                                        else -> ObsidianOutline
+                                        idx == currentIndex -> accent
+                                        else -> tokens.outline
                                     }
                                 )
                         )
@@ -159,8 +158,8 @@ fun OnboardingTutorialModal(
 
                 // Current lesson card
                 Surface(
-                    color = ObsidianElevated.copy(alpha = 0.86f),
-                    border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.35f)),
+                    color = tokens.elevated.copy(alpha = if (tokens.isLight) 0.96f else 0.86f),
+                    border = BorderStroke(0.5.dp, accent.copy(alpha = 0.35f)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -187,23 +186,23 @@ fun OnboardingTutorialModal(
                         Text(
                             text = step.title,
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                            color = Color.White
+                            color = tokens.textPrimary
                         )
                         Text(
                             text = step.objective,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = tokens.textSecondary
                         )
                         Surface(
-                            color = ObsidianVoid.copy(alpha = 0.72f),
-                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.65f)),
+                            color = tokens.background.copy(alpha = if (tokens.isLight) 0.85f else 0.72f),
+                            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = step.controlsHint,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = AetherCyan,
+                                color = accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
                         }
@@ -224,7 +223,7 @@ fun OnboardingTutorialModal(
                     OutlinedButton(
                         onClick = { if (currentIndex > 0) currentIndex-- },
                         enabled = currentIndex > 0,
-                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.75f)),
+                        border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.75f)),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -257,7 +256,7 @@ fun OnboardingTutorialModal(
                                     onComplete()
                                     onDismiss()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGuard, contentColor = ObsidianVoid),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGuard, contentColor = Color(0xFF0A0E17)),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
                                     .height(48.dp)
@@ -268,7 +267,7 @@ fun OnboardingTutorialModal(
                         } else {
                             Button(
                                 onClick = { currentIndex++ },
-                                colors = ButtonDefaults.buttonColors(containerColor = AetherCyan, contentColor = ObsidianVoid),
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
                                     .height(48.dp)

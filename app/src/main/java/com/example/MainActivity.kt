@@ -130,9 +130,11 @@ class MainActivity : ComponentActivity() {
             }
             val gameVm: GameViewModel = viewModel(factory = appVmFactory)
             val customization by gameVm.customization.collectAsStateWithLifecycle()
+            val uiConfig by gameVm.uiConfig.collectAsStateWithLifecycle()
             AetherClashTheme(
                 accentTheme = customization.uiAccentTheme,
-                colorblindPalette = customization.colorblindPalette
+                colorblindPalette = customization.colorblindPalette,
+                uiConfig = uiConfig
             ) {
                 AetherClashRoot(
                     gameVm = gameVm,
@@ -221,6 +223,8 @@ private fun AetherClashRoot(
     val settingsReturnRoute by gameVm.settingsReturnRoute.collectAsStateWithLifecycle()
     val gameMode by gameVm.gameMode.collectAsStateWithLifecycle()
     val settings by gameVm.settings.collectAsStateWithLifecycle()
+    val uiConfig by gameVm.uiConfig.collectAsStateWithLifecycle()
+    val savedUiProfiles by gameVm.savedUiProfiles.collectAsStateWithLifecycle()
     val fighterRecords by gameVm.fighterRecords.collectAsStateWithLifecycle()
     val headToHeadRecords by gameVm.headToHeadRecords.collectAsStateWithLifecycle()
     val arcadeProgress by gameVm.arcadeProgress.collectAsStateWithLifecycle()
@@ -280,6 +284,7 @@ private fun AetherClashRoot(
     val ghostLeagueState by gameVm.ghostLeagueState.collectAsStateWithLifecycle()
     val pendingPerkDraft by gameVm.pendingPerkDraft.collectAsStateWithLifecycle()
     val altPalettes by gameVm.altPalettes.collectAsStateWithLifecycle()
+    val selectedGearModId by gameVm.selectedGearModId.collectAsStateWithLifecycle()
     val dailyBountyState by gameVm.dailyBountyState.collectAsStateWithLifecycle()
     val photoModeState by gameVm.photoModeState.collectAsStateWithLifecycle()
     val activeEpilogue by gameVm.activeEpilogue.collectAsStateWithLifecycle()
@@ -709,6 +714,11 @@ private fun AetherClashRoot(
                             val wk = com.example.model.WeeklyQuestCatalog.utcWeekKeyFromEpochMillis(System.currentTimeMillis())
                             val state = com.example.model.WeeklyQuestState.decode(weeklyQuestRaw, wk)
                             com.example.model.computeWeeklyXpTotals(wk, state).second
+                        },
+                        onLaunchDojoLesson = { lesson ->
+                            coachVm.resetSession()
+                            coachVm.clearScouting()
+                            gameVm.launchDojoLesson(lesson)
                         }
                     )
                 }
@@ -765,6 +775,8 @@ private fun AetherClashRoot(
                         onCycleStriker = { gameVm.cyclePreferredStriker() },
                         altPalettes = altPalettes,
                         onSelectAltPalette = { fId, pId -> gameVm.selectAltPalette(fId, pId) },
+                        selectedGearModId = selectedGearModId,
+                        onSelectGearMod = { modId -> gameVm.selectGearMod(modId) },
                         onProceed = {
                             coachVm.resetSession()
                             when (gameMode) {
@@ -1037,6 +1049,20 @@ private fun AetherClashRoot(
                             gameVm.openCustomizeStudio()
                         },
                         onOpenCloudHub = { gameVm.openCloudHub() },
+                        customization = customization,
+                        uiConfig = uiConfig,
+                        savedProfiles = savedUiProfiles,
+                        onUpdateCustomization = { transform -> gameVm.updateCustomization(transform) },
+                        onUpdateUiConfig = { transform -> gameVm.updateUiConfig(transform) },
+                        onApplyPresetPack = { pack -> gameVm.applyUiPresetPack(pack) },
+                        onSaveProfile = { name -> gameVm.saveNamedUiProfile(name) },
+                        onApplyProfile = { profile -> gameVm.applyNamedUiProfile(profile) },
+                        onDeleteProfile = { id -> gameVm.deleteNamedUiProfile(id) },
+                        onExportJson = { gameVm.exportUiBackupJson() },
+                        onImportJson = { raw -> gameVm.importUiBackupJson(raw) },
+                        onResetUiConfig = { gameVm.resetUiConfigDefaults() },
+                        onPreviewVoice = { gameVm.previewAnnouncerVoice() },
+                        onPreviewSfx = { gameVm.playCustomizationSampleSfx() },
                         onBack = { gameVm.closeSettings() }
                     )
                 }

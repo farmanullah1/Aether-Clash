@@ -35,15 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 
 @Composable
@@ -51,15 +46,19 @@ fun ControlsGuideModal(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
+    val accent = tokens.accentPrimary
+    val scrim = if (tokens.isLight) Color(0xFF0A0E17).copy(alpha = 0.56f) else tokens.background.copy(alpha = 0.80f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.80f)),
+            .background(scrim),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
-            border = BorderStroke(1.5.dp, AetherCyan),
+            color = tokens.surface,
+            border = BorderStroke(1.5.dp, accent),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth(0.74f)
@@ -83,14 +82,14 @@ fun ControlsGuideModal(
                         Icon(
                             imageVector = Icons.Filled.SportsEsports,
                             contentDescription = null,
-                            tint = AetherCyan,
+                            tint = accent,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "CONTROLS & COMBAT SYSTEM",
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -104,7 +103,7 @@ fun ControlsGuideModal(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close controls guide",
-                            tint = Color.White
+                            tint = tokens.textPrimary
                         )
                     }
                 }
@@ -120,7 +119,7 @@ fun ControlsGuideModal(
                 ) {
                     GuideSectionCard(
                         title = "MOVEMENT & 3D EVASION",
-                        accent = AetherCyan,
+                        accent = accent,
                         rows = listOf(
                             "Walk / Dash" to "Joystick Left/Right (A / D or Arrow keys)",
                             "Jump / Crouch" to "Flick Up / Hold Down (W / Space / S)",
@@ -186,8 +185,9 @@ private fun GuideSectionCard(
     accent: Color,
     rows: List<Pair<String, String>>
 ) {
+    val tokens = LocalThemeTokens.current
     Surface(
-        color = ObsidianElevated,
+        color = tokens.elevated,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth()
@@ -210,13 +210,13 @@ private fun GuideSectionCard(
                     Text(
                         text = action,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = tokens.textPrimary,
                         modifier = Modifier.width(156.dp)
                     )
                     Text(
                         text = desc,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        color = tokens.textSecondary,
                         modifier = Modifier.weight(1f)
                     )
                 }

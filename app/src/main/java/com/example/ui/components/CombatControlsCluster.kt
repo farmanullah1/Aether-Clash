@@ -65,12 +65,9 @@ import kotlin.math.roundToInt
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SkyGuard
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -80,16 +77,25 @@ fun VirtualJoystick(
     onMove: (moveX: Float, crouch: Boolean, up: Boolean) -> Unit,
     onJump: () -> Unit,
     onDodge: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true
 ) {
+    val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
+    var anchorX by remember { mutableFloatStateOf(0f) }
+    var anchorY by remember { mutableFloatStateOf(0f) }
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
     var jumpTriggeredInSwipe by remember { mutableStateOf(false) }
+    var crouchTriggeredInSwipe by remember { mutableStateOf(false) }
     var lastCenterTapMs by remember { mutableLongStateOf(0L) }
     var inDeadZone by remember { mutableStateOf(false) }
+    var wasInDeadZone by remember { mutableStateOf(true) }
+    var isPressed by remember { mutableStateOf(false) }
     val currentOnMove by rememberUpdatedState(onMove)
     val currentOnJump by rememberUpdatedState(onJump)
     val currentOnDodge by rememberUpdatedState(onDodge)
+    val currentHaptics by rememberUpdatedState(hapticsEnabled)
 
     Box(
         modifier = modifier
@@ -102,14 +108,27 @@ fun VirtualJoystick(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val baseCenter = Offset(size.width * 0.5f, size.height * 0.5f)
                     val maxRadius = size.width * 0.38f
+                    val maxAnchorShift = size.width * 0.16f
 
-                    val downDistFrac = hypot(down.position.x - center.x, down.position.y - center.y) / maxRadius
+                    // Clamped floating anchor snaps gently toward initial thumb placement
+                    val shiftX = (down.position.x - baseCenter.x).coerceIn(-maxAnchorShift, maxAnchorShift)
+                    val shiftY = (down.position.y - baseCenter.y).coerceIn(-maxAnchorShift, maxAnchorShift)
+                    anchorX = shiftX
+                    anchorY = shiftY
+                    val center = Offset(baseCenter.x + shiftX, baseCenter.y + shiftY)
+                    isPressed = true
+
+                    val downDistFrac = hypot(down.position.x - baseCenter.x, down.position.y - baseCenter.y) / maxRadius
                     val now = System.currentTimeMillis()
-                    if (downDistFrac < 0.25f) {
+                    if (downDistFrac < 0.28f) {
                         inDeadZone = true
-                        if (now - lastCenterTapMs < 240L) {
+                        wasInDeadZone = true
+                        if (now - lastCenterTapMs < 260L) {
+                            if (currentHaptics) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
                             currentOnDodge()
                             lastCenterTapMs = 0L
                         } else {
@@ -117,9 +136,11 @@ fun VirtualJoystick(
                         }
                     } else {
                         inDeadZone = false
+                        wasInDeadZone = false
                         lastCenterTapMs = 0L
                     }
                     jumpTriggeredInSwipe = false
+                    crouchTriggeredInSwipe = false
 
                     fun handlePos(pos: Offset) {
                         val dx = (pos.x - center.x).coerceIn(-maxRadius, maxRadius)
@@ -128,13 +149,30 @@ fun VirtualJoystick(
                         knobY = dy
                         val normX = (dx / maxRadius).let { if (abs(it) < 0.18f) 0f else it }
                         val normY = dy / maxRadius
-                        inDeadZone = hypot(dx, dy) / maxRadius < 0.25f
+                        val nowInDeadZone = hypot(dx, dy) / maxRadius < 0.25f
+                        if (wasInDeadZone && !nowInDeadZone && currentHaptics) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        wasInDeadZone = nowInDeadZone
+                        inDeadZone = nowInDeadZone
                         val upHeld = normY < -0.50f
                         if (normY < -0.58f && !jumpTriggeredInSwipe) {
                             jumpTriggeredInSwipe = true
+                            if (currentHaptics) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
                             currentOnJump()
                         }
-                        currentOnMove(normX, normY > 0.55f, upHeld)
+                        val crouchHeld = normY > 0.55f
+                        if (crouchHeld && !crouchTriggeredInSwipe) {
+                            crouchTriggeredInSwipe = true
+                            if (currentHaptics) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        } else if (!crouchHeld) {
+                            crouchTriggeredInSwipe = false
+                        }
+                        currentOnMove(normX, crouchHeld, upHeld)
                     }
 
                     try {
@@ -150,9 +188,15 @@ fun VirtualJoystick(
                             change.consume()
                         }
                     } finally {
+                        anchorX = 0f
+                        anchorY = 0f
                         knobX = 0f
                         knobY = 0f
                         inDeadZone = false
+                        wasInDeadZone = true
+                        isPressed = false
+                        jumpTriggeredInSwipe = false
+                        crouchTriggeredInSwipe = false
                         currentOnMove(0f, false, false)
                     }
                 }
@@ -160,39 +204,61 @@ fun VirtualJoystick(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val c = Offset(size.width * 0.5f, size.height * 0.5f)
-            val r = size.width * 0.44f
+            val c = Offset(size.width * 0.5f + anchorX, size.height * 0.5f + anchorY)
+            val r = size.width * 0.42f
             val deadZoneR = size.width * 0.38f * 0.25f
-            drawCircle(color = ObsidianVoid.copy(alpha = 0.44f), radius = r, center = c)
+            val padFill = if (tokens.isLight) tokens.surface.copy(alpha = if (isPressed) 0.80f else 0.62f)
+            else tokens.surface.copy(alpha = if (isPressed) 0.66f else 0.48f)
+            val padAccent = tokens.accentPrimary
+            drawCircle(color = padFill, radius = r, center = c)
             drawCircle(
-                color = AetherCyan.copy(alpha = 0.36f),
+                color = if (isPressed) padAccent.copy(alpha = 0.72f) else padAccent.copy(alpha = 0.42f),
                 radius = r,
                 center = c,
-                style = Stroke(width = 1.75f)
+                style = Stroke(width = if (isPressed) 2.2f else 1.6f)
             )
             // Subtle cardinal directional ticks for crisp spatial orientation
-            val tickIn = r * 0.80f
+            val tickIn = r * 0.78f
             val tickOut = r * 0.94f
-            val tickColor = AetherCyan.copy(alpha = 0.45f)
+            val tickColor = padAccent.copy(alpha = if (isPressed) 0.72f else 0.48f)
             drawLine(tickColor, Offset(c.x, c.y - tickOut), Offset(c.x, c.y - tickIn), strokeWidth = 2f)
             drawLine(tickColor, Offset(c.x, c.y + tickIn), Offset(c.x, c.y + tickOut), strokeWidth = 2f)
             drawLine(tickColor, Offset(c.x - tickOut, c.y), Offset(c.x - tickIn, c.y), strokeWidth = 2f)
             drawLine(tickColor, Offset(c.x + tickIn, c.y), Offset(c.x + tickOut, c.y), strokeWidth = 2f)
+            // Subtle upward flick-to-jump chevron indicator
+            val chevY = c.y - r * 0.64f
+            val chevColor = if (jumpTriggeredInSwipe) SolarGold.copy(alpha = 0.95f) else padAccent.copy(alpha = 0.50f)
+            drawLine(chevColor, Offset(c.x - 7f, chevY + 4f), Offset(c.x, chevY - 3f), strokeWidth = 2f)
+            drawLine(chevColor, Offset(c.x + 7f, chevY + 4f), Offset(c.x, chevY - 3f), strokeWidth = 2f)
             // Center double-tap dodge zone ring feedback
             drawCircle(
-                color = if (inDeadZone) SolarGold.copy(alpha = 0.72f) else TextSecondary.copy(alpha = 0.24f),
+                color = if (inDeadZone) SolarGold.copy(alpha = 0.85f) else tokens.textSecondary.copy(alpha = 0.30f),
                 radius = deadZoneR,
                 center = c,
                 style = Stroke(width = 1.5f)
             )
+            // Subtle directional tether line when dragging beyond dead-zone
+            if (isPressed && !inDeadZone) {
+                drawLine(
+                    color = padAccent.copy(alpha = 0.36f),
+                    start = c,
+                    end = Offset(c.x + knobX, c.y + knobY),
+                    strokeWidth = 2.5f
+                )
+            }
+            val thumbColor = when {
+                jumpTriggeredInSwipe -> SolarGold
+                crouchTriggeredInSwipe -> padAccent.copy(alpha = 0.95f)
+                else -> padAccent
+            }
             drawCircle(
-                color = AetherCyan.copy(alpha = 0.24f),
+                color = thumbColor.copy(alpha = if (isPressed) 0.32f else 0.22f),
                 radius = size.width * 0.19f,
                 center = Offset(c.x + knobX, c.y + knobY)
             )
             drawCircle(
-                color = AetherCyan.copy(alpha = 0.86f),
-                radius = size.width * 0.135f,
+                color = thumbColor.copy(alpha = if (isPressed) 0.96f else 0.82f),
+                radius = size.width * 0.132f,
                 center = Offset(c.x + knobX, c.y + knobY)
             )
         }
@@ -217,6 +283,8 @@ fun CombatActionCluster(
     onBurst: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
+    val darkOnBright = Color(0xFF0A0E17)
     val hapticsEnabled = settings.hapticsEnabled
     Column(
         modifier = modifier,
@@ -249,12 +317,12 @@ fun CombatActionCluster(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = "Aether Burst", tint = ObsidianVoid)
+                        Icon(Icons.Filled.Bolt, contentDescription = "Aether Burst", tint = darkOnBright)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "BURST",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ObsidianVoid
+                            color = darkOnBright
                         )
                     }
                 }
@@ -279,12 +347,12 @@ fun CombatActionCluster(
                         modifier = Modifier.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = "Ultimate", tint = ObsidianVoid)
+                        Icon(Icons.Filled.Bolt, contentDescription = "Ultimate", tint = darkOnBright)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "ULTIMATE",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ObsidianVoid
+                            color = darkOnBright
                         )
                     }
                 }
@@ -314,7 +382,7 @@ fun CombatActionCluster(
             ArcadeActionButton(
                 label = "EX",
                 subLabel = "R",
-                accent = if (exReady) SolarGold else ObsidianOutline,
+                accent = if (exReady) SolarGold else tokens.outline,
                 sizeDp = 50,
                 tag = "btn_ex_special",
                 heavyHaptic = true,
@@ -413,10 +481,11 @@ private fun SidestepChip(
 ) {
     var pressed by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
     val currentOnTap by rememberUpdatedState(onTap)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (pressed) SkyGuard.copy(alpha = 0.28f) else ObsidianSurface.copy(alpha = 0.72f),
+        color = if (pressed) SkyGuard.copy(alpha = 0.28f) else tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.74f),
         border = BorderStroke(if (pressed) 1.dp else 0.75.dp, SkyGuard.copy(alpha = if (pressed) 0.95f else 0.65f)),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
@@ -464,7 +533,7 @@ private fun SidestepChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = tokens.textPrimary,
                 maxLines = 1
             )
             Text(
@@ -491,11 +560,12 @@ private fun ArcadeActionButton(
 ) {
     var pressed by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
     val currentOnTap by rememberUpdatedState(onTap)
     val currentHeavy by rememberUpdatedState(heavyHaptic)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (pressed) accent.copy(alpha = 0.34f) else ObsidianSurface.copy(alpha = 0.72f),
+        color = if (pressed) accent.copy(alpha = 0.34f) else tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.74f),
         border = BorderStroke(if (pressed) 1.5.dp else 1.dp, accent.copy(alpha = if (pressed) 1f else 0.72f)),
         shape = CircleShape,
         modifier = modifier
@@ -545,7 +615,7 @@ private fun ArcadeActionButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = Color.White
+                color = tokens.textPrimary
             )
             Text(
                 text = subLabel,
@@ -569,13 +639,15 @@ private fun HoldActionButton(
 ) {
     var held by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
     val currentOnHoldChanged by rememberUpdatedState(onHoldChanged)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     Surface(
-        color = if (held) accent.copy(alpha = 0.35f) else ObsidianSurface.copy(alpha = 0.72f),
+        color = if (held) accent.copy(alpha = 0.35f) else tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.74f),
         border = BorderStroke(if (held) 1.5.dp else 1.dp, accent.copy(alpha = if (held) 1f else 0.72f)),
         shape = CircleShape,
         modifier = Modifier
+            .scale(if (held) 0.92f else 1f)
             .size(sizeDp.coerceAtLeast(48).dp)
             .testTag(tag)
             .pointerInput(Unit) {
@@ -618,7 +690,7 @@ private fun HoldActionButton(
             Text(
                 text = "$label ($subLabel)",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = Color.White,
+                color = tokens.textPrimary,
                 maxLines = 1
             )
         }
@@ -651,6 +723,8 @@ fun CustomPlacedTouchControls(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalThemeTokens.current
+    val darkOnBright = Color(0xFF0A0E17)
     val hapticsEnabled = settings.hapticsEnabled
     val preset = settings.touchLayoutPreset
 
@@ -688,6 +762,7 @@ fun CustomPlacedTouchControls(
                 onMove = onJoystickMove,
                 onJump = onJump,
                 onDodge = onDodge,
+                hapticsEnabled = hapticsEnabled,
                 modifier = Modifier.scale(s)
             )
         }
@@ -740,9 +815,9 @@ fun CustomPlacedTouchControls(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = "Aether Burst", tint = ObsidianVoid)
+                        Icon(Icons.Filled.Bolt, contentDescription = "Aether Burst", tint = darkOnBright)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("BURST", style = MaterialTheme.typography.labelLarge, color = ObsidianVoid)
+                        Text("BURST", style = MaterialTheme.typography.labelLarge, color = darkOnBright)
                     }
                 }
             }
@@ -769,9 +844,9 @@ fun CustomPlacedTouchControls(
                         modifier = Modifier.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = "Ultimate", tint = ObsidianVoid)
+                        Icon(Icons.Filled.Bolt, contentDescription = "Ultimate", tint = darkOnBright)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("ULTIMATE", style = MaterialTheme.typography.labelLarge, color = ObsidianVoid)
+                        Text("ULTIMATE", style = MaterialTheme.typography.labelLarge, color = darkOnBright)
                     }
                 }
             }
@@ -782,7 +857,7 @@ fun CustomPlacedTouchControls(
             ArcadeActionButton(
                 label = "EX",
                 subLabel = "R",
-                accent = if (exReady) SolarGold else ObsidianOutline,
+                accent = if (exReady) SolarGold else tokens.outline,
                 sizeDp = 50,
                 tag = "btn_ex_special",
                 heavyHaptic = true,

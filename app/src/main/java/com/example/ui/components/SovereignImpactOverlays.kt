@@ -72,10 +72,7 @@ import com.example.model.RageArtCutInState
 import com.example.model.TrialTimingFeedback
 import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.LocalThemeTokens
 
 /**
  * Letterboxed dramatic splash overlay shown during an Ultimate Rage Art camera cut-in.
@@ -109,7 +106,7 @@ fun RageArtCutInOverlay(
             )
             // Dramatic angled hero splash banner
             Surface(
-                color = ObsidianVoid.copy(alpha = 0.86f),
+                color = Color(0xFF0A0E17).copy(alpha = 0.88f),
                 border = BorderStroke(2.dp, CrimsonStrike),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
@@ -165,9 +162,10 @@ fun TrialTimingBarBadge(
         feedback.deltaFrames > 0 -> "+${feedback.deltaFrames}F"
         else -> "${feedback.deltaFrames}F"
     }
+    val tokens = LocalThemeTokens.current
     val markerPos = ((feedback.deltaFrames + 6).coerceIn(0, 12)) / 12f
     Surface(
-        color = ObsidianVoid.copy(alpha = 0.88f),
+        color = tokens.surface.copy(alpha = 0.90f),
         border = BorderStroke(1.2.dp, accent),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier.testTag("trial_timing_bar_badge")
@@ -191,7 +189,7 @@ fun TrialTimingBarBadge(
                 Text(
                     text = deltaLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = tokens.textPrimary
                 )
             }
             Box(
@@ -199,7 +197,7 @@ fun TrialTimingBarBadge(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = 0.16f))
+                    .background(tokens.outline.copy(alpha = 0.35f))
             ) {
                 // Center sweet-spot window
                 Box(
@@ -238,6 +236,7 @@ fun PhotoModeOverlay(
         PhotoColorFilter.WARM_FILM -> Color(0xFFF97316).copy(alpha = 0.16f)
         PhotoColorFilter.COMIC_INK -> Color(0xFFA855F7).copy(alpha = 0.14f)
     }
+    val tokens = LocalThemeTokens.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -261,8 +260,8 @@ fun PhotoModeOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = ObsidianVoid.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.6f)),
+                color = tokens.surface.copy(alpha = 0.84f),
+                border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.65f)),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Row(
@@ -270,21 +269,21 @@ fun PhotoModeOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = AetherCyan, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = tokens.accentPrimary, modifier = Modifier.size(16.dp))
                     Text(
                         text = "PHOTO MODE · DRAG TO ORBIT",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
+                        color = tokens.textPrimary
                     )
                 }
             }
             IconButton(
                 onClick = onExit,
                 modifier = Modifier
-                    .background(ObsidianVoid.copy(alpha = 0.80f), CircleShape)
+                    .background(tokens.surface.copy(alpha = 0.84f), CircleShape)
                     .testTag("photo_mode_exit_button")
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "Exit Photo Mode", tint = Color.White)
+                Icon(Icons.Filled.Close, contentDescription = "Exit Photo Mode", tint = tokens.textPrimary)
             }
         }
 
@@ -301,8 +300,8 @@ fun PhotoModeOverlay(
                 items(PhotoCameraPreset.entries) { preset ->
                     val selected = state.preset == preset
                     Surface(
-                        color = if (selected) AetherCyan.copy(alpha = 0.25f) else ObsidianVoid.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, if (selected) AetherCyan else Color.White.copy(alpha = 0.25f)),
+                        color = if (selected) tokens.accentPrimary.copy(alpha = 0.25f) else tokens.surface.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, if (selected) tokens.accentPrimary else tokens.outline.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .clickable { onUpdate(state.applyPreset(preset)) }
@@ -316,7 +315,7 @@ fun PhotoModeOverlay(
                             Text(
                                 text = preset.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) AetherCyan else Color.White
+                                color = if (selected) tokens.accentPrimary else tokens.textPrimary
                             )
                         }
                     }
@@ -326,8 +325,8 @@ fun PhotoModeOverlay(
                 items(PhotoColorFilter.entries) { filter ->
                     val selected = state.filter == filter
                     Surface(
-                        color = if (selected) Color(0xFFFACC15).copy(alpha = 0.25f) else ObsidianVoid.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, if (selected) Color(0xFFFACC15) else Color.White.copy(alpha = 0.25f)),
+                        color = if (selected) Color(0xFFFACC15).copy(alpha = 0.25f) else tokens.surface.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, if (selected) Color(0xFFFACC15) else tokens.outline.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .clickable { onUpdate(state.copy(filter = filter)) }
@@ -340,7 +339,7 @@ fun PhotoModeOverlay(
                             Text(
                                 text = filter.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) Color(0xFFFACC15) else Color.White
+                                color = if (selected) Color(0xFFFACC15) else tokens.textPrimary
                             )
                         }
                     }
@@ -359,6 +358,7 @@ fun ArcadeEpilogueDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     var index by remember(epilogue.fighterId) { mutableIntStateOf(0) }
     val chapter = epilogue.chapters.getOrNull(index) ?: epilogue.chapters.first()
     val accent = Color(chapter.accentHex)
@@ -366,12 +366,12 @@ fun ArcadeEpilogueDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.88f))
+            .background(tokens.background.copy(alpha = if (tokens.isLight) 0.70f else 0.88f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianSurface,
+            color = tokens.surface,
             border = BorderStroke(1.5.dp, accent),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -394,11 +394,11 @@ fun ArcadeEpilogueDialog(
                         Text(
                             text = epilogue.endingTitle,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = Color.White
+                            color = tokens.textPrimary
                         )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.testTag("epilogue_close_button")) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close epilogue", tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = "Close epilogue", tint = tokens.textPrimary)
                     }
                 }
                 Box(
@@ -407,7 +407,7 @@ fun ArcadeEpilogueDialog(
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(accent.copy(alpha = 0.25f), ObsidianElevated)
+                                listOf(accent.copy(alpha = 0.22f), tokens.elevated)
                             )
                         )
                         .padding(18.dp)
@@ -421,7 +421,7 @@ fun ArcadeEpilogueDialog(
                         Text(
                             text = chapter.caption,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
+                            color = tokens.textPrimary
                         )
                     }
                 }
@@ -435,7 +435,7 @@ fun ArcadeEpilogueDialog(
                             Box(
                                 modifier = Modifier
                                     .size(if (dot == index) 10.dp else 7.dp)
-                                    .background(if (dot == index) accent else Color.White.copy(alpha = 0.25f), CircleShape)
+                                    .background(if (dot == index) accent else tokens.outline.copy(alpha = 0.45f), CircleShape)
                             )
                         }
                     }
@@ -480,6 +480,7 @@ fun DailyBountiesSeasonCard(
     onClaimSeasonTier: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val synced = state.resetIfNewDay(todayDateKey)
     val bounties = remember(todayDateKey) { DailyBountyCatalog.bountiesForDate(todayDateKey) }
     val nextTier = DailyBountyCatalog.seasonTiers.firstOrNull { synced.seasonXp < it.xpRequired }
@@ -487,7 +488,7 @@ fun DailyBountiesSeasonCard(
     val xpProgress = (synced.seasonXp.toFloat() / xpDenom.toFloat()).coerceIn(0f, 1f)
 
     Surface(
-        color = ObsidianSurface,
+        color = tokens.surface,
         border = BorderStroke(1.dp, Color(0xFFFACC15).copy(alpha = 0.45f)),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
@@ -505,7 +506,7 @@ fun DailyBountiesSeasonCard(
                     Text(
                         text = "SEASON TRACK · TIER ${synced.currentSeasonTier}",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = Color.White
+                        color = tokens.textPrimary
                     )
                 }
                 Text(
@@ -517,7 +518,7 @@ fun DailyBountiesSeasonCard(
             LinearProgressIndicator(
                 progress = { xpProgress },
                 color = Color(0xFFFACC15),
-                trackColor = Color.White.copy(alpha = 0.14f),
+                trackColor = tokens.outline.copy(alpha = 0.35f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -528,8 +529,8 @@ fun DailyBountiesSeasonCard(
                     val unlocked = synced.seasonXp >= tier.xpRequired
                     val claimed = tier.tier in synced.claimedSeasonTiers
                     Surface(
-                        color = if (claimed) Color(0xFF4ADE80).copy(alpha = 0.16f) else ObsidianElevated,
-                        border = BorderStroke(1.dp, if (unlocked) Color(0xFFFACC15) else Color.White.copy(alpha = 0.14f)),
+                        color = if (claimed) Color(0xFF4ADE80).copy(alpha = 0.16f) else tokens.elevated,
+                        border = BorderStroke(1.dp, if (unlocked) Color(0xFFFACC15) else tokens.outline.copy(alpha = 0.4f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .clickable(enabled = unlocked && !claimed) { onClaimSeasonTier(tier.tier) }
@@ -539,11 +540,11 @@ fun DailyBountiesSeasonCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("T${tier.tier}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = if (unlocked) Color(0xFFFACC15) else TextSecondary)
+                            Text("T${tier.tier}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = if (unlocked) Color(0xFFFACC15) else tokens.textSecondary)
                             Text(
                                 text = if (claimed) "CLAIMED" else if (unlocked) "CLAIM" else "${tier.xpRequired} XP",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (claimed) Color(0xFF4ADE80) else Color.White
+                                color = if (claimed) Color(0xFF4ADE80) else tokens.textPrimary
                             )
                         }
                     }
@@ -554,7 +555,7 @@ fun DailyBountiesSeasonCard(
                 val claimable = synced.canClaim(spec)
                 val claimed = synced.isClaimed(spec.id)
                 Surface(
-                    color = ObsidianElevated,
+                    color = tokens.elevated,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -564,11 +565,11 @@ fun DailyBountiesSeasonCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(spec.title, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                            Text(spec.title, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary)
                             Text(
                                 "${spec.subtitle} ($cur/${spec.target}) · +${spec.xpReward} XP",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -584,7 +585,7 @@ fun DailyBountiesSeasonCard(
                             else -> Text(
                                 "$cur/${spec.target}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = AetherCyan
+                                color = tokens.accentPrimary
                             )
                         }
                     }
@@ -605,13 +606,14 @@ fun AltPalettePickerRow(
     onSelectPalette: (AltPaletteSpec) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(Icons.Filled.Palette, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
             Text(
                 text = "PALETTE (MASTERY LV.$fighterMasteryLevel)",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextSecondary
+                color = tokens.textSecondary
             )
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -619,10 +621,10 @@ fun AltPalettePickerRow(
                 val unlocked = AltPaletteCatalog.isUnlocked(pal, fighterMasteryLevel, enforceLocks)
                 val selected = pal.id == selectedPaletteId
                 Surface(
-                    color = if (selected) Color(pal.previewPrimaryHex).copy(alpha = 0.25f) else ObsidianElevated,
+                    color = if (selected) Color(pal.previewPrimaryHex).copy(alpha = 0.25f) else tokens.elevated,
                     border = BorderStroke(
                         if (selected) 1.5.dp else 1.dp,
-                        if (selected) Color(pal.previewPrimaryHex) else Color.White.copy(alpha = 0.16f)
+                        if (selected) Color(pal.previewPrimaryHex) else tokens.outline.copy(alpha = 0.45f)
                     ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
@@ -642,10 +644,10 @@ fun AltPalettePickerRow(
                         Text(
                             text = if (unlocked) pal.label else "Lv.${pal.requiredMasteryLevel}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (unlocked) Color.White else TextSecondary
+                            color = if (unlocked) tokens.textPrimary else tokens.textSecondary
                         )
                         if (!unlocked) {
-                            Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = TextSecondary, modifier = Modifier.size(12.dp))
+                            Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = tokens.textSecondary, modifier = Modifier.size(12.dp))
                         }
                     }
                 }

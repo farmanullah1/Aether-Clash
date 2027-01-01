@@ -25,13 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.HeadToHeadRecord
 import com.example.model.PersonalBestFlags
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun PostMatchPbBadgesRow(
@@ -51,7 +49,7 @@ fun PostMatchPbBadgesRow(
             PostMatchPbBadge("★ NEW COMBO PB", SolarGold)
         }
         if (personalBests.newBestTowerTime) {
-            PostMatchPbBadge("⏱ NEW TOWER PB TIME", AetherCyan)
+            PostMatchPbBadge("⏱ NEW TOWER PB TIME", LocalThemeTokens.current.accentPrimary)
         }
         if (personalBests.newBestTowerStars) {
             PostMatchPbBadge("★ NEW TOWER STARS", EmeraldGuard)
@@ -82,12 +80,13 @@ fun PostMatchH2HDeltaCard(
     p1Won: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val accent = if (p1Won) EmeraldGuard else CrimsonStrike
     val deltaText = if (p1Won) "+1 W" else "+1 L"
     val total = record.wins + record.losses
     val winPct = if (total > 0) (record.wins * 100f / total).toInt() else 0
     Surface(
-        color = ObsidianElevated,
+        color = tokens.elevated,
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
@@ -108,7 +107,7 @@ fun PostMatchH2HDeltaCard(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold
                 ),
-                color = TextSecondary
+                color = tokens.textSecondary
             )
             Surface(
                 color = accent.copy(alpha = 0.16f),
@@ -136,12 +135,14 @@ fun PostMatchCombatBreakdownCard(
     p2Name: String,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
+    val accent = tokens.accentPrimary
     val breakdown = androidx.compose.runtime.remember(telemetry) {
         com.example.model.computeMatchCombatBreakdown(telemetry)
     }
     Surface(
-        color = ObsidianElevated,
-        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.34f)),
+        color = tokens.elevated,
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.34f)),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -159,7 +160,7 @@ fun PostMatchCombatBreakdownCard(
                 Text(
                     text = "COMBAT BREAKDOWN",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                    color = AetherCyan
+                    color = accent
                 )
                 Text(
                     text = "${breakdown.totalCleanActions} CLEAN",
@@ -174,7 +175,7 @@ fun PostMatchCombatBreakdownCard(
                 label = "DMG SHARE (${p1Name.take(3).uppercase()} vs ${p2Name.take(3).uppercase()})",
                 valueLabel = "${(breakdown.p1DamageShare * 100f).toInt()}%",
                 fraction = breakdown.p1DamageShare,
-                accent = AetherCyan
+                accent = accent
             )
             BreakdownBarRow(
                 label = "OFFENSE",
@@ -207,6 +208,7 @@ private fun BreakdownBarRow(
     fraction: Float,
     accent: Color
 ) {
+    val tokens = LocalThemeTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -215,7 +217,7 @@ private fun BreakdownBarRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
+                color = tokens.textSecondary
             )
             Text(
                 text = valueLabel,
@@ -231,7 +233,7 @@ private fun BreakdownBarRow(
                 .fillMaxWidth()
                 .height(5.dp)
                 .background(
-                    com.example.ui.theme.ObsidianVoid,
+                    tokens.background,
                     RoundedCornerShape(3.dp)
                 )
         ) {

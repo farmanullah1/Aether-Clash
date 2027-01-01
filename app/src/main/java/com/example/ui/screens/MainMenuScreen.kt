@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Edit
@@ -156,13 +157,19 @@ fun MainMenuScreen(
     hasSavedGhost: Boolean = false,
     onChallengeLatestGhost: () -> Unit = {},
     continueLabel: String? = null,
-    onContinueActive: () -> Unit = {}
+    onContinueActive: () -> Unit = {},
+    onLaunchDojoLesson: (com.example.model.DojoLessonSpec) -> Unit = {}
 ) {
     var showControlsGuide by remember { mutableStateOf(false) }
     var showTutorialModal by remember { mutableStateOf(false) }
+    var showDojoModal by remember { mutableStateOf(false) }
     var activeMenuTab by remember { mutableStateOf("ALL") }
-    BackHandler(enabled = showControlsGuide || showTutorialModal) {
-        if (showTutorialModal) showTutorialModal = false else showControlsGuide = false
+    BackHandler(enabled = showControlsGuide || showTutorialModal || showDojoModal) {
+        when {
+            showDojoModal -> showDojoModal = false
+            showTutorialModal -> showTutorialModal = false
+            else -> showControlsGuide = false
+        }
     }
 
     val totalCareerWins = remember(fighterRecords) { fighterRecords.values.sumOf { it.wins } }
@@ -180,14 +187,15 @@ fun MainMenuScreen(
         }
 
         if (!menuCinematicBackdrop) {
+            val tokens = com.example.ui.theme.LocalThemeTokens.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                ObsidianVoid.copy(alpha = 0.92f),
-                                ObsidianVoid.copy(alpha = 0.65f),
+                                tokens.background.copy(alpha = 0.92f),
+                                tokens.background.copy(alpha = 0.65f),
                                 Color.Transparent
                             )
                         )
@@ -195,15 +203,24 @@ fun MainMenuScreen(
             )
         }
 
+        val uiConfig = com.example.ui.theme.LocalUiCustomization.current
+        val themeTokens = com.example.ui.theme.LocalThemeTokens.current
+        val visibleMenuTabs = uiConfig.visibleMenuTabs
+        val effectiveMenuTab = if (visibleMenuTabs.any { it.name == activeMenuTab }) activeMenuTab else visibleMenuTabs.first().name
         val dailyCountdown = remember { rememberDailyChallengeCountdown() }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = (16f * themeTokens.paddingScale).dp, vertical = 12.dp)
         ) {
             val isPortrait = isPortraitContainer(maxWidth.value, maxHeight.value)
-            val useNavRail = shouldUseNavRail(maxWidth.value, maxHeight.value) && maxWidth.value >= 840f
+            val useNavRail = when (uiConfig.navBarStyle) {
+                com.example.model.NavBarStyle.RAIL -> true
+                com.example.model.NavBarStyle.TOP_TABS,
+                com.example.model.NavBarStyle.COMPACT_STRIP -> false
+                com.example.model.NavBarStyle.AUTO -> shouldUseNavRail(maxWidth.value, maxHeight.value) && maxWidth.value >= 840f
+            }
 
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -212,9 +229,9 @@ fun MainMenuScreen(
             ) {
                 if (useNavRail) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.62f),
-                        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.45f)),
-                        shape = RoundedCornerShape(14.dp),
+                        color = themeTokens.surface.copy(alpha = 0.80f),
+                        border = BorderStroke(0.5.dp, themeTokens.outline.copy(alpha = 0.55f)),
+                        shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxHeight()
                     ) {
                     NavigationRail(
@@ -413,7 +430,7 @@ fun MainMenuScreen(
                             )
                         }
                     }
-                    if (continueLabel != null) {
+                    if (uiConfig.isCardVisible(com.example.model.HomeCardId.CONTINUE_CHIPS) && continueLabel != null) {
                         Surface(
                             color = SolarGold.copy(alpha = 0.14f),
                             border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.65f)),
@@ -460,14 +477,55 @@ fun MainMenuScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val nextBestGoal = remember(
+                    continueLabel,
+                    dailyBountyFloorNumber,
+                    dailyBountyClaimed,
+                    unclaimedWeeklyQuestsCount,
+                    hasSavedGhost,
+                    tutorialCompleted,
+                    towerStarsCount
+                ) {
+                    com.example.model.NextBestGoalRecommender.recommend(
+                        continueLabel = continueLabel,
+                        dailyBountyFloorNumber = dailyBountyFloorNumber,
+                        dailyBountyClaimed = dailyBountyClaimed,
+                        unclaimedWeeklyQuestsCount = unclaimedWeeklyQuestsCount,
+                        hasSavedGhost = hasSavedGhost,
+                        tutorialCompleted = tutorialCompleted,
+                        towerStarsCount = towerStarsCount
+                    )
+                }
+                if (uiConfig.isCardVisible(com.example.model.HomeCardId.NEXT_GOAL)) {
+                com.example.ui.components.NextBestGoalCard(
+                    goal = nextBestGoal,
+                    onAction = {
+                        when (nextBestGoal.kind) {
+                            com.example.model.NextGoalKind.CONTINUE_RUN -> onContinueActive()
+                            com.example.model.NextGoalKind.CLAIM_QUESTS -> onOpenCareerHub()
+                            com.example.model.NextGoalKind.DAILY_BOUNTY -> onOpenDailyBounty()
+                            com.example.model.NextGoalKind.DOJO_LESSON -> showDojoModal = true
+                            com.example.model.NextGoalKind.CHALLENGE_GHOST -> onChallengeLatestGhost()
+                            com.example.model.NextGoalKind.TOWER_PUSH -> onOpenChallengeTower()
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                if (uiConfig.isCardVisible(com.example.model.HomeCardId.QUICK_MATCH)) {
+                val quickPinned = uiConfig.isCardPinned(com.example.model.HomeCardId.QUICK_MATCH)
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.80f),
-                    border = BorderStroke(0.75.dp, CrimsonStrike.copy(alpha = 0.68f)),
-                    shape = RoundedCornerShape(12.dp),
+                    color = themeTokens.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(
+                        if (quickPinned && themeTokens.borderGlowEnabled) 1.25.dp else 0.75.dp,
+                        if (quickPinned) themeTokens.accentPrimary.copy(alpha = 0.80f) else CrimsonStrike.copy(alpha = 0.68f)
+                    ),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 52.dp)
-                        .menuFocusableCard(accent = CrimsonStrike, shape = RoundedCornerShape(12.dp))
+                        .menuFocusableCard(accent = CrimsonStrike, shape = MaterialTheme.shapes.medium)
                         .testTag("menu_quick_match_button")
                         .clickable(onClick = onQuickMatch)
                 ) {
@@ -484,7 +542,7 @@ fun MainMenuScreen(
                         ) {
                             Surface(
                                 color = CrimsonStrike.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.size(34.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -498,15 +556,15 @@ fun MainMenuScreen(
                             }
                             Column {
                                 Text(
-                                    text = "QUICK MATCH",
+                                    text = if (quickPinned) "QUICK MATCH • PINNED" else "QUICK MATCH",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black, letterSpacing = 0.6.sp),
-                                    color = Color.White,
+                                    color = themeTokens.textPrimary,
                                     maxLines = 1
                                 )
                                 Text(
                                     text = "One-tap fight • Random fighters & arena",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
+                                    color = themeTokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -525,8 +583,11 @@ fun MainMenuScreen(
                         }
                     }
                 }
+                }
 
-                if (dailyBountyFloorNumber > 0 || loadoutPresets.isNotEmpty()) {
+                val showBountyChip = uiConfig.isCardVisible(com.example.model.HomeCardId.DAILY_BOUNTY) && dailyBountyFloorNumber > 0
+                val showLoadoutChips = uiConfig.isCardVisible(com.example.model.HomeCardId.LOADOUTS) && loadoutPresets.isNotEmpty()
+                if (showBountyChip || showLoadoutChips) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier
@@ -535,7 +596,7 @@ fun MainMenuScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (dailyBountyFloorNumber > 0) {
+                        if (showBountyChip) {
                             val accent = if (dailyBountyClaimed) EmeraldGuard else SolarGold
                             Surface(
                                 color = ObsidianVoid.copy(alpha = 0.62f),
@@ -591,27 +652,38 @@ fun MainMenuScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val isCompactTabs = uiConfig.navBarStyle == com.example.model.NavBarStyle.COMPACT_STRIP
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactTabs) 4.dp else 6.dp)
                 ) {
-                    listOf("ALL", "MODES", "HUB", "LAB").forEach { tabKey ->
-                        val active = activeMenuTab == tabKey
+                    visibleMenuTabs.forEach { tab ->
+                        val tabKey = tab.name
+                        val active = effectiveMenuTab == tabKey
                         Surface(
-                            color = if (active) AetherCyan.copy(alpha = 0.14f) else ObsidianVoid.copy(alpha = 0.54f),
-                            border = BorderStroke(0.5.dp, if (active) AetherCyan.copy(alpha = 0.65f) else ObsidianOutline.copy(alpha = 0.40f)),
-                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) themeTokens.accentPrimary.copy(alpha = 0.18f) else themeTokens.surface.copy(alpha = 0.78f),
+                            border = BorderStroke(
+                                if (active && themeTokens.borderGlowEnabled) 1.dp else 0.5.dp,
+                                if (active) themeTokens.accentPrimary.copy(alpha = 0.76f) else themeTokens.outline.copy(alpha = 0.50f)
+                            ),
+                            shape = if (isCompactTabs) RoundedCornerShape(999.dp) else MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("menu_category_${tabKey.lowercase()}")
                                 .clickable { activeMenuTab = tabKey }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = if (isCompactTabs) 4.dp else 8.dp)
+                            ) {
                                 Text(
-                                    text = tabKey,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) AetherCyan else TextSecondary,
+                                    text = tab.displayLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (isCompactTabs) 10.sp else 11.sp
+                                    ),
+                                    color = if (active) themeTokens.accentPrimary else themeTokens.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -621,9 +693,9 @@ fun MainMenuScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val showModes = activeMenuTab == "ALL" || activeMenuTab == "MODES"
-                val showHub = activeMenuTab == "ALL" || activeMenuTab == "HUB"
-                val showLab = activeMenuTab == "ALL" || activeMenuTab == "LAB"
+                val showModes = effectiveMenuTab == "ALL" || effectiveMenuTab == "MODES"
+                val showHub = effectiveMenuTab == "ALL" || effectiveMenuTab == "HUB"
+                val showLab = effectiveMenuTab == "ALL" || effectiveMenuTab == "LAB"
 
                 val arcadeSub = buildString {
                     append(GameMode.ARCADE.subtitle)
@@ -840,17 +912,34 @@ fun MainMenuScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
                 if (showLab) {
-                    MenuActionTile(
-                        title = if (tutorialCompleted) "BOOTCAMP REVIEW" else "TUTORIAL BOOTCAMP",
-                        subtitle = if (tutorialCompleted) "5 lessons completed • Replay" else "Interactive 5-step beginner guide",
-                        icon = Icons.Filled.FitnessCenter,
-                        accent = EmeraldGuard,
-                        tag = "menu_tutorial_button",
-                        onClick = { showTutorialModal = true }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = if (tutorialCompleted) "BOOTCAMP" else "TUTORIAL",
+                                subtitle = if (tutorialCompleted) "5 steps ✓" else "Beginner guide",
+                                icon = Icons.Filled.FitnessCenter,
+                                accent = EmeraldGuard,
+                                tag = "menu_tutorial_button",
+                                onClick = { showTutorialModal = true }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            MenuActionTile(
+                                title = "DOJO DRILLS",
+                                subtitle = "5 guided lessons",
+                                icon = Icons.Filled.SportsMma,
+                                accent = AetherCyan,
+                                tag = "menu_dojo_bootcamp_button",
+                                onClick = { showDojoModal = true }
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                if (showModes || showHub) {
+                if ((showModes || showHub) && uiConfig.isCardVisible(com.example.model.HomeCardId.DAILY_CHALLENGE)) {
                     DailyChallengeCard(
                         spec = dailyChallenge,
                         progress = dailyProgress,
@@ -1127,46 +1216,88 @@ fun MainMenuScreen(
                 onDismiss = { showTutorialModal = false }
             )
         }
+
+        if (showDojoModal) {
+            com.example.ui.components.DojoBootcampDialog(
+                onSelectLesson = { lesson ->
+                    showDojoModal = false
+                    onLaunchDojoLesson(lesson)
+                },
+                onDismiss = { showDojoModal = false }
+            )
+        }
     }
 }
 
 @Composable
 private fun BreathingKeyArtBackdrop(customKeyArt: Bitmap?) {
+    val tokens = com.example.ui.theme.LocalThemeTokens.current
+    val uiConfig = com.example.ui.theme.LocalUiCustomization.current
+    val backdropCfg = uiConfig.backdropFor(com.example.model.BackdropScreenId.MAIN_MENU)
+    val motionScale = uiConfig.motionSpeed.durationScale
     val bgTransition = rememberInfiniteTransition(label = "menu_key_art_breathe")
-    val keyArtZoom by bgTransition.animateFloat(
+    val rawZoom by bgTransition.animateFloat(
         initialValue = 1.0f,
         targetValue = 1.035f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (motionScale <= 0f) 1000 else (9000f * motionScale).toInt().coerceAtLeast(3000), easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "menu_key_art_zoom"
     )
+    val keyArtZoom = if (motionScale <= 0f) 1.0f else rawZoom
+    val imgModifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+            scaleX = keyArtZoom
+            scaleY = keyArtZoom
+        }
+        .let { m ->
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && backdropCfg.blurDp > 0.5f) {
+                m.blur(backdropCfg.blurDp.dp)
+            } else {
+                m
+            }
+        }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid)
+            .background(tokens.background)
     ) {
         KeyArtBackdropImage(
             customKeyArt = customKeyArt,
             contentDescription = "Android clash cinematic menu backdrop",
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = keyArtZoom
-                    scaleY = keyArtZoom
-                }
+            modifier = imgModifier
         )
+        val dim = backdropCfg.dimAlpha.coerceIn(0.20f, 0.98f)
+        val veilBrush = when (backdropCfg.gradientStyle) {
+            com.example.model.BackdropGradientStyle.DIAGONAL_GLOW -> Brush.linearGradient(
+                listOf(
+                    tokens.accentPrimary.copy(alpha = if (tokens.isLight) 0.16f else 0.14f),
+                    tokens.background.copy(alpha = dim),
+                    tokens.background.copy(alpha = (dim * 0.65f).coerceIn(0.15f, 0.95f))
+                )
+            )
+            com.example.model.BackdropGradientStyle.RADIAL_SPOTLIGHT -> Brush.radialGradient(
+                listOf(
+                    tokens.accentPrimary.copy(alpha = 0.08f),
+                    tokens.background.copy(alpha = (dim * 0.72f).coerceIn(0.18f, 0.96f)),
+                    tokens.background.copy(alpha = (dim + 0.10f).coerceIn(0.35f, 0.99f))
+                )
+            )
+            com.example.model.BackdropGradientStyle.SOLID_MINIMAL -> Brush.verticalGradient(
+                listOf(tokens.background.copy(alpha = dim), tokens.background.copy(alpha = dim))
+            )
+            com.example.model.BackdropGradientStyle.VERTICAL_FADE -> Brush.horizontalGradient(
+                0.0f to tokens.background.copy(alpha = dim),
+                0.44f to tokens.background.copy(alpha = (dim * 0.50f).coerceIn(0.12f, 0.95f)),
+                1.0f to tokens.background.copy(alpha = (dim * 0.14f).coerceIn(0.06f, 0.85f))
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.90f),
-                        0.44f to ObsidianVoid.copy(alpha = 0.42f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.08f)
-                    )
-                )
+                .background(veilBrush)
         )
     }
 }
@@ -1180,9 +1311,13 @@ private fun MenuActionTile(
     tag: String,
     onClick: () -> Unit
 ) {
+    val tokens = com.example.ui.theme.LocalThemeTokens.current
     Surface(
-        color = ObsidianVoid.copy(alpha = 0.62f),
-        border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.48f)),
+        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.74f),
+        border = BorderStroke(
+            if (tokens.borderGlowEnabled) 0.75.dp else 0.5.dp,
+            if (tokens.borderGlowEnabled) accent.copy(alpha = 0.35f) else tokens.outline.copy(alpha = 0.55f)
+        ),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
@@ -1201,11 +1336,11 @@ private fun MenuActionTile(
                 modifier = Modifier
                     .width(2.5.dp)
                     .height(26.dp)
-                    .background(accent.copy(alpha = 0.72f), RoundedCornerShape(2.dp))
+                    .background(accent.copy(alpha = 0.78f), RoundedCornerShape(2.dp))
             )
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                color = accent.copy(alpha = 0.12f),
+                color = accent.copy(alpha = 0.14f),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.size(32.dp)
             ) {
@@ -1226,14 +1361,14 @@ private fun MenuActionTile(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

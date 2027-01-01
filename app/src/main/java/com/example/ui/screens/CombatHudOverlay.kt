@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.view.InputDevice
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -105,14 +106,10 @@ import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.CrimsonStrike
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.LocalCombatColors
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
 import com.example.model.HapticFeedbackPolicy
 import com.example.model.HapticImpactKind
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VioletPlasma
 import com.example.ui.theme.accentColor
 
@@ -191,8 +188,10 @@ fun CombatHudOverlay(
     var showFrameDataSheet by remember { mutableStateOf(false) }
     var showControlsGuide by remember { mutableStateOf(false) }
     var showTrialBrowser by remember { mutableStateOf(false) }
-    var focusModeEnabled by remember { mutableStateOf(false) }
+    val hudConfig = com.example.ui.theme.LocalUiCustomization.current.hud
+    var focusModeEnabled by remember(hudConfig.defaultFocusMode) { mutableStateOf(hudConfig.defaultFocusMode) }
     val combatColors = LocalCombatColors.current
+    val tokens = LocalThemeTokens.current
 
     val haptic = LocalHapticFeedback.current
     val hapticPolicy = remember { HapticFeedbackPolicy() }
@@ -292,9 +291,9 @@ fun CombatHudOverlay(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                ObsidianVoid.copy(alpha = 0.85f),
+                                Color(0xFF070A12).copy(alpha = 0.86f),
                                 caster.accentColor.copy(alpha = 0.35f),
-                                ObsidianVoid.copy(alpha = 0.85f)
+                                Color(0xFF070A12).copy(alpha = 0.86f)
                             )
                         )
                     ),
@@ -365,7 +364,7 @@ fun CombatHudOverlay(
                     // Timer + 48dp accessible Pause button
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
-                            color = ObsidianSurface.copy(alpha = 0.80f),
+                            color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.82f),
                             border = BorderStroke(
                                 if (snapshot.clutchZoneActive || snapshot.isFinalRound || snapshot.activeGhostLabel != null) 1.dp else 0.5.dp,
                                 when {
@@ -375,7 +374,7 @@ fun CombatHudOverlay(
                                     gameMode == GameMode.ARCADE && arcadeStageIndex >= 3 -> SolarGold.copy(alpha = 0.65f)
                                     gameMode == GameMode.TOURNAMENT -> SolarGold.copy(alpha = 0.68f)
                                     gameMode == GameMode.SURVIVAL -> EmeraldGuard.copy(alpha = 0.65f)
-                                    else -> ObsidianOutline.copy(alpha = 0.45f)
+                                    else -> tokens.outline.copy(alpha = 0.50f)
                                 }
                             ),
                             shape = RoundedCornerShape(10.dp),
@@ -388,7 +387,7 @@ fun CombatHudOverlay(
                                 Text(
                                     text = if (timerInfinite) "∞" else snapshot.timerSeconds.toString().padStart(2, '0'),
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = if (snapshot.timerSeconds <= 15 && !timerInfinite) CrimsonStrike else Color.White
+                                    color = if (snapshot.timerSeconds <= 15 && !timerInfinite) CrimsonStrike else tokens.textPrimary
                                 )
                                 val roundLabel = when {
                                     snapshot.activeGhostLabel != null -> "GHOST•R${snapshot.roundNumber}"
@@ -419,13 +418,13 @@ fun CombatHudOverlay(
                                         gameMode == GameMode.TOURNAMENT || gameMode == GameMode.CHALLENGE_TOWER -> SolarGold
                                         gameMode == GameMode.SURVIVAL -> EmeraldGuard
                                         snapshot.isSpectatorMode -> VioletPlasma
-                                        else -> TextSecondary
+                                        else -> tokens.textSecondary
                                     },
                                     maxLines = 1
                                 )
                             }
                         }
-                        if (snapshot.leftCornerHp < 3 || snapshot.rightCornerHp < 3 || snapshot.activeGhostLabel != null || snapshot.stageDestructionLevel > 0) {
+                        if (hudConfig.showCornerStrip && !focusModeEnabled && (snapshot.leftCornerHp < 3 || snapshot.rightCornerHp < 3 || snapshot.activeGhostLabel != null || snapshot.stageDestructionLevel > 0)) {
                             Spacer(modifier = Modifier.height(3.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -494,13 +493,16 @@ fun CombatHudOverlay(
                                 }
                             }
                         }
-                        if (snapshot.hazardNode.isVisible || snapshot.p1.overdriveActive || snapshot.p2.overdriveActive || snapshot.activePerkIds.isNotEmpty()) {
+                        val showHazard = hudConfig.showHazardWarnings && snapshot.hazardNode.isVisible
+                        val showOverdrive = hudConfig.showOverdriveBadge && (snapshot.p1.overdriveActive || snapshot.p2.overdriveActive)
+                        val showPerks = hudConfig.showPerkBadges && snapshot.activePerkIds.isNotEmpty()
+                        if ((!focusModeEnabled || (hudConfig.showHazardWarnings && snapshot.hazardNode.isActive)) && (showHazard || showOverdrive || showPerks)) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (snapshot.hazardNode.isVisible) {
+                                if (showHazard) {
                                     val hzColor = if (snapshot.hazardNode.isActive) CrimsonStrike else SolarGold
                                     Surface(
                                         color = hzColor.copy(alpha = 0.24f),
@@ -517,7 +519,7 @@ fun CombatHudOverlay(
                                         )
                                     }
                                 }
-                                if (snapshot.p1.overdriveActive || snapshot.p2.overdriveActive) {
+                                if (showOverdrive) {
                                     Surface(
                                         color = SolarGold.copy(alpha = 0.24f),
                                         border = BorderStroke(0.5.dp, SolarGold),
@@ -533,7 +535,7 @@ fun CombatHudOverlay(
                                         )
                                     }
                                 }
-                                snapshot.activePerkIds.take(3).forEach { perkId ->
+                                if (showPerks) snapshot.activePerkIds.take(3).forEach { perkId ->
                                     val badge = com.example.model.RunPerkCatalog.byId(perkId)?.shortBadge ?: return@forEach
                                     Surface(
                                         color = EmeraldGuard.copy(alpha = 0.18f),
@@ -550,10 +552,46 @@ fun CombatHudOverlay(
                                 }
                             }
                         }
+                        val hasGamepad = remember(snapshot.frameTick / 180) {
+                            InputDevice.getDeviceIds().any { id ->
+                                val dev = InputDevice.getDevice(id) ?: return@any false
+                                !dev.isVirtual && (
+                                    (dev.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                                        (dev.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                                    )
+                            }
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (hudConfig.showGamepadBadge && hasGamepad) {
+                                Surface(
+                                    color = EmeraldGuard.copy(alpha = 0.22f),
+                                    border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.78f)),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.testTag("hud_gamepad_connected_badge")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SportsEsports,
+                                            contentDescription = "Controller connected",
+                                            tint = EmeraldGuard,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "PAD",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black),
+                                            color = EmeraldGuard,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                             IconButton(
                                 onClick = onTogglePause,
                                 modifier = Modifier
@@ -563,7 +601,7 @@ fun CombatHudOverlay(
                                 Icon(
                                     imageVector = Icons.Filled.Pause,
                                     contentDescription = "Pause game",
-                                    tint = Color.White,
+                                    tint = tokens.textPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -577,7 +615,7 @@ fun CombatHudOverlay(
                                     Icon(
                                         imageVector = if (focusModeEnabled) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                         contentDescription = if (focusModeEnabled) "Show HUD badges" else "Focus mode: hide secondary HUD badges",
-                                        tint = if (focusModeEnabled) AetherCyan else TextSecondary.copy(alpha = 0.85f),
+                                        tint = if (focusModeEnabled) tokens.accentPrimary else tokens.textSecondary.copy(alpha = 0.85f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -598,7 +636,7 @@ fun CombatHudOverlay(
 
                 if (!focusModeEnabled && snapshot.isSpectatorMode) {
                     Surface(
-                        color = VioletPlasma.copy(alpha = 0.18f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.78f),
                         border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
@@ -608,7 +646,7 @@ fun CombatHudOverlay(
                         Text(
                             text = "SPECTATOR • CPU VS CPU • ${snapshot.spectatorSpeed}x",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
@@ -623,7 +661,7 @@ fun CombatHudOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            color = SolarGold.copy(alpha = 0.18f),
+                            color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.78f),
                             border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.65f)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
@@ -637,14 +675,14 @@ fun CombatHudOverlay(
                         }
                         snapshot.activeTowerModifiers.forEach { mod ->
                             Surface(
-                                color = VioletPlasma.copy(alpha = 0.20f),
+                                color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.78f),
                                 border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.62f)),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
                                     text = mod.shortLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -655,7 +693,7 @@ fun CombatHudOverlay(
                 if (snapshot.parryTimingTicks > 0) {
                     val parryFraction = (snapshot.parryTimingTicks / 28f).coerceIn(0f, 1f)
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.78f),
                         border = BorderStroke(0.5.dp, EmeraldGuard.copy(alpha = 0.72f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
@@ -676,7 +714,7 @@ fun CombatHudOverlay(
                                 modifier = Modifier
                                     .width(56.dp)
                                     .height(5.dp)
-                                    .background(ObsidianElevated, RoundedCornerShape(3.dp))
+                                    .background(tokens.outline.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -689,7 +727,7 @@ fun CombatHudOverlay(
                     }
                 } else if (!focusModeEnabled && snapshot.p1.action == com.example.model.ActionType.HITSTUN && snapshot.p1.isBurstReady && !snapshot.isSpectatorMode) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.78f),
                         border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.72f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
@@ -699,15 +737,48 @@ fun CombatHudOverlay(
                         Text(
                             text = "BURST READY • BREAK COMBO",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                            color = AetherCyan,
+                            color = tokens.accentPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
+                    }
+                }
+                if (hudConfig.showTacticalTip && !focusModeEnabled && !snapshot.isReplayMode && !snapshot.isSpectatorMode) {
+                    val liveTip = when {
+                        snapshot.p1.ultimateMeter >= 100f && snapshot.p1.overdriveActive -> "RAGE ART READY — FINISH!" to SolarGold
+                        snapshot.p1.overdriveActive -> "OVERDRIVE ACTIVE — +DMG" to SolarGold
+                        snapshot.p1.ultimateMeter >= 100f -> "FULL METER — TAP ULT" to tokens.accentPrimary
+                        snapshot.p1.action == com.example.model.ActionType.GUARD_BREAK -> "GUARD BROKEN — BACK DASH" to CrimsonStrike
+                        gameMode == GameMode.TRAINING && snapshot.drillScorecard == null -> when (snapshot.trainingDummyPreset) {
+                            TrainingDummyPreset.DRILL_PARRY, TrainingDummyPreset.COUNTER_ATTACK -> "TIP: TAP BLOCK ON IMPACT TO PARRY" to EmeraldGuard
+                            TrainingDummyPreset.DRILL_ANTI_AIR, TrainingDummyPreset.JUMP -> "TIP: UP+H ANTI-AIR TO LAUNCH" to tokens.accentPrimary
+                            TrainingDummyPreset.AUTO_BLOCK, TrainingDummyPreset.CROUCH_BLOCK, TrainingDummyPreset.RANDOM_BLOCK -> "TIP: GRAB OR DRIVE CANCEL MIXUP" to SolarGold
+                            else -> "TIP: L→L→L→H • FLICK UP TO JUMP" to tokens.textSecondary
+                        }
+                        else -> null
+                    }
+                    if (liveTip != null && snapshot.drillScorecard == null) {
+                        Surface(
+                            color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.74f),
+                            border = BorderStroke(0.5.dp, liveTip.second.copy(alpha = 0.68f)),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .testTag("hud_tactical_tip_pill")
+                        ) {
+                            Text(
+                                text = liveTip.first,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
+                                color = liveTip.second,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
                 if (!focusModeEnabled) {
                 snapshot.drillScorecard?.let { sc ->
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.76f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.80f),
                         border = BorderStroke(0.5.dp, if (sc.lastSuccessFrames > 0) EmeraldGuard.copy(alpha = 0.78f) else AetherCyan.copy(alpha = 0.56f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
@@ -722,13 +793,13 @@ fun CombatHudOverlay(
                             Text(
                                 text = sc.goalHint.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                color = if (sc.lastSuccessFrames > 0) EmeraldGuard else AetherCyan,
+                                color = if (sc.lastSuccessFrames > 0) EmeraldGuard else tokens.accentPrimary,
                                 maxLines = 1
                             )
                             Text(
                                 text = "HIT ${sc.landed}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                                color = Color.White
+                                color = tokens.textPrimary
                             )
                             Text(
                                 text = "STREAK ${sc.streak}",
@@ -738,7 +809,7 @@ fun CombatHudOverlay(
                             Text(
                                 text = "BEST ${sc.bestStreak}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = TextSecondary
+                                color = tokens.textSecondary
                             )
                             val savedPb = maxOf(drillBestStreaks[sc.preset] ?: 0, sc.bestStreak)
                             if (savedPb > 0) {
@@ -774,9 +845,9 @@ fun CombatHudOverlay(
                     }
                 }
                 }
-                if (!focusModeEnabled && snapshot.p1.comboCount >= 2 && snapshot.comboDamageScalingPct < 100) {
+                if (hudConfig.showComboScaling && !focusModeEnabled && snapshot.p1.comboCount >= 2 && snapshot.comboDamageScalingPct < 100) {
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.58f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.72f),
                         border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
@@ -793,7 +864,7 @@ fun CombatHudOverlay(
                 }
                 if (!focusModeEnabled) snapshot.dailyModifier?.let { mod ->
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.58f),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.90f else 0.72f),
                         border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.50f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
@@ -901,8 +972,8 @@ fun CombatHudOverlay(
                         )
                     }
                     Surface(
-                        color = ObsidianVoid.copy(alpha = 0.72f),
-                        border = BorderStroke(0.5.dp, AetherCyan.copy(alpha = 0.42f)),
+                        color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.76f),
+                        border = BorderStroke(0.5.dp, tokens.accentPrimary.copy(alpha = 0.42f)),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -966,21 +1037,21 @@ fun CombatHudOverlay(
                     ) {
                         if (snapshot.stageHazardsActive) {
                             Surface(
-                                color = CrimsonStrike.copy(alpha = 0.22f),
+                                color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.80f),
                                 border = BorderStroke(0.5.dp, CrimsonStrike.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "HAZARD: ${snapshot.stage.mechanic.hazardType.label.uppercase()}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                    color = Color.White,
+                                    color = CrimsonStrike,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         snapshot.dailyModifier?.let { dm ->
                             Surface(
-                                color = SolarGold.copy(alpha = 0.18f),
+                                color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.80f),
                                 border = BorderStroke(0.5.dp, SolarGold.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
@@ -994,14 +1065,14 @@ fun CombatHudOverlay(
                         }
                         activeMods.forEach { m ->
                             Surface(
-                                color = VioletPlasma.copy(alpha = 0.20f),
+                                color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.80f),
                                 border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.75f)),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "MOD: ${m.label.uppercase()}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
+                                    color = tokens.textPrimary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -1019,7 +1090,7 @@ fun CombatHudOverlay(
                 val quoteText = if (showP2) p2Quote else p1Quote
                 val accent = if (showP2) CrimsonStrike else AetherCyan
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.76f),
+                    color = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.80f),
                     border = BorderStroke(0.75.dp, accent.copy(alpha = 0.72f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -1042,7 +1113,7 @@ fun CombatHudOverlay(
                         Text(
                             text = "\"$quoteText\"",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
+                            color = tokens.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -1062,14 +1133,14 @@ fun CombatHudOverlay(
             // Center Round / Fight / KO Announcement
             snapshot.announcementText?.let { msg ->
                 val annColor = when {
-                    msg.equals("FIGHT!", ignoreCase = true) -> AetherCyan
+                    msg.equals("FIGHT!", ignoreCase = true) -> tokens.accentPrimary
                     "PERFECT" in msg || "FINAL ROUND" in msg -> SolarGold
                     "K.O." in msg || "GUARD BREAK" in msg || "TIME" in msg -> CrimsonStrike
                     "TRAINING" in msg -> EmeraldGuard
                     else -> SolarGold
                 }
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.78f),
+                    color = tokens.surface.copy(alpha = if (tokens.isLight) 0.94f else 0.82f),
                     border = BorderStroke(1.dp, annColor.copy(alpha = 0.78f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -1092,8 +1163,8 @@ fun CombatHudOverlay(
 
             if (snapshot.isReplayMode) {
                 Surface(
-                    color = ObsidianSurface.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, AetherCyan.copy(alpha = 0.7f)),
+                    color = tokens.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, tokens.accentPrimary.copy(alpha = 0.7f)),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -1103,7 +1174,7 @@ fun CombatHudOverlay(
                     Text(
                         text = stringResource(R.string.replay_hud_badge, if (replayPaused) stringResource(R.string.replay_pause) else "${replaySpeed}x"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = AetherCyan,
+                        color = tokens.accentPrimary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -1135,7 +1206,7 @@ fun CombatHudOverlay(
                 val p2MtrPct = snapshot.p2.ultimateMeter.toInt().coerceIn(0, 100)
                 val distMeters = kotlin.math.abs(snapshot.p1.x - snapshot.p2.x)
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.76f),
+                    color = tokens.surface.copy(alpha = if (tokens.isLight) 0.92f else 0.80f),
                     border = BorderStroke(0.5.dp, VioletPlasma.copy(alpha = 0.65f)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -1158,14 +1229,14 @@ fun CombatHudOverlay(
                             Text(
                                 text = "HP $p1HpPct% • MTR $p1MtrPct%",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = Color.White,
+                                color = tokens.textPrimary,
                                 maxLines = 1
                             )
                         }
                         Surface(
-                            color = ObsidianElevated.copy(alpha = 0.72f),
+                            color = tokens.elevated.copy(alpha = if (tokens.isLight) 0.94f else 0.72f),
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(0.5.dp, ObsidianOutline.copy(alpha = 0.55f))
+                            border = BorderStroke(0.5.dp, tokens.outline.copy(alpha = 0.55f))
                         ) {
                             Text(
                                 text = String.format(java.util.Locale.US, "%.1fm", distMeters),
@@ -1185,13 +1256,13 @@ fun CombatHudOverlay(
                             Text(
                                 text = "HP $p2HpPct% • MTR $p2MtrPct%",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = Color.White,
+                                color = tokens.textPrimary,
                                 maxLines = 1
                             )
                         }
                         Surface(
-                            color = if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.18f) else ObsidianElevated.copy(alpha = 0.72f),
-                            border = BorderStroke(0.5.dp, if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.7f) else ObsidianOutline.copy(alpha = 0.55f)),
+                            color = if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.18f) else tokens.elevated.copy(alpha = if (tokens.isLight) 0.94f else 0.72f),
+                            border = BorderStroke(0.5.dp, if (snapshot.spectatorSpeed == 2) SolarGold.copy(alpha = 0.7f) else tokens.outline.copy(alpha = 0.55f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1202,7 +1273,7 @@ fun CombatHudOverlay(
                                 Text(
                                     text = "${snapshot.spectatorSpeed}x",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (snapshot.spectatorSpeed == 2) SolarGold else Color.White,
+                                    color = if (snapshot.spectatorSpeed == 2) SolarGold else tokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
@@ -1274,6 +1345,7 @@ fun CombatHudOverlay(
                     onMove = onJoystickMove,
                     onJump = onJump,
                     onDodge = onDodge,
+                    hapticsEnabled = settings.hapticsEnabled,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(bottom = 6.dp, start = touchSideInset)
@@ -1332,10 +1404,10 @@ fun CombatHudOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = if (dcReady) AetherCyan.copy(alpha = 0.24f) else ObsidianSurface.copy(alpha = 0.65f),
+                        color = if (dcReady) tokens.accentPrimary.copy(alpha = 0.24f) else tokens.surface.copy(alpha = if (tokens.isLight) 0.88f else 0.70f),
                         border = BorderStroke(
                             if (dcReady) 1.dp else 0.5.dp,
-                            if (dcReady) AetherCyan else ObsidianOutline.copy(alpha = 0.45f)
+                            if (dcReady) tokens.accentPrimary else tokens.outline.copy(alpha = 0.48f)
                         ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
@@ -1347,17 +1419,17 @@ fun CombatHudOverlay(
                             Text(
                                 text = "DC",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
-                                color = if (dcReady) AetherCyan else TextSecondary.copy(alpha = 0.55f),
+                                color = if (dcReady) tokens.accentPrimary else tokens.textSecondary.copy(alpha = 0.65f),
                                 maxLines = 1
                             )
                         }
                     }
                     if (assistAllowed) {
                         Surface(
-                            color = if (assistReady) EmeraldGuard.copy(alpha = 0.24f) else ObsidianSurface.copy(alpha = 0.65f),
+                            color = if (assistReady) EmeraldGuard.copy(alpha = 0.24f) else tokens.surface.copy(alpha = if (tokens.isLight) 0.88f else 0.70f),
                             border = BorderStroke(
                                 if (assistReady) 1.dp else 0.5.dp,
-                                if (assistReady) EmeraldGuard else ObsidianOutline.copy(alpha = 0.45f)
+                                if (assistReady) EmeraldGuard else tokens.outline.copy(alpha = 0.48f)
                             ),
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
@@ -1369,7 +1441,7 @@ fun CombatHudOverlay(
                                 Text(
                                     text = if (assistReady) "AST $strikerName" else "AST $cdPct%",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.sp),
-                                    color = if (assistReady) EmeraldGuard else TextSecondary.copy(alpha = 0.7f),
+                                    color = if (assistReady) EmeraldGuard else tokens.textSecondary.copy(alpha = 0.75f),
                                     maxLines = 1
                                 )
                             }

@@ -32,17 +32,11 @@ import com.example.model.DailyChallengeCatalog
 import com.example.model.DailyChallengeProgress
 import com.example.model.DailyChallengeSpec
 import com.example.model.FighterCatalog
-import com.example.ui.theme.AetherCyan
 import com.example.ui.theme.AetherDimens
 import com.example.ui.theme.EmeraldGuard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.theme.SolarGold
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun DailyChallengeCard(
@@ -53,14 +47,15 @@ fun DailyChallengeCard(
     onRunSurvivalWave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val fighter = remember(spec.fighterId) { FighterCatalog.byId(spec.fighterId) }
     val comboDone = progress.isComboClearedFor(spec.dateKey)
     val survivalDone = progress.isSurvivalClearedFor(spec.dateKey)
     val allDone = comboDone && survivalDone
-    val borderAccent = if (allDone) SolarGold else AetherCyan.copy(alpha = 0.65f)
+    val borderAccent = if (allDone) SolarGold else tokens.accentPrimary.copy(alpha = 0.65f)
 
     Surface(
-        color = ObsidianSurface.copy(alpha = 0.92f),
+        color = tokens.surface.copy(alpha = 0.94f),
         border = BorderStroke(AetherDimens.StrokeThin, borderAccent),
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
@@ -84,13 +79,13 @@ fun DailyChallengeCard(
                     Icon(
                         imageVector = if (allDone) Icons.Filled.CheckCircle else Icons.Filled.LocalFireDepartment,
                         contentDescription = null,
-                        tint = if (allDone) SolarGold else AetherCyan,
+                        tint = if (allDone) SolarGold else tokens.accentPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(R.string.menu_daily_title),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (allDone) SolarGold else AetherCyan,
+                        color = if (allDone) SolarGold else tokens.accentPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -120,7 +115,7 @@ fun DailyChallengeCard(
                 Text(
                     text = fighter.name.uppercase(),
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -131,13 +126,13 @@ fun DailyChallengeCard(
                     Icon(
                         imageVector = Icons.Filled.Schedule,
                         contentDescription = null,
-                        tint = TextMuted,
+                        tint = tokens.textSecondary.copy(alpha = 0.72f),
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = stringResource(R.string.menu_daily_reset, countdownText),
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
+                        color = tokens.textSecondary.copy(alpha = 0.72f),
                         maxLines = 1
                     )
                 }
@@ -151,7 +146,7 @@ fun DailyChallengeCard(
                     title = stringResource(R.string.menu_daily_combo_task, spec.comboTrialTitle),
                     actionLabel = if (comboDone) stringResource(R.string.menu_daily_done) else stringResource(R.string.menu_daily_play_combo),
                     completed = comboDone,
-                    accent = AetherCyan,
+                    accent = tokens.accentPrimary,
                     tag = "daily_combo_button",
                     onClick = onRunComboTrial,
                     modifier = Modifier.weight(1f)
@@ -184,9 +179,10 @@ private fun DailyTaskButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalThemeTokens.current
     val activeColor = if (completed) EmeraldGuard else accent
     Surface(
-        color = if (completed) EmeraldGuard.copy(alpha = 0.14f) else ObsidianElevated,
+        color = if (completed) EmeraldGuard.copy(alpha = 0.14f) else tokens.elevated,
         border = BorderStroke(AetherDimens.StrokeThin, activeColor.copy(alpha = if (completed) 0.7f else 0.45f)),
         shape = MaterialTheme.shapes.small,
         modifier = modifier
@@ -203,7 +199,7 @@ private fun DailyTaskButton(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
